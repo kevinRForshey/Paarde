@@ -101,6 +101,12 @@
                         <SymbolIcon Symbol="Folder" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <!-- specs/spec-todo T19 -->
+                <NavigationViewItem Content="Spec ToDo" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.SpecTodoViewModel">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="List" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <!-- specs/fluent-design-pass R3: Keyboard, not Play, so this nav icon doesn't collide
                      with the Run buttons' Play icon. -->
                 <NavigationViewItem Content="Terminal" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.TerminalViewModel">

@@ -20,6 +20,7 @@ public class PageService : IPageService
         Configure<HistoryViewModel, HistoryView>();
         Configure<ExplorerViewModel, ExplorerView>();
         Configure<TerminalViewModel, TerminalView>();
+        Configure<SpecTodoViewModel, SpecTodoView>();
         Configure<SettingsViewModel, SettingsView>();
 
         // FlowWizard mode's Home/Review pages.

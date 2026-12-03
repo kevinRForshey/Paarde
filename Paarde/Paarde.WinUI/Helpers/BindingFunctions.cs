@@ -36,6 +36,9 @@ public static class BindingFunctions
     // command palette binds TextBlock.IsEnabled); dimming is the closest equivalent.
     public static double OpacityIfEnabled(bool enabled) => enabled ? 1.0 : 0.4;
 
+    // specs/spec-todo: done rows are dimmed, same opacity as Avalonia's Grid.done style.
+    public static double DimIfDone(bool done) => done ? 0.55 : 1.0;
+
     // Same member names and order as InfoBarSeverity (asserted for FluentAvalonia's copy in
     // Paarde.Avalonia.Tests), so a plain cast.
     public static InfoBarSeverity ToInfoBarSeverity(NotificationSeverity severity) => (InfoBarSeverity)(int)severity;

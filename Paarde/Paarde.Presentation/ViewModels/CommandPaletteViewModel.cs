@@ -42,7 +42,7 @@ public partial class CommandPaletteViewModel : ObservableObject
 
     public ObservableCollection<PaletteCommand> Results { get; } = new();
 
-    public CommandPaletteViewModel(RunPanelViewModel runPanelViewModel, INavigationService navigationService)
+    public CommandPaletteViewModel(RunPanelViewModel runPanelViewModel, SpecTodoViewModel specTodoViewModel, INavigationService navigationService)
     {
         PaletteCommand GoTo(string name, Type viewModelType) =>
             new($"Go to {name}", () => true, () => navigationService.NavigateTo(viewModelType.FullName!));
@@ -54,6 +54,9 @@ public partial class CommandPaletteViewModel : ObservableObject
             new("Stop", () => runPanelViewModel.StopCommand.CanExecute(null), () => runPanelViewModel.StopCommand.Execute(null)),
             GoTo("Explorer", typeof(ExplorerViewModel)),
             GoTo("Terminal", typeof(TerminalViewModel)),
+            GoTo("Spec ToDo", typeof(SpecTodoViewModel)),
+            new("Spec ToDo: Save", () => specTodoViewModel.SaveCommand.CanExecute(null), () => specTodoViewModel.SaveCommand.Execute(null)),
+            new("Spec ToDo: Reload", () => specTodoViewModel.ReloadCommand.CanExecute(null), () => specTodoViewModel.ReloadCommand.Execute(null)),
             GoTo("History", typeof(HistoryViewModel)),
             GoTo("Settings", typeof(SettingsViewModel)),
         };

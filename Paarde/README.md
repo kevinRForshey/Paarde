@@ -28,6 +28,10 @@ with an explanation, and nothing is written to your files until you choose to ap
    to that preview.
 7. **History** — every run is saved. Browse past runs, re-run one as-is, or fork it (reload its
    prompt and working directory for editing) to continue down a different path.
+8. **Spec ToDo** — open any Markdown spec (a `specs/<feature>/tasks.md`, `ROADMAP.md`, …) as a
+   hierarchical checklist. Check items off, add, edit, delete, move and indent them, filter and
+   search, and Paarde writes the changes back into the Markdown with minimal, lossless edits. Edits
+   made elsewhere (Explorer, another editor, Claude) are picked up live.
 
 ## Why Avalonia (cross-platform by design)
 

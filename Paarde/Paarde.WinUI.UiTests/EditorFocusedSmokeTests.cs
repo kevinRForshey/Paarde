@@ -15,6 +15,7 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
 
     [Theory]
     [InlineData("Explorer")]
+    [InlineData("Spec ToDo")]
     [InlineData("Terminal")]
     [InlineData("History")]
     [InlineData("Settings")]

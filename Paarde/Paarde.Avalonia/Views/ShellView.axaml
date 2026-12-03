@@ -75,6 +75,12 @@
                         <ui:SymbolIconSource Symbol="Folder" />
                     </ui:NavigationViewItem.IconSource>
                 </ui:NavigationViewItem>
+                <!-- specs/spec-todo T18 -->
+                <ui:NavigationViewItem Content="Spec ToDo" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.SpecTodoViewModel">
+                    <ui:NavigationViewItem.IconSource>
+                        <ui:SymbolIconSource Symbol="List" />
+                    </ui:NavigationViewItem.IconSource>
+                </ui:NavigationViewItem>
                 <!-- specs/fluent-design-pass R3: Keyboard, not Play, so this nav icon doesn't collide
                      with the Run buttons' Play icon. -->
                 <ui:NavigationViewItem Content="Terminal" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.TerminalViewModel">

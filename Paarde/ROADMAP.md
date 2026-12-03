@@ -3305,6 +3305,20 @@ overflow and a few key flows. Full spec: `specs/winui-frontend/`.
 
 ---
 
+### EPIC 32 — Spec ToDo page *(P2)*
+
+*Why: Paarde is built spec-first - every epic's `specs/<feature>/tasks.md` is a GFM task list -
+but the only way to see or tick off those tasks today is hand-editing Markdown in Explorer. A
+**Spec ToDo** page opens any Markdown spec as a hierarchical checklist (Epics / Features / Tasks /
+Subtasks / Bugs …), lets you check off and restructure items, and writes changes back into the
+Markdown with minimal, lossless edits, so the spec stays the single source of truth. The engine is
+a C# port of the SpecToToDoList JetBrains Rider plugin's parser / serializer / editor, so the two
+behave the same; the page, file handling and watching are Paarde-native, in both front ends.
+Natural follow-up (not in this epic): send an item to the Assistant panel as a prompt. Full spec:
+`specs/spec-todo/`.*
+
+---
+
 ## 4. Suggested execution order
 
 1. **Epic 1** — one codebase, or everything after this costs double.
@@ -3417,3 +3431,7 @@ overflow and a few key flows. Full spec: `specs/winui-frontend/`.
     `specs/presentation-extraction/`. ✅ Done 2026-11-09, manually verified.
 31. **Epic 31** — the WinUI 3 front end, `Paarde.WinUI`, on top of Epic 30. Full spec:
     `specs/winui-frontend/`. ✅ Done 2026-11-10, manually verified.
+32. **Epic 32** — Spec ToDo page: open a Markdown spec as an editable checklist, written back
+    losslessly. Independent of Epics 25-28; builds on Epics 30-31 so it lands in both front ends
+    at once. Full spec: `specs/spec-todo/`. 🚧 Implemented 2026-12-03 in both front ends; awaiting
+    manual verification (T22) and the remaining WinUI UI tests (T20).

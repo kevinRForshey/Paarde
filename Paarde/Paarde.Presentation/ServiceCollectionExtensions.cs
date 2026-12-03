@@ -127,6 +127,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<QuickOpenViewModel>();
         services.AddSingleton<CommandPaletteViewModel>();
 
+        // Spec ToDo - a singleton like TerminalViewModel so pending changes and the file watcher
+        // survive navigating away, and the command palette's Save/Reload reach the same instance.
+        services.AddSingleton<SpecTodoViewModel>();
+
         // Go to Symbol in File - same "reachable from anywhere
         // via a global key binding" reason as the two singletons above.
         services.AddSingleton<SymbolQuickPickViewModel>();
@@ -134,6 +138,12 @@ public static class ServiceCollectionExtensions
 
         // Core Services
         services.AddSingleton<IFileService, FileService>();
+        services.AddSingleton<ISpecFileService, SpecFileService>();
+
+        // One watcher per consumer: SpecTodoViewModel takes a factory so the watcher's lifetime is
+        // its own, not the container's.
+        services.AddTransient<ISpecFileWatcher, SpecFileWatcher>();
+        services.AddSingleton<Func<ISpecFileWatcher>>(sp => sp.GetRequiredService<ISpecFileWatcher>);
 
         // ViewModels
         services.AddTransient<SettingsViewModel>();

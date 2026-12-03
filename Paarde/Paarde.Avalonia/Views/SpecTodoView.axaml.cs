@@ -1,0 +1,133 @@
+using System.ComponentModel;
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using Paarde.Presentation.ViewModels;
+
+namespace Paarde.Avalonia.Views;
+
+public partial class SpecTodoView : UserControl
+{
+    public SpecTodoViewModel ViewModel
+    {
+        get;
+    }
+
+    public SpecTodoView()
+    {
+        ViewModel = App.GetService<SpecTodoViewModel>();
+        DataContext = ViewModel;
+        InitializeComponent();
+
+        // Tunnel, so the TreeView's own Space / arrow / Tab handling doesn't get there first.
+        ItemsTree.AddHandler(KeyDownEvent, OnItemsTreeKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnPageKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    // The view model is a singleton that outlives this (transient) view.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(SpecTodoViewModel.Editor) when ViewModel.Editor is not null:
+                Dispatcher.UIThread.Post(() => EditorTitleBox.Focus(), DispatcherPriority.Input);
+                break;
+
+            // Closing the editor, or a rebuild after an edit, would otherwise leave focus nowhere.
+            case nameof(SpecTodoViewModel.Editor):
+                Dispatcher.UIThread.Post(() => ItemsTree.Focus(), DispatcherPriority.Input);
+                break;
+        }
+    }
+
+    private void OnPageKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.Control)
+        {
+            Execute(ViewModel.SaveCommand);
+            e.Handled = true;
+        }
+    }
+
+    private void OnItemsTreeKeyDown(object? sender, KeyEventArgs e)
+    {
+        var handled = (e.Key, e.KeyModifiers) switch
+        {
+            (Key.Space, KeyModifiers.None) => Execute(ViewModel.ToggleCheckedCommand),
+            (Key.F2, KeyModifiers.None) => Execute(ViewModel.EditItemCommand),
+            (Key.Delete, KeyModifiers.None) => Execute(ViewModel.DeleteCommand),
+            (Key.Enter, KeyModifiers.None) => Execute(ViewModel.OpenItemInExplorerCommand),
+            (Key.Tab, KeyModifiers.None) => Execute(ViewModel.IndentCommand),
+            (Key.Tab, KeyModifiers.Shift) => Execute(ViewModel.OutdentCommand),
+            (Key.Up, KeyModifiers.Alt) => Execute(ViewModel.MoveUpCommand),
+            (Key.Down, KeyModifiers.Alt) => Execute(ViewModel.MoveDownCommand),
+            _ => false,
+        };
+
+        // Tab is always swallowed in the tree so it indents rather than moving focus away, even
+        // when indenting isn't possible here.
+        e.Handled = handled || e.Key == Key.Tab;
+        if (handled)
+        {
+            Dispatcher.UIThread.Post(() => ItemsTree.Focus(), DispatcherPriority.Input);
+        }
+    }
+
+    private void OnItemsTreeDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        // Ignore double-clicks on the checkbox or the expander chevron.
+        if (e.Source is Visual source && source.FindAncestorOfType<CheckBox>(includeSelf: true) is null
+            && source.FindAncestorOfType<ToggleButton>(includeSelf: true) is null)
+        {
+            Execute(ViewModel.OpenItemInExplorerCommand);
+        }
+    }
+
+    private void OnEditorTitleKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel.Editor is not { } editor)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            Execute(editor.CommitCommand);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            Execute(editor.CancelCommand);
+            e.Handled = true;
+        }
+    }
+
+    private static bool Execute(System.Windows.Input.ICommand command)
+    {
+        if (!command.CanExecute(null))
+        {
+            return false;
+        }
+
+        command.Execute(null);
+        return true;
+    }
+}

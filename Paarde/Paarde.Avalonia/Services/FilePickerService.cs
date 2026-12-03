@@ -6,7 +6,10 @@ namespace Paarde.Avalonia.Services;
 
 public class FilePickerService : IFilePickerService
 {
-    public async Task<IReadOnlyList<string>> PickFilesAsync()
+    public Task<IReadOnlyList<string>> PickFilesAsync() =>
+        PickFilesAsync(new FilePickerRequest("Select context file(s)", AllowMultiple: true, Filters: []));
+
+    public async Task<IReadOnlyList<string>> PickFilesAsync(FilePickerRequest request)
     {
         var topLevel = App.MainWindow;
         if (topLevel == null)
@@ -16,8 +19,14 @@ public class FilePickerService : IFilePickerService
 
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Select context file(s)",
-            AllowMultiple = true,
+            Title = request.Title,
+            AllowMultiple = request.AllowMultiple,
+            FileTypeFilter = request.Filters.Count == 0
+                ? null
+                : request.Filters
+                    .Select(f => new FilePickerFileType(f.Name) { Patterns = f.Extensions.Select(e => "*" + e).ToArray() })
+                    .Append(FilePickerFileTypes.All)
+                    .ToArray(),
         });
 
         return files
