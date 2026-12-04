@@ -65,7 +65,7 @@ can open.
   NFR-6)_
   - Done (not built here - written on Linux). Done rows are dimmed but not struck through, since WinUI's `MarkdownTextBlock` has no `TextDecorations`. Toolbars use the toolkit `WrapPanel`.
 - [ ] T20 WinUI UI tests: page in both modes in `PageChecks`; check-and-save flow. _(AC-7)_
-  - Partly done. "Spec ToDo" added to the Editor-focused page smoke test. Still to do: Flow/Wizard mode, where the page isn't in the nav, and a check-and-save flow test.
+  - Written, not yet run (needs Windows). `AppSession` seeds a root `TODO.md` so the page opens a spec. "Spec ToDo" is in both modes' page smoke tests (the nav item is there in Flow/Wizard mode too, after Home/Compose/Review). `SpecTodo_CheckingAnItemAndSaving_RewritesOnlyThatLine` checks an item, confirms nothing is written before Save, saves, and compares the file byte for byte. Tick this once the tests pass on Windows.
 
 ## Epic: Docs and verification
 
@@ -74,3 +74,48 @@ can open.
 - [ ] T22 Manual verification in both front ends against this repo's `ROADMAP.md` and
   `specs/*/tasks.md`: check off, every edit operation, save, `git diff` shows only intended
   lines; external edit in Explorer reloads the page; conflict flow. _(AC-2..AC-6)_
+
+## Epic: Spec folder and document pane (R8, R9)
+
+- [x] T23 `SpecFileDiscovery.DiscoverAll` + `IsMarkdownFile`: recursive, ranked, skips hidden /
+  build / gitignored folders, capped. _(R8.2, R8.7)_
+  - Done.
+- [x] T24 `MarkdownBlock` model and `MarkdownBlockParser` (headings, paragraphs, nested and task
+  lists, code, quotes, rules, tables, front matter, `IndexOfLine`); `MarkdownInlineParser.ParseSpans`
+  made public. _(R9.2, R9.3)_
+  - Done.
+- [x] T25 `SpecTodoWorkspaceState` fields (`SpecFolder`, `ShowSpecFiles`, `ShowDocument`,
+  `DocumentAsSource`) and resource strings. _(R8.1, R8.6, R9.2, R9.4)_
+  - Done.
+- [x] T26 `SpecFileNodeViewModel`; `SpecTodoViewModel` spec folder (`ChooseSpecFolder`,
+  `UseWorkingDirectoryFolder`, `RefreshSpecFiles`), `SpecTree` with filter / count / selection
+  sync, `DocumentText` / `DocumentBlocks` / `SelectedSourceLine`, pane toggles; takes
+  `IFolderPickerService`. _(R8, R9)_
+  - Done.
+- [x] T27 Tests: `DiscoverAll`, `MarkdownBlockParserTests`, view-model tests for tree, filter,
+  folder choice and document pane. _(NFR-1, NFR-5)_
+  - Done. Core 635, Presentation 477 passing.
+- [x] T28 Avalonia: `MarkdownDocumentView`, three-pane `SpecTodoView` (folder bar, file tree,
+  splitters, document pane with Rendered / Source), pane column collapse. _(R8, R9, NFR-6)_
+  - Done. Builds.
+- [x] T29 WinUI: `MarkdownDocumentView` (with `MarkdownTextBlock.AppendSpans` refactor) and the same
+  layout with `x:Bind` and toolkit `GridSplitter`; folder rows toggle on invoke. _(R8, R9, NFR-6)_
+  - Written on Linux, not built. `ItemsTree` and `Save` UIA names unchanged for the T20 tests.
+- [ ] T30 Verify on Windows: `Paarde.Windows.slnx` builds, T20 UI tests pass, and the new panes
+  work (AC-8, AC-9). Add a UI smoke check that the Spec files and Spec document panes exist.
+  - UI test written, not yet run: `SpecTodo_FileTreeOpensAnotherSpecAndTheDocumentPaneShowsIt`
+    picks `notes.md` in the file tree, checks its checklist replaces TODO.md's, then switches
+    back (the class shares one app). The XAML compiler can't run on Linux, so WinUI is unbuilt.
+- [ ] T31 Manual verification in Avalonia against this repo: Choose Folder on `specs/`, filter,
+  open files from the tree, toggle panes, Rendered / Source, highlight follows the selection,
+  unsaved check shows in the document. _(AC-8, AC-9)_
+  - `MarkdownDocumentViewTests` (Avalonia.Tests) cover block rendering and the highlight. The
+    click-through itself still needs a person: no headless Avalonia or input tooling here.
+- [x] T32 SF-13 plain list items as checklist items: `CheckboxStyle.HasBox`, `PlainList` in the
+  parser (not under a boxed task, not rules), `WritesBox` in the serializer; engine tests for
+  parsing, check / uncheck round trip and reload after checking a parent. _(SF-13, AC-10)_
+  - Done. A speckit `plan.md` gives 42 items and still round-trips byte for byte.
+- [ ] T33 WinUI: SF-13 needs no view changes (the engine is shared through `Paarde.Presentation`).
+  UI test `SpecTodo_CheckingAPlainListStepAndSaving_WritesItsBoxes` seeds `docs/plan.md`, checks
+  a plain step from the file tree, saves, and compares the file. _(SF-13, AC-10)_
+  - Written, not yet run (needs Windows). Tick with T30.

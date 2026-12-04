@@ -28,6 +28,7 @@ public class CommandPaletteViewModelTests
         new FakeLocalSettingsService(),
         new FakeWorkingDirectoryContext(),
         new FakeFilePickerService(),
+        new FakeFolderPickerService(),
         new FakeDialogService(),
         new FakeNavigationService(),
         new FakeUiDispatcher());

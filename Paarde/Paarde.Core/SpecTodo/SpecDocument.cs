@@ -49,7 +49,9 @@ public abstract record SpecItemStyle;
 public sealed record HeadingStyle(int Level, string Leading = "", bool HasCheckbox = false) : SpecItemStyle;
 
 // GFM task-list line. Indent is the leading whitespace, Marker is `-`, `*`, `+`, `1.` ...
-public sealed record CheckboxStyle(string Indent, string Marker) : SpecItemStyle;
+// HasBox is false for a plain list item (SF-13): it counts as open, and its `[x]` is written only
+// while it is checked, so unchecking it restores the original line.
+public sealed record CheckboxStyle(string Indent, string Marker, bool HasBox = true) : SpecItemStyle;
 
 public enum SpecItemStatus
 {

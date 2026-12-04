@@ -33,7 +33,8 @@ public static partial class MarkdownInlineParser
         return new MarkdownLine(listMatch.Success, ParseSpans(content));
     }
 
-    private static IReadOnlyList<MarkdownSpan> ParseSpans(string content)
+    // Inline spans of one line of text (no list-marker handling); MarkdownBlockParser's entry point.
+    public static IReadOnlyList<MarkdownSpan> ParseSpans(string content)
     {
         var spans = new List<MarkdownSpan>();
         var lastIndex = 0;

@@ -34,12 +34,26 @@ public sealed partial class SpecTodoView : Page
         ItemsTree.PreviewKeyDown += OnItemsTreePreviewKeyDown;
 
         // The view model is a singleton that outlives this page.
-        Loaded += (_, _) => ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        Loaded += (_, _) =>
+        {
+            ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            UpdatePaneColumns();
+        };
         Unloaded += (_, _) => ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
     }
 
+    // Pane widths to restore when a hidden pane comes back (the splitters change them).
+    private GridLength _specFilesWidth = new(280);
+    private GridLength _documentWidth = new(1, GridUnitType.Star);
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(SpecTodoViewModel.ShowSpecFiles) or nameof(SpecTodoViewModel.IsDocumentPaneVisible))
+        {
+            UpdatePaneColumns();
+            return;
+        }
+
         if (e.PropertyName != nameof(SpecTodoViewModel.Editor))
         {
             return;
@@ -58,6 +72,38 @@ public sealed partial class SpecTodoView : Page
                 ItemsTree.Focus(FocusState.Programmatic);
             }
         });
+    }
+
+    // A hidden pane's column collapses to nothing so the others take its room.
+    private void UpdatePaneColumns()
+    {
+        _specFilesWidth = SetColumn(BodyGrid.ColumnDefinitions[0], ViewModel.ShowSpecFiles, _specFilesWidth);
+        _documentWidth = SetColumn(ContentGrid.ColumnDefinitions[2], ViewModel.IsDocumentPaneVisible, _documentWidth);
+    }
+
+    private static GridLength SetColumn(ColumnDefinition column, bool visible, GridLength saved)
+    {
+        var hidden = column.Width.IsAbsolute && column.Width.Value == 0;
+        if (visible && hidden)
+        {
+            column.Width = saved;
+        }
+        else if (!visible && !hidden)
+        {
+            saved = column.Width;
+            column.Width = new GridLength(0);
+        }
+
+        return saved;
+    }
+
+    // A click on a folder row opens or closes it; a file row opens through SelectedSpecNode.
+    private void OnSpecFilesTreeItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItem is SpecFileNodeViewModel { IsFolder: true } folder)
+        {
+            folder.IsExpanded = !folder.IsExpanded;
+        }
     }
 
     private void OnItemsTreePreviewKeyDown(object sender, KeyRoutedEventArgs e)

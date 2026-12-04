@@ -30,6 +30,7 @@ public class SpecTodoViewModelTests : IDisposable
     private readonly FakeLocalSettingsService _settings = new();
     private readonly FakeWorkingDirectoryContext _workingDirectoryContext = new();
     private readonly FakeFilePickerService _filePicker = new();
+    private readonly FakeFolderPickerService _folderPicker = new();
     private readonly FakeDialogService _dialog = new();
     private readonly FakeNavigationService _navigation = new();
     private readonly FakeUiDispatcher _dispatcher = new();
@@ -56,7 +57,7 @@ public class SpecTodoViewModelTests : IDisposable
     }
 
     private SpecTodoViewModel CreateSut() =>
-        new(_fileService, () => _watcher, _settings, _workingDirectoryContext, _filePicker, _dialog, _navigation, _dispatcher);
+        new(_fileService, () => _watcher, _settings, _workingDirectoryContext, _filePicker, _folderPicker, _dialog, _navigation, _dispatcher);
 
     private async Task<SpecTodoViewModel> OpenAsync(string? workingDirectory = null)
     {
@@ -158,6 +159,103 @@ public class SpecTodoViewModelTests : IDisposable
         Assert.Equal(other, sut.WorkingDirectoryPath);
         Assert.Equal(Path.Combine(other, "TODO.md"), sut.OpenSpecPath);
         Assert.Equal("Other", Assert.Single(sut.RootItems).Title);
+    }
+
+    // ---------------------------------------------------------------- spec folder, file tree, document pane
+
+    private static IEnumerable<SpecFileNodeViewModel> AllNodes(SpecTodoViewModel sut) =>
+        sut.SpecTree.SelectMany(n => n.SelfAndDescendants());
+
+    [Fact]
+    public async Task SpecTree_ListsEveryMarkdownFileUnderFoldersWithTheOpenFileSelected()
+    {
+        File.WriteAllText(Path.Combine(_root, "specs", "demo", "design.md"), "# Design\n");
+        File.WriteAllText(Path.Combine(_root, "notes.md"), "# Notes\n");
+
+        var sut = await OpenAsync();
+
+        Assert.Equal(["specs", "notes.md", "ROADMAP.md"], sut.SpecTree.Select(n => n.Name));
+        var demo = Assert.Single(sut.SpecTree[0].Children);
+        Assert.True(demo.IsFolder);
+        Assert.True(demo.IsExpanded);
+        Assert.Equal(["design.md", "tasks.md"], demo.Children.Select(n => n.Name));
+        Assert.Equal(_tasksPath, sut.SelectedSpecNode?.File?.FullPath);
+        Assert.Equal("4 Markdown files", sut.SpecFileCountText);
+        Assert.Equal(_root, sut.SpecFolderPath);
+        Assert.False(sut.HasCustomSpecFolder);
+    }
+
+    [Fact]
+    public async Task SpecTree_FilterKeepsMatchingFilesAndTheirFolders()
+    {
+        var sut = await OpenAsync();
+
+        sut.SpecFileFilter = "tasks";
+
+        Assert.Equal(["tasks.md"], AllNodes(sut).Where(n => n.IsFile).Select(n => n.Name));
+        Assert.Equal("specs", Assert.Single(sut.SpecTree).Name);
+        Assert.Equal("1 of 2 Markdown files", sut.SpecFileCountText);
+    }
+
+    [Fact]
+    public async Task SelectingAFileNode_OpensItsChecklist()
+    {
+        var sut = await OpenAsync();
+
+        sut.SelectedSpecNode = AllNodes(sut).First(n => n.Name == "ROADMAP.md");
+        await sut.LastOperation;
+
+        Assert.Equal(_roadmapPath, sut.SelectedSpec?.FullPath);
+        Assert.Equal("Ship it", Assert.Single(sut.RootItems).Children.Single().Title);
+        Assert.Contains("Ship it", sut.DocumentText);
+    }
+
+    [Fact]
+    public async Task ChooseSpecFolder_ListsThatFolderAndOpensItsFirstSpec()
+    {
+        var other = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PaardeSpecFolder_" + Guid.NewGuid().ToString("N")));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(other.FullName, "a", "b"));
+            var deep = Path.Combine(other.FullName, "a", "b", "plan.md");
+            File.WriteAllText(deep, "# Plan\n\n- [ ] Deep task\n");
+            var sut = await OpenAsync();
+
+            _folderPicker.FolderToReturn = other.FullName;
+            await sut.ChooseSpecFolderCommand.ExecuteAsync(null);
+
+            Assert.True(sut.HasCustomSpecFolder);
+            Assert.Equal(deep, sut.SelectedSpec?.FullPath);
+            Assert.Equal("a/b/plan.md", sut.SelectedSpec?.DisplayPath.Replace('\\', '/'));
+            Assert.True(HasRow(sut, "Deep task"));
+
+            await sut.UseWorkingDirectoryFolderCommand.ExecuteAsync(null);
+
+            Assert.False(sut.HasCustomSpecFolder);
+            Assert.Equal(_root, sut.SpecFolderPath);
+            Assert.Equal(_tasksPath, sut.SelectedSpec?.FullPath);
+        }
+        finally
+        {
+            other.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DocumentPane_ShowsUnsavedEditsAndFollowsTheSelectedItem()
+    {
+        var sut = await OpenAsync();
+        Assert.Equal(Spec, sut.DocumentText);
+        Assert.NotEmpty(sut.DocumentBlocks);
+
+        sut.ToggleCheckedCommand.Execute(Row(sut, "Page"));
+
+        Assert.Contains("- [x] Page", sut.DocumentText);
+
+        sut.SelectedItem = Row(sut, "Page");
+        Assert.Equal(11, sut.SelectedSourceLine);
+        sut.SelectedItem = null;
+        Assert.Equal(-1, sut.SelectedSourceLine);
     }
 
     [Fact]

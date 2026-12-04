@@ -57,6 +57,105 @@ public static class SpecFileDiscovery
             .ToList();
     }
 
+    public const int MaxAllResults = 2000;
+
+    public const int MaxAllDepth = 16;
+
+    // Build output and package folders that hold copies of Markdown files nobody writes specs in;
+    // skipped even when no .gitignore says so (a folder picked below the repo root has none).
+    private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "node_modules", "bin", "obj", "packages", "TestResults", "graphify-out",
+    };
+
+    // Every Markdown file (*.md, *.markdown) under a folder the user picked, in all subfolders,
+    // skipping hidden and .gitignore'd folders and the build folders above. Ranked so the best
+    // default comes first: tasks.md files, then other files under a specs folder, then the
+    // well-known root files, then everything else, each group by relative path.
+    public static IReadOnlyList<string> DiscoverAll(string root)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+        {
+            return [];
+        }
+
+        var found = new List<(int Rank, string Relative, string Full)>();
+        WalkAll(root, root, 0, found);
+
+        return found
+            .OrderBy(f => f.Rank)
+            .ThenBy(f => f.Relative, StringComparer.OrdinalIgnoreCase)
+            .Take(MaxAllResults)
+            .Select(f => f.Full)
+            .ToList();
+    }
+
+    public static bool IsMarkdownFile(string path) =>
+        path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase);
+
+    private static void WalkAll(string root, string directory, int depth, List<(int, string, string)> found)
+    {
+        if (found.Count >= MaxAllResults)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory))
+            {
+                if (!IsMarkdownFile(file) || IsIgnored(root, file))
+                {
+                    continue;
+                }
+
+                var relative = Relative(root, file);
+                found.Add((RankOf(relative), relative, file));
+            }
+
+            if (depth >= MaxAllDepth)
+            {
+                return;
+            }
+
+            foreach (var sub in Directory.EnumerateDirectories(directory))
+            {
+                var name = Path.GetFileName(sub);
+                // .kiro/ is the one hidden folder that holds specs.
+                var hidden = name.StartsWith('.') && !string.Equals(name, ".kiro", StringComparison.OrdinalIgnoreCase);
+                if (hidden || SkippedFolders.Contains(name) || IsIgnored(root, sub))
+                {
+                    continue;
+                }
+
+                WalkAll(root, sub, depth + 1, found);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Skip unreadable directories.
+        }
+    }
+
+    private static int RankOf(string relative)
+    {
+        var name = relative[(relative.LastIndexOf('/') + 1)..];
+        if (string.Equals(name, "tasks.md", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        var underSpecs = relative.StartsWith("specs/", StringComparison.OrdinalIgnoreCase)
+            || relative.Contains("/specs/", StringComparison.OrdinalIgnoreCase);
+        if (underSpecs)
+        {
+            return 1;
+        }
+
+        return !relative.Contains('/') && RootNames.Any(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase)) ? 2 : 3;
+    }
+
     private static void Walk(string root, string directory, int depth, List<(int, string, string)> found)
     {
         if (found.Count >= MaxResults * 2)

@@ -10,6 +10,7 @@ public class FlowWizardSmokeTests(FlowWizardApp app) : IClassFixture<FlowWizardA
     [InlineData("Compose")]
     [InlineData("Review")]
     [InlineData("Explorer")]
+    [InlineData("Spec ToDo")]
     public void Page_Opens_WithNamedControlsThatFitTheWindow(string pageName)
     {
         app.NavigateTo(pageName);

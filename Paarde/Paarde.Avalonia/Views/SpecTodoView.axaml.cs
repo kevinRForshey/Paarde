@@ -19,6 +19,10 @@ public partial class SpecTodoView : UserControl
         get;
     }
 
+    // Pane widths to restore when a hidden pane comes back (the splitters change them).
+    private GridLength _specFilesWidth = new(280);
+    private GridLength _documentWidth = new(1, GridUnitType.Star);
+
     public SpecTodoView()
     {
         ViewModel = App.GetService<SpecTodoViewModel>();
@@ -35,6 +39,7 @@ public partial class SpecTodoView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        UpdatePaneColumns();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -47,6 +52,11 @@ public partial class SpecTodoView : UserControl
     {
         switch (e.PropertyName)
         {
+            case nameof(SpecTodoViewModel.ShowSpecFiles):
+            case nameof(SpecTodoViewModel.IsDocumentPaneVisible):
+                UpdatePaneColumns();
+                break;
+
             case nameof(SpecTodoViewModel.Editor) when ViewModel.Editor is not null:
                 Dispatcher.UIThread.Post(() => EditorTitleBox.Focus(), DispatcherPriority.Input);
                 break;
@@ -56,6 +66,29 @@ public partial class SpecTodoView : UserControl
                 Dispatcher.UIThread.Post(() => ItemsTree.Focus(), DispatcherPriority.Input);
                 break;
         }
+    }
+
+    // A hidden pane's column collapses to nothing so the others take its room.
+    private void UpdatePaneColumns()
+    {
+        _specFilesWidth = SetColumn(BodyGrid.ColumnDefinitions[0], ViewModel.ShowSpecFiles, _specFilesWidth);
+        _documentWidth = SetColumn(ContentGrid.ColumnDefinitions[2], ViewModel.IsDocumentPaneVisible, _documentWidth);
+    }
+
+    private static GridLength SetColumn(ColumnDefinition column, bool visible, GridLength saved)
+    {
+        var hidden = column.Width.IsAbsolute && column.Width.Value == 0;
+        if (visible && hidden)
+        {
+            column.Width = saved;
+        }
+        else if (!visible && !hidden)
+        {
+            saved = column.Width;
+            column.Width = new GridLength(0);
+        }
+
+        return saved;
     }
 
     private void OnPageKeyDown(object? sender, KeyEventArgs e)

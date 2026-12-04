@@ -49,12 +49,15 @@ Confirmed by direct inspection, 2026-12-03:
    move, indent / outdent, save, revert, auto-save.
 5. Feels native in both front ends: same page in Avalonia and WinUI, same Fluent styling,
    keyboard-driven.
+6. Manage an LLM-driven development process from one place: pick any folder, see every spec
+   document in it and its subfolders, and read a spec beside the checklist made from it (R8, R9).
 
 ## Non-goals (v1)
 
 - Syncing with external trackers (Jira, GitHub Issues, Azure DevOps).
 - Formats other than Markdown (`.md`, `.markdown`).
-- More than one spec open at once on the page.
+- More than one spec open at once on the page (the file tree in R8 switches between them).
+- Editing the document text directly in the document pane (R9); it is read-only.
 - Changing heading levels (indent / outdent of headings). Task-list lines can be indented.
 - A multi-level undo stack. v1 has Revert (discard pending) and a single-level Undo Save (R6.6).
 - Sending an item to the Assistant panel as a prompt ("implement this task"). Natural follow-up
@@ -89,7 +92,16 @@ Identical to the Rider plugin's §3; IDs kept so the two stay comparable.
 
 ### Everything else
 
-- **SF-10** All other lines (prose, tables, plain bullets, blank lines, HTML) are opaque and
+- **SF-13** _(Paarde addition, not in the Rider plugin.)_ A plain bullet or numbered list line
+  with content (`- text`, `1. text`; not a rule like `---` or `* * *`) is also a checkable item,
+  open by default, with kinds inferred and nested exactly like SF-6..SF-9, so plans written as
+  ordinary lists (e.g. speckit `plan.md`) get a checklist. Checking one writes a box into the
+  line (`1. Foundation` → `1. [x] Foundation`); unchecking it again restores the original line.
+  An unchecked plain item under a parent whose line has a box is written as `[ ]`, so it stays an
+  item when the file is re-read. **Exception:** plain bullets nested under a task-list line with
+  a box are that task's notes (SF-10), not subtasks - so `- [ ] T1 …` / `  - Done. …` keeps
+  working.
+- **SF-10** All other lines (prose, tables, plain bullets under a task-list item (SF-13), blank lines, HTML) are opaque and
   preserved exactly. Each is owned by the nearest enclosing item, so deleting or moving an item
   carries its description with it.
 - **SF-11** Lines inside fenced code blocks (```` ``` ```` / `~~~`) are never items.
@@ -113,7 +125,8 @@ so both open usefully without changes.
 
 ### R2 — Choosing the spec
 
-- **R2.1** A spec picker lists the Markdown specs discovered in the current working directory,
+- **R2.1** _(Superseded by R8 for what is listed; the discovery rules below still decide which
+  spec opens first.)_ A spec picker lists the Markdown specs discovered in the current working directory,
   gitignore-aware: root-level `SPEC.md`, `ROADMAP.md`, `TODO.md`, `TASKS.md`, `PLAN.md`
   (case-insensitive), every `*.md` under `specs/`, and every `*.md` under `.kiro/specs/`. Entries
   show the path relative to the working directory, sorted with `specs/**/tasks.md` first.
@@ -210,6 +223,44 @@ so both open usefully without changes.
 - **R7.5** If the spec is deleted or renamed, the page shows that in an `InfoBar` and offers to
   pick another; pending changes are kept until the user leaves.
 
+### R8 — Spec folder and file tree
+
+- **R8.1** The page has a **spec folder**, which defaults to the working directory.
+  **Choose Folder…** picks another one; **Use Working Directory** (shown only when a folder was
+  chosen) goes back to the default. The chosen folder is remembered per working directory.
+- **R8.2** A **Spec files** pane lists every Markdown file (`.md`, `.markdown`) in the spec folder
+  and all its subfolders as a tree of folders and files (folders first, then by name). Hidden
+  folders other than `.kiro`, build / package folders (`node_modules`, `bin`, `obj`, `packages`,
+  `TestResults`, `graphify-out`) and gitignored paths are skipped. Capped at 2,000 files and
+  depth 16.
+- **R8.3** Selecting a file in the tree opens its checklist (with the R1.3-style
+  Save / Discard / Stay prompt if there are pending changes). The open file is selected in the
+  tree and its folders are expanded.
+- **R8.4** Files opened with **Browse…** from outside the spec folder appear under an
+  **Other files** node.
+- **R8.5** A filter box narrows the tree to files whose path contains the text, keeping their
+  folders expanded. A counter shows `N Markdown files` or `N of M Markdown files`; a refresh
+  button re-scans the folder.
+- **R8.6** Folder expansion is kept while the page is open. The **Spec files** toggle shows or
+  hides the pane (remembered per working directory); the pane is resizable.
+- **R8.7** When a folder is chosen, the file that opens is the first by the R2.1 ranking:
+  `tasks.md` files, then files under `specs/`, then root `SPEC` / `ROADMAP` / `TODO` / `TASKS` /
+  `PLAN.md`, then the rest by path. A folder with no Markdown files shows the R2.4 empty state.
+
+### R9 — Document pane
+
+- **R9.1** A **Document** pane beside the checklist shows the Markdown file the checklist was
+  made from, including pending (unsaved) changes.
+- **R9.2** **Rendered** mode shows headings, paragraphs, nested bullet / numbered / task-list
+  items (with ☐ / ☑), fenced code, quotes, rules, tables and YAML front matter, with inline
+  Markdown rendered and links shown as their text. Text is selectable. **Source** mode shows the
+  raw text read-only in a monospace font. The mode is remembered per working directory.
+- **R9.3** Selecting a checklist item highlights the block holding its line in the rendered
+  document and scrolls it into view. After a structural edit (add / delete / move / indent) the
+  highlight is off until the file is saved or reloaded, since line numbers are stale.
+- **R9.4** The **Document** toggle shows or hides the pane (remembered per working directory);
+  the pane is resizable against the checklist.
+
 ## Non-functional requirements
 
 - **NFR-1** Parser, serializer and editor live in `Paarde.Core`, have no UI or I/O dependencies,
@@ -238,6 +289,13 @@ so both open usefully without changes.
   changes leaves them byte-identical.
 - **AC-6** Editing the open spec in Explorer and saving there updates the Spec ToDo page within a
   second, without a prompt (no pending changes).
+- **AC-10** A speckit `plan.md` with a numbered "Delivery order" list and nested bullets shows
+  each step as an open item with its bullets as subtasks; checking a step and saving writes
+  `[x]` into that step and its bullets only, and the file re-parses to the same checklist.
+- **AC-8** Choosing a folder containing `a/b/plan.md` lists it under `a ▸ b` in the file tree and
+  opens its checklist; selecting another file in the tree opens that file's checklist instead.
+- **AC-9** With `specs/spec-todo/tasks.md` open, checking an item updates the rendered document
+  to `☑` before saving; selecting an item highlights and scrolls to its line.
 - **AC-7** `dotnet build Paarde.slnx` and `dotnet test` pass; `Paarde.Windows.slnx` builds and the
   WinUI smoke tests cover the new page in both modes.
 
@@ -247,4 +305,7 @@ so both open usefully without changes.
    Spec ToDo.
 2. Should R7.4 be solved now (Explorer tabs reload when the file changes on disk and they aren't
    dirty) since Explorer would benefit generally? Draft keeps it out of scope.
-3. Discovery patterns in R2.1: anything else worth including (e.g. `docs/**/*spec*.md`)?
+3. ~~Discovery patterns in R2.1: anything else worth including (e.g. `docs/**/*spec*.md`)?~~
+   Answered by R8: every Markdown file under the spec folder is listed.
+4. Should the document pane follow edits the other way (clicking a block selects the checklist
+   item)? Not in this iteration.

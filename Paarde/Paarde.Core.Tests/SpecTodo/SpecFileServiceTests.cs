@@ -132,6 +132,44 @@ public class SpecFileServiceTests : IDisposable
     }
 
     [Fact]
+    public void DiscoverAllFindsMarkdownInEverySubfolderRankedAndFiltered()
+    {
+        WriteText("notes.md");
+        WriteText("TODO.md");
+        WriteText("docs/deep/nested/guide.markdown");
+        WriteText("specs/demo/design.md");
+        WriteText("specs/demo/tasks.md");
+        WriteText("other/tasks.md");
+        WriteText("readme.txt");
+        WriteText("node_modules/pkg/README.md");
+        WriteText("bin/Debug/x.md");
+        WriteText(".hidden/secret.md");
+        WriteText(".kiro/specs/k/tasks.md");
+        WriteText("ignored/skip.md");
+        WriteText(".gitignore", "ignored/\n");
+
+        var found = SpecFileDiscovery.DiscoverAll(_dir)
+            .Select(p => Path.GetRelativePath(_dir, p).Replace('\\', '/'))
+            .ToList();
+
+        Assert.Equal(
+            [
+                ".kiro/specs/k/tasks.md", "other/tasks.md", "specs/demo/tasks.md",
+                "specs/demo/design.md",
+                "TODO.md",
+                "docs/deep/nested/guide.markdown", "notes.md",
+            ],
+            found);
+    }
+
+    [Fact]
+    public void DiscoverAllHandlesMissingDirectories()
+    {
+        Assert.Empty(SpecFileDiscovery.DiscoverAll(Path.Combine(_dir, "nope")));
+        Assert.Empty(SpecFileDiscovery.DiscoverAll(string.Empty));
+    }
+
+    [Fact]
     public void DiscoveryHandlesMissingDirectories()
     {
         Assert.Empty(SpecFileDiscovery.Discover(Path.Combine(_dir, "nope")));

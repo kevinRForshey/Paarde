@@ -62,8 +62,8 @@ public static class SpecSerializer
         var box = item.Checked switch
         {
             true => $"[{item.CheckedChar}] ",
-            false => "[ ] ",
-            null => string.Empty,
+            false when WritesBox(item) => "[ ] ",
+            _ => string.Empty,
         };
 
         var line = item.Style switch
@@ -75,4 +75,13 @@ public static class SpecSerializer
 
         return line.TrimEnd();
     }
+
+    // Whether an unchecked item's line carries a box. A plain list item (SF-13) doesn't - unless its
+    // parent's line has one, since the parser reads plain bullets under a task as its notes.
+    private static bool WritesBox(SpecItem item) => item.Style switch
+    {
+        CheckboxStyle { HasBox: true } => true,
+        CheckboxStyle => item.Parent is { IsCheckbox: true } parent && (parent.Checked == true || WritesBox(parent)),
+        _ => true,
+    };
 }

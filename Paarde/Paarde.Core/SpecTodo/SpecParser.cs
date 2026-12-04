@@ -19,6 +19,9 @@ public static class SpecParser
     // quadratically on long lines (NFR-3).
     private static readonly Regex Heading = new(@"^( {0,3})(#{1,6})(?:[ \t]+(.*))?\z", Options, MatchTimeout);
     private static readonly Regex Checkbox = new(@"^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?:[ \t]+(.*))?\z", Options, MatchTimeout);
+    // SF-13: a plain bullet or numbered item. Needs some content, so "-" alone stays text.
+    private static readonly Regex PlainList = new(@"^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(\S.*)\z", Options, MatchTimeout);
+    private static readonly Regex ThematicBreak = new(@"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})\z", Options, MatchTimeout);
     private static readonly Regex HeadingCheckbox = new(@"^\[([ xX])\](?:[ \t]+(.*))?\z", Options, MatchTimeout);
     private static readonly Regex Fence = new(@"^ {0,3}(`{3,}|~{3,})", Options, MatchTimeout);
     private static readonly Regex KindPrefix = new(
@@ -125,6 +128,27 @@ public static class SpecParser
                 parent.AddChild(item);
                 stack.Add(item);
                 continue;
+            }
+
+            // SF-13: a plain list item is an open item without a box - unless it sits under a real
+            // task-list item, where plain bullets are that task's notes, not subtasks.
+            var plain = TryMatch(ThematicBreak, line) is null ? TryMatch(PlainList, line) : null;
+            if (plain is not null)
+            {
+                var indent = plain.Groups[1].Value;
+                PopCheckboxesForIndent(stack, IndentWidth(indent));
+                var parent = stack[^1];
+                if (parent.Style is not CheckboxStyle { HasBox: true })
+                {
+                    var defaultKind = parent.IsCheckbox ? SpecItemKind.Subtask : SpecItemKind.Task;
+                    var (kind, prefix, title) = SplitKind(plain.Groups[3].Value.TrimEnd(' ', '\t'), defaultKind);
+                    var item = new SpecItem(
+                        new CheckboxStyle(indent, plain.Groups[2].Value, HasBox: false),
+                        kind, title, false, prefix, originalLine: raw, sourceLine: lineNo);
+                    parent.AddChild(item);
+                    stack.Add(item);
+                    continue;
+                }
             }
 
             // Opaque text (SF-10). Blank lines stay with the current owner; non-blank text that is

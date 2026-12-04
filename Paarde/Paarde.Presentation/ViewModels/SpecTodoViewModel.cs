@@ -39,6 +39,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private readonly ILocalSettingsService _localSettingsService;
     private readonly IWorkingDirectoryContext _workingDirectoryContext;
     private readonly IFilePickerService _filePickerService;
+    private readonly IFolderPickerService _folderPickerService;
     private readonly IDialogService _dialogService;
     private readonly INavigationService _navigationService;
     private readonly IUiDispatcher _uiDispatcher;
@@ -49,6 +50,10 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private Dictionary<string, SpecTodoWorkspaceState>? _workspaces;
     private SpecTodoWorkspaceState _state = new();
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+
+    // Spec-file tree folders the user collapsed (relative paths); in memory only.
+    private readonly HashSet<string> _collapsedFolders = new(StringComparer.Ordinal);
+    private bool _syncingSpecTree;
 
     private string? _specPath;
     private SpecFileSnapshot? _snapshot;
@@ -127,8 +132,44 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private SpecTodoItemEditorViewModel? editor;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDocument))]
+    [NotifyPropertyChangedFor(nameof(HasDocument), nameof(IsDocumentPaneVisible))]
     private bool isLoaded;
+
+    // The folder the spec-file tree lists: the chosen spec folder, else the working directory.
+    [ObservableProperty]
+    private string specFolderPath = string.Empty;
+
+    [ObservableProperty]
+    private SpecFileNodeViewModel? selectedSpecNode;
+
+    [ObservableProperty]
+    private string specFileFilter = string.Empty;
+
+    [ObservableProperty]
+    private string specFileCountText = string.Empty;
+
+    [ObservableProperty]
+    private bool showSpecFiles = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDocumentPaneVisible))]
+    private bool showDocument = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDocumentSourceMode), nameof(IsDocumentRenderedMode))]
+    private bool documentAsSource;
+
+    // The open spec's Markdown as it stands, unsaved edits included.
+    [ObservableProperty]
+    private string documentText = string.Empty;
+
+    [ObservableProperty]
+    private IReadOnlyList<MarkdownBlock> documentBlocks = [];
+
+    // 0-based source line of the selected checklist item, for the document pane to scroll to and
+    // highlight; -1 when nothing is selected or line numbers went stale after a structural edit.
+    [ObservableProperty]
+    private int selectedSourceLine = -1;
 
     public SpecTodoViewModel(
         ISpecFileService fileService,
@@ -136,6 +177,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         ILocalSettingsService localSettingsService,
         IWorkingDirectoryContext workingDirectoryContext,
         IFilePickerService filePickerService,
+        IFolderPickerService folderPickerService,
         IDialogService dialogService,
         INavigationService navigationService,
         IUiDispatcher uiDispatcher,
@@ -146,6 +188,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         _localSettingsService = localSettingsService;
         _workingDirectoryContext = workingDirectoryContext;
         _filePickerService = filePickerService;
+        _folderPickerService = folderPickerService;
         _dialogService = dialogService;
         _navigationService = navigationService;
         _uiDispatcher = uiDispatcher;
@@ -161,6 +204,25 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     }
 
     public ObservableCollection<SpecFileOption> AvailableSpecs { get; } = new();
+
+    // AvailableSpecs as a folder tree (filtered by SpecFileFilter), for the spec-file pane.
+    public ObservableCollection<SpecFileNodeViewModel> SpecTree { get; } = new();
+
+    public bool HasCustomSpecFolder => _state.SpecFolder is not null;
+
+    public bool IsDocumentPaneVisible => ShowDocument && HasDocument;
+
+    public bool IsDocumentSourceMode
+    {
+        get => DocumentAsSource;
+        set => DocumentAsSource = value;
+    }
+
+    public bool IsDocumentRenderedMode
+    {
+        get => !DocumentAsSource;
+        set => DocumentAsSource = !value;
+    }
 
     // What the tree binds to, already filtered and (in By-Kind view) grouped.
     public ObservableCollection<SpecTodoItemViewModel> RootItems { get; } = new();
@@ -274,7 +336,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             workingDirectory = string.Empty;
         }
 
-        if (_workspaces is not null && SamePath(workingDirectory, WorkingDirectoryPath) && _specPath is not null)
+        if (_workspaces is not null && SamePath(workingDirectory, WorkingDirectoryPath) && (_specPath is not null || HasCustomSpecFolder))
         {
             await RefreshAvailableSpecsAsync();
             return;
@@ -318,7 +380,11 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             AutoSave = _state.AutoSave;
             Filter = _state.Filter;
             ViewMode = _state.ViewMode;
+            ShowSpecFiles = _state.ShowSpecFiles;
+            ShowDocument = _state.ShowDocument;
+            DocumentAsSource = _state.DocumentAsSource;
             SearchText = string.Empty;
+            SpecFileFilter = string.Empty;
         }
         finally
         {
@@ -326,10 +392,13 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         }
 
         CloseSpec();
+        _collapsedFolders.Clear();
+        UpdateSpecFolder();
 
-        if (string.IsNullOrWhiteSpace(workingDirectory) || !Directory.Exists(workingDirectory))
+        if (string.IsNullOrWhiteSpace(SpecFolderPath) || !Directory.Exists(SpecFolderPath))
         {
             AvailableSpecs.Clear();
+            RebuildSpecTree();
             SetSelectedSpecSilently(null);
             EmptyStateMessage = "SpecTodo_NoWorkingDirectory".Resolve();
             return;
@@ -352,21 +421,83 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         await OpenSpecAsync(target.FullPath, selectKey: null);
     }
 
+    // The chosen spec folder when it still exists, else the working directory.
+    private void UpdateSpecFolder()
+    {
+        SpecFolderPath = _state.SpecFolder is { } folder && Directory.Exists(folder) ? folder : WorkingDirectoryPath;
+        OnPropertyChanged(nameof(HasCustomSpecFolder));
+        UseWorkingDirectoryFolderCommand.NotifyCanExecuteChanged();
+    }
+
+    // "Choose Folder…": list every Markdown file under a folder, in all subfolders.
+    [RelayCommand]
+    private async Task ChooseSpecFolderAsync()
+    {
+        var folder = await _folderPickerService.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        {
+            return;
+        }
+
+        await SetSpecFolderAsync(SamePath(folder, WorkingDirectoryPath) ? null : NormalizePath(folder));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCustomSpecFolder))]
+    private Task UseWorkingDirectoryFolderAsync() => SetSpecFolderAsync(null);
+
+    [RelayCommand]
+    private Task RefreshSpecFilesAsync() => RefreshAvailableSpecsAsync();
+
+    private async Task SetSpecFolderAsync(string? folder)
+    {
+        _state.SpecFolder = folder;
+        PersistStateNow();
+        _collapsedFolders.Clear();
+        SpecFileFilter = string.Empty;
+        UpdateSpecFolder();
+        await RefreshAvailableSpecsAsync();
+
+        // Keep the open spec when it is in the new folder; otherwise open the folder's best spec.
+        if (_specPath is not null && IsUnder(_specPath, SpecFolderPath))
+        {
+            return;
+        }
+
+        var target = AvailableSpecs.FirstOrDefault(o => IsUnder(o.FullPath, SpecFolderPath));
+        if (target is null)
+        {
+            if (_specPath is null)
+            {
+                EmptyStateMessage = "SpecTodo_NoSpecs".Resolve();
+            }
+
+            return;
+        }
+
+        if (HasUnsavedChanges && !await ConfirmDiscardAsync())
+        {
+            return;
+        }
+
+        SetSelectedSpecSilently(target);
+        await OpenSpecAsync(target.FullPath, selectKey: null);
+    }
+
     private async Task RefreshAvailableSpecsAsync()
     {
-        var workingDirectory = WorkingDirectoryPath;
+        var folder = SpecFolderPath;
         IReadOnlyList<string> discovered;
         try
         {
-            discovered = await Task.Run(() => SpecFileDiscovery.Discover(workingDirectory));
+            discovered = await Task.Run(() => SpecFileDiscovery.DiscoverAll(folder));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogError(ex, "Spec discovery failed in {Directory}.", workingDirectory);
+            _logger.LogError(ex, "Spec discovery failed in {Directory}.", folder);
             discovered = [];
         }
 
-        if (!SamePath(workingDirectory, WorkingDirectoryPath))
+        if (!SamePath(folder, SpecFolderPath))
         {
             return; // switched again while discovering
         }
@@ -393,10 +524,12 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         }
 
         SetSelectedSpecSilently(selected is null ? null : AvailableSpecs.FirstOrDefault(o => SamePath(o.FullPath, selected)));
+        RebuildSpecTree();
     }
 
     partial void OnSelectedSpecChanged(SpecFileOption? oldValue, SpecFileOption? newValue)
     {
+        SyncSpecTreeSelection();
         if (_restoring || newValue is null || SamePath(newValue.FullPath, _specPath))
         {
             return;
@@ -534,6 +667,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             if (File.Exists(newPath) && !AvailableSpecs.Any(o => SamePath(o.FullPath, newPath)))
             {
                 AvailableSpecs.Add(new SpecFileOption(newPath, DisplayPathFor(newPath)));
+                RebuildSpecTree();
             }
         });
 
@@ -788,8 +922,36 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         }
     }
 
+    partial void OnShowSpecFilesChanged(bool value)
+    {
+        if (!_restoring)
+        {
+            _state.ShowSpecFiles = value;
+            PersistStateNow();
+        }
+    }
+
+    partial void OnShowDocumentChanged(bool value)
+    {
+        if (!_restoring)
+        {
+            _state.ShowDocument = value;
+            PersistStateNow();
+        }
+    }
+
+    partial void OnDocumentAsSourceChanged(bool value)
+    {
+        if (!_restoring)
+        {
+            _state.DocumentAsSource = value;
+            PersistStateNow();
+        }
+    }
+
     partial void OnSelectedItemChanged(SpecTodoItemViewModel? value)
     {
+        SelectedSourceLine = value is { CanLocate: true, Item: { } item } ? item.SourceLine : -1;
         if (!_rebuilding)
         {
             NotifyCommands();
@@ -1044,9 +1206,13 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private void UpdatePendingState()
     {
         // Compared by text so toggling an item back and forth leaves nothing pending.
+        var text = _document is null || _snapshot is null ? string.Empty
+            : _document.IsModified ? SpecSerializer.Serialize(_document)
+            : _snapshot.Text;
         HasPendingChanges = _document is not null && _snapshot is not null
             && _document.IsModified
-            && SpecSerializer.Serialize(_document) != _snapshot.Text;
+            && text != _snapshot.Text;
+        UpdateDocument(text);
         OnPropertyChanged(nameof(CanUndoSave));
         NotifyCommands();
     }
@@ -1268,6 +1434,166 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             typeof(ExplorerViewModel).FullName!,
             new LspLocation(_specPath!, new LspPosition(SelectedItem!.Item!.SourceLine, 0)));
 
+    // ---------------------------------------------------------------- spec-file tree & document
+
+    private void UpdateDocument(string text)
+    {
+        if (text == DocumentText)
+        {
+            return;
+        }
+
+        DocumentText = text;
+        DocumentBlocks = MarkdownBlockParser.Parse(text);
+    }
+
+    partial void OnSpecFileFilterChanged(string value)
+    {
+        if (!_restoring)
+        {
+            RebuildSpecTree();
+        }
+    }
+
+    partial void OnSelectedSpecNodeChanged(SpecFileNodeViewModel? value)
+    {
+        // Folders only expand; picking a file opens it the same way the old picker did.
+        if (!_syncingSpecTree && value?.File is { } file)
+        {
+            SelectedSpec = file;
+        }
+    }
+
+    private void RebuildSpecTree()
+    {
+        var filter = SpecFileFilter.Trim();
+        var filtering = filter.Length > 0;
+        var folder = SpecFolderPath;
+
+        _syncingSpecTree = true;
+        try
+        {
+            SpecTree.Clear();
+            var folders = new Dictionary<string, SpecFileNodeViewModel>(StringComparer.Ordinal);
+            var roots = new List<SpecFileNodeViewModel>();
+            SpecFileNodeViewModel? other = null;
+            var shown = 0;
+
+            foreach (var option in AvailableSpecs)
+            {
+                if (filtering && !option.DisplayPath.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                shown++;
+                if (string.IsNullOrWhiteSpace(folder) || !IsUnder(option.FullPath, folder))
+                {
+                    // Browsed files from elsewhere.
+                    other ??= SpecFileNodeViewModel.ForFolder("SpecTodo_OtherFiles".Resolve(), "\u0000other", null, OnSpecFolderExpandedChanged);
+                    other.Children.Add(SpecFileNodeViewModel.ForFile(option, option.FullPath, other));
+                    continue;
+                }
+
+                var parts = option.DisplayPath.Split('/');
+                SpecFileNodeViewModel? parent = null;
+                for (var p = 0; p < parts.Length - 1; p++)
+                {
+                    var path = string.Join('/', parts, 0, p + 1);
+                    if (!folders.TryGetValue(path, out var node))
+                    {
+                        node = SpecFileNodeViewModel.ForFolder(parts[p], path, parent, OnSpecFolderExpandedChanged);
+                        folders[path] = node;
+                        (parent?.Children ?? (IList<SpecFileNodeViewModel>)roots).Add(node);
+                    }
+
+                    parent = node;
+                }
+
+                (parent?.Children ?? (IList<SpecFileNodeViewModel>)roots).Add(SpecFileNodeViewModel.ForFile(option, parts[^1], parent));
+            }
+
+            foreach (var node in SortNodes(roots))
+            {
+                SpecTree.Add(node);
+            }
+
+            if (other is not null)
+            {
+                SpecTree.Add(other);
+            }
+
+            foreach (var node in SpecTree.SelectMany(n => n.SelfAndDescendants()).Where(n => n.IsFolder))
+            {
+                node.SetExpandedSilently(filtering || !_collapsedFolders.Contains(node.Path));
+            }
+
+            SpecFileCountText = filtering
+                ? string.Format("SpecTodo_SpecFileCountFiltered".Resolve(), shown, AvailableSpecs.Count)
+                : AvailableSpecs.Count == 1 ? "SpecTodo_SpecFileCountOne".Resolve()
+                : string.Format("SpecTodo_SpecFileCount".Resolve(), AvailableSpecs.Count);
+        }
+        finally
+        {
+            _syncingSpecTree = false;
+        }
+
+        SyncSpecTreeSelection();
+    }
+
+    // Folders first, then files, each alphabetically, at every level.
+    private static IEnumerable<SpecFileNodeViewModel> SortNodes(IEnumerable<SpecFileNodeViewModel> nodes)
+    {
+        var sorted = nodes
+            .OrderBy(n => n.IsFile)
+            .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var node in sorted.Where(n => n.IsFolder))
+        {
+            var children = SortNodes(node.Children).ToList();
+            node.Children.Clear();
+            foreach (var child in children)
+            {
+                node.Children.Add(child);
+            }
+        }
+
+        return sorted;
+    }
+
+    // Selects the open spec's row, expanding its folders, without reopening it.
+    private void SyncSpecTreeSelection()
+    {
+        var path = SelectedSpec?.FullPath;
+        var node = path is null ? null : SpecTree.SelectMany(n => n.SelfAndDescendants()).FirstOrDefault(n => n.IsFile && SamePath(n.Path, path));
+        for (var parent = node?.Parent; parent is not null; parent = parent.Parent)
+        {
+            parent.IsExpanded = true;
+        }
+
+        _syncingSpecTree = true;
+        try
+        {
+            SelectedSpecNode = node;
+        }
+        finally
+        {
+            _syncingSpecTree = false;
+        }
+    }
+
+    private void OnSpecFolderExpandedChanged(SpecFileNodeViewModel node, bool expanded)
+    {
+        if (expanded)
+        {
+            _collapsedFolders.Remove(node.Path);
+        }
+        else
+        {
+            _collapsedFolders.Add(node.Path);
+        }
+    }
+
     // ---------------------------------------------------------------- settings
 
     private async Task EnsureWorkspacesLoadedAsync()
@@ -1339,6 +1665,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         {
             option = new SpecFileOption(path, DisplayPathFor(path));
             AvailableSpecs.Add(option);
+            RebuildSpecTree();
         }
 
         return option;
@@ -1357,14 +1684,15 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         }
     }
 
+    // Relative to the spec folder when the file is inside it.
     private string DisplayPathFor(string path)
     {
-        if (string.IsNullOrWhiteSpace(WorkingDirectoryPath))
+        if (string.IsNullOrWhiteSpace(SpecFolderPath))
         {
             return path;
         }
 
-        var relative = Path.GetRelativePath(WorkingDirectoryPath, path);
+        var relative = Path.GetRelativePath(SpecFolderPath, path);
         return relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)
             ? path
             : relative.Replace('\\', '/');
@@ -1372,6 +1700,17 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     private static string NormalizePath(string path) =>
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    private static bool IsUnder(string path, string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return false;
+        }
+
+        var relative = Path.GetRelativePath(NormalizePath(folder), NormalizePath(path));
+        return !relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
+    }
 
     private static bool SamePath(string? a, string? b)
     {
@@ -1416,6 +1755,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             MarkDoneCommand, MarkNotDoneCommand, AddItemCommand, AddChildCommand, EditItemCommand,
             DeleteCommand, MoveUpCommand, MoveDownCommand, IndentCommand, OutdentCommand,
             ExpandAllCommand, CollapseAllCommand, OpenInExplorerCommand, OpenItemInExplorerCommand,
+            UseWorkingDirectoryFolderCommand,
         ];
         foreach (var command in commands)
         {

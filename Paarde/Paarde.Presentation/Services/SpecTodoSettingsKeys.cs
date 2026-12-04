@@ -37,6 +37,17 @@ public sealed class SpecTodoWorkspaceState
     // Item keys of collapsed rows, each prefixed "<specPath>|" so one directory can remember the
     // expansion of several specs (R3.8).
     public List<string> CollapsedKeys { get; set; } = new();
+
+    // A folder picked with "Choose Folder…" whose Markdown files (in all subfolders) the spec-file
+    // tree lists; null lists the working directory's.
+    public string? SpecFolder { get; set; }
+
+    public bool ShowSpecFiles { get; set; } = true;
+
+    public bool ShowDocument { get; set; } = true;
+
+    // The document pane shows the raw Markdown instead of the rendered preview.
+    public bool DocumentAsSource { get; set; }
 }
 
 // One entry in the spec picker; DisplayPath is relative to the working directory when the file is

@@ -1,6 +1,6 @@
 # Design — Spec ToDo page
 
-Companion to `requirements.md` in this directory. Implements R1–R7.
+Companion to `requirements.md` in this directory. Implements R1–R9.
 
 ## Summary
 
@@ -63,6 +63,14 @@ remembered expansion).
 
 ### `SpecTodo/SpecParser.cs`, `SpecSerializer.cs`, `SpecEditor.cs`
 
+SF-13 (plain list items) is a Paarde-only extension: `CheckboxStyle` gains `HasBox` (false for
+a plain item, which parses as `Checked = false`). The parser tries `PlainList` after the task-list
+pattern, skipping thematic breaks and lines whose parent is a boxed task-list item. The
+serializer writes the box when `HasBox`, when checked, or when the parent's line has a box
+(`WritesBox`); otherwise an unchecked plain item renders as its original line, so check → uncheck
+leaves nothing pending. The editor needed no changes: plain items are ordinary checkable items.
+
+
 Straight ports. Points to keep:
 
 - Regexes are compiled `static readonly Regex` with `RegexOptions.CultureInvariant` and a
@@ -107,6 +115,21 @@ fixed root names, then walks `specs/` and `.kiro/specs/` with `GitIgnoreMatcher`
 ignored paths, capped at 500 results and depth 6. Returns absolute paths, sorted: `tasks.md`
 under `specs/` first (by folder name), then other `specs/` files, then root files. Pure apart from
 the directory walk; tested with `TempDirectory`.
+
+`static IReadOnlyList<string> DiscoverAll(string root)` implements R8.2: every `*.md` /
+`*.markdown` under `root`, skipping hidden folders other than `.kiro`, `SkippedFolders` and
+gitignored paths, capped at 2,000 results and depth 16. Sorted by `RankOf` (R8.7):
+0 `tasks.md`, 1 under `specs/`, 2 root well-known names, 3 everything else, then by relative
+path, so the first result matches what `Discover` would have opened.
+
+### `Helpers/MarkdownBlockParser.cs` (+ `Models/MarkdownBlock.cs`)
+
+R9.2. `Parse(string?)` splits a whole document into `MarkdownBlock(Kind, Line, EndLine, Level,
+Spans, Text, Marker, Checked, IsHeader)` records: `Heading`, `Paragraph`, `ListItem`, `Code`,
+`Quote`, `Rule`, `TableRow`. Inline content goes through `MarkdownInlineParser.ParseSpans` (made
+public); links become their text. Not CommonMark - it covers what specs use. Every block keeps
+its 0-based source line range, and `IndexOfLine(blocks, line)` finds the block holding a line,
+which is how the pane follows the checklist's selection (R9.3).
 
 ### `Services/SpecFileWatcher.cs` (+ `ISpecFileWatcher`)
 
@@ -184,6 +207,31 @@ Navigation to a line (R3.9): `INavigationService.NavigateTo(typeof(ExplorerViewM
 new LspLocation(path, new LspPosition(item.SourceLine, 0)))`. New or moved items have no
 `SourceLine` until saved; for those the command is disabled with a tooltip "Save to locate".
 
+#### Spec folder, file tree and document (R8, R9)
+
+- Takes `IFolderPickerService`. `SpecFolderPath` is the chosen folder (`SpecTodoWorkspaceState.SpecFolder`)
+  if it exists, else the working directory; `HasCustomSpecFolder`.
+- `ChooseSpecFolderCommand` / `UseWorkingDirectoryFolderCommand` → `SetSpecFolderAsync(string?)`:
+  persist, re-scan, keep the open spec if it is under the new folder, else open the folder's
+  first spec (asking first if there are pending changes).
+- `AvailableSpecs` / `SelectedSpec` stay the underlying model (the R2 tests are unchanged);
+  `RebuildSpecTree()` builds `SpecTree` (`SpecFileNodeViewModel` folders and files from each
+  option's `DisplayPath`, now relative to the spec folder; outside files under **Other files**)
+  and applies `SpecFileFilter`. `SelectedSpecNode` ↔ `SelectedSpec` are kept in step, with a
+  guard flag so selecting from code doesn't re-open the file. Collapsed folders are tracked in a
+  set so rebuilds keep expansion.
+- `UpdatePendingState` also computes the document text (serialized document when modified, else
+  the snapshot) and, when it changed, sets `DocumentText` and `DocumentBlocks`.
+- `SelectedSourceLine` is the selected row's `SourceLine` while the row `CanLocate`, else -1.
+- `ShowSpecFiles`, `ShowDocument`, `DocumentAsSource` (with radio-friendly
+  `IsDocumentRenderedMode` / `IsDocumentSourceMode`) persist to the workspace state;
+  `IsDocumentPaneVisible = ShowDocument && HasDocument`.
+
+### `ViewModels/SpecFileNodeViewModel.cs`
+
+A folder (`Path` = relative folder path) or file (`File` = the `SpecFileOption`) row:
+`Name`, `Children`, `IsExpanded` (reported to the page VM unless set silently), `ToolTip`.
+
 ### `ViewModels/SpecTodoItemViewModel.cs`
 
 A thin row over one `SpecItem` (never owns state the model doesn't):
@@ -217,6 +265,10 @@ public sealed class SpecTodoWorkspaceState
     public SpecTodoFilter Filter { get; set; }
     public SpecTodoViewMode ViewMode { get; set; }
     public List<string> CollapsedKeys { get; set; } = new();     // per spec, prefixed "<specPath>|"
+    public string? SpecFolder { get; set; }                      // R8.1, null = working directory
+    public bool ShowSpecFiles { get; set; } = true;               // R8.6
+    public bool ShowDocument { get; set; } = true;                // R9.4
+    public bool DocumentAsSource { get; set; }                    // R9.2
 }
 ```
 
@@ -247,7 +299,30 @@ commands that delegate to the singleton's `SaveCommand` / `ReloadCommand` and us
 
 Same structure in both; the WinUI view mirrors the Avalonia one the way every other page does.
 
-Layout (top to bottom):
+Layout (R8, R9): a folder bar on top, then three resizable panes. The original single-column
+layout below is now the middle pane, with the picker row replaced by the folder bar.
+
+```
+[Spec files] 📁 ~/Projects/Paarde   [Choose Folder…][Use Working Directory][Browse…][Open in Explorer][Document]
+┌─────────────────┬┬──────────────────────────────┬┬──────────────────────────────┐
+│ [Filter files…] ││ progress / toolbars / InfoBar ││ specs/x/tasks.md (◉Rendered ○Source) │
+│ 4 Markdown files⟳││ ▾ ☑ Epic Spec Engine    5/5   ││ # Implementation tasks        │
+│ ▾ 📁 specs       ││   ☐ Task Parse …              ││ ☑ T1 Model types …            │
+│   ▾ 📁 demo      ││                               ││ ▌☐ T2 Parse …  (highlighted)  │
+│      📄 tasks.md ││                               ││                               │
+│ 📄 ROADMAP.md    ││ inline editor                 ││                               │
+└─────────────────┴┴──────────────────────────────┴┴──────────────────────────────┘
+```
+
+- `MarkdownDocumentView` (a `StackPanel` control in each front end's `Controls/`) renders
+  `DocumentBlocks`, one `Border` per block, and on `HighlightLine` changes tints the matching
+  block with the accent colour and brings it into view after layout. Avalonia uses
+  `SelectableTextBlock` and `MarkdownTextBlock.BuildRun`; WinUI uses `TextBlock`
+  (`IsTextSelectionEnabled`) and the shared `MarkdownTextBlock.AppendSpans`.
+- Splitters are `GridSplitter` (Avalonia) / toolkit `GridSplitter` (WinUI). A hidden pane's
+  column is set to width 0 in code-behind and its last width restored when it comes back.
+
+Original single-pane layout (top to bottom):
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -300,6 +375,10 @@ Layout (top to bottom):
   load + restore per working directory, filter / search / by-kind row shapes, toggle propagation,
   every editing command's `CanExecute`, auto-save, save conflict flow, external change with and
   without pending changes, Undo Save, navigate-away guard, and Explorer navigation parameter.
+- **R8 / R9:** `SpecFileServiceTests` covers `DiscoverAll` (recursion, ranking, skipped / hidden
+  / gitignored folders); `MarkdownBlockParserTests` covers every block kind and `IndexOfLine`;
+  `SpecTodoViewModelTests` covers the tree shape and filter, opening from a node, Choose Folder /
+  Use Working Directory, and the document text / selected line following edits and selection.
 - **Presentation.Tests — `ExplorerViewModelTests`:** the new `LspLocation` parameter branch, and
   a regression guard that the `string` branch is unchanged.
 - **WinUI.UiTests:** `PageChecks` gains the Spec ToDo page in both modes (opens, has UIA names,

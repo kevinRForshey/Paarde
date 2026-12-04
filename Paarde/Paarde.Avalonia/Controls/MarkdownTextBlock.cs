@@ -77,7 +77,8 @@ public class MarkdownTextBlock : StackPanel
         return textBlock;
     }
 
-    private static Run BuildRun(MarkdownSpan span, FontStyle baseFontStyle)
+    // Shared with MarkdownDocumentView.
+    internal static Run BuildRun(MarkdownSpan span, FontStyle baseFontStyle)
     {
         var run = new Run(span.Text) { FontStyle = baseFontStyle };
 

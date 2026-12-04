@@ -66,17 +66,24 @@ public sealed partial class MarkdownTextBlock : StackPanel
             Margin = line.IsListItem ? new Thickness(16, 0, 0, 0) : default,
         };
 
+        AppendSpans(textBlock, line.IsListItem ? "•  " : null, line.Spans, baseFontStyle);
+        return textBlock;
+    }
+
+    // Adds an optional plain prefix and the spans to a TextBlock, with code-span backgrounds.
+    // Shared with MarkdownDocumentView.
+    internal static void AppendSpans(TextBlock textBlock, string? prefix, IEnumerable<MarkdownSpan> spans, FontStyle baseFontStyle)
+    {
         var codeHighlighter = new TextHighlighter { Background = CodeBackgroundBrush };
         var offset = 0;
 
-        if (line.IsListItem)
+        if (!string.IsNullOrEmpty(prefix))
         {
-            const string bullet = "•  ";
-            textBlock.Inlines.Add(new Run { Text = bullet, FontStyle = baseFontStyle });
-            offset += bullet.Length;
+            textBlock.Inlines.Add(new Run { Text = prefix, FontStyle = baseFontStyle });
+            offset += prefix.Length;
         }
 
-        foreach (var span in line.Spans)
+        foreach (var span in spans)
         {
             textBlock.Inlines.Add(BuildRun(span, baseFontStyle));
 
@@ -92,8 +99,6 @@ public sealed partial class MarkdownTextBlock : StackPanel
         {
             textBlock.TextHighlighters.Add(codeHighlighter);
         }
-
-        return textBlock;
     }
 
     private static Run BuildRun(MarkdownSpan span, FontStyle baseFontStyle)

@@ -473,4 +473,69 @@ public class SpecEngineTests
         Assert.Equal(text, SpecSerializer.Serialize(doc));
         Assert.True(sw.ElapsedMilliseconds < 500, $"took {sw.ElapsedMilliseconds} ms");
     }
+
+    // ---------------------------------------------------------------- SF-13 plain list items
+
+    private const string Plan =
+        "## Delivery order\n" +
+        "\n" +
+        "1. **Foundation:**\n" +
+        "   - Entities and migration\n" +
+        "     wrapped onto a second line\n" +
+        "   - Contract changes\n" +
+        "2. Bug: Double save\n" +
+        "\n" +
+        "---\n" +
+        "* * *\n" +
+        "-\n" +
+        "- [ ] T1 Real task\n" +
+        "  - Done. A note, not a subtask.\n";
+
+    [Fact]
+    public void PlainListItemsAreOpenItemsWithoutABox()
+    {
+        var doc = SpecParser.Parse(Plan);
+
+        var foundation = Find(doc, "**Foundation:**");
+        Assert.Equal((SpecItemKind.Task, false), (foundation.Kind, foundation.Checked));
+        Assert.Equal(["Entities and migration", "Contract changes"], foundation.ChildItems.Select(i => i.Title));
+        Assert.All(foundation.ChildItems, i => Assert.Equal(SpecItemKind.Subtask, i.Kind));
+        Assert.Equal(SpecItemKind.Bug, Find(doc, "Double save").Kind);
+        Assert.Empty(Find(doc, "T1 Real task").ChildItems);
+        Assert.Equal((0, 5), doc.Progress());
+        Assert.Equal(SpecItemStatus.Open, Find(doc, "Delivery order").Status);
+        RoundTrip(Plan);
+    }
+
+    [Fact]
+    public void CheckingAPlainItemWritesABoxAndUncheckingRestoresTheLine()
+    {
+        var doc = SpecParser.Parse(Plan);
+        var editor = new SpecEditor(doc);
+
+        editor.SetChecked(Find(doc, "Contract changes"), true);
+        Assert.Equal(Plan.Replace("   - Contract changes", "   - [x] Contract changes"), SpecSerializer.Serialize(doc));
+        Assert.Equal(SpecItemStatus.Partial, Find(doc, "**Foundation:**").Status);
+
+        editor.SetChecked(Find(doc, "Contract changes"), false);
+        Assert.Equal(Plan, SpecSerializer.Serialize(doc));
+    }
+
+    [Fact]
+    public void CheckingAPlainParentChecksItsChildrenAndSurvivesAReload()
+    {
+        var doc = SpecParser.Parse(Plan);
+        var editor = new SpecEditor(doc);
+
+        editor.SetChecked(Find(doc, "**Foundation:**"), true);
+        editor.SetChecked(Find(doc, "Contract changes"), false);
+        var text = SpecSerializer.Serialize(doc);
+
+        Assert.Contains("1. [x] **Foundation:**\n   - [x] Entities and migration\n     wrapped", text);
+        Assert.Contains("   - [ ] Contract changes\n", text); // boxed, or the reload would read it as a note
+        var reloaded = SpecParser.Parse(text);
+        Assert.Equal(
+            [true, false],
+            Find(reloaded, "**Foundation:**").ChildItems.Select(i => i.Checked == true));
+    }
 }
