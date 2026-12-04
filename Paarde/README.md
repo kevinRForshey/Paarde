@@ -28,7 +28,7 @@ with an explanation, and nothing is written to your files until you choose to ap
    to that preview.
 7. **History** — every run is saved. Browse past runs, re-run one as-is, or fork it (reload its
    prompt and working directory for editing) to continue down a different path.
-8. **Spec ToDo** — open any Markdown spec (a `specs/<feature>/tasks.md`, `ROADMAP.md`, …) as a
+8. **ToDo** — open any Markdown spec (a `specs/<feature>/tasks.md`, `ROADMAP.md`, …) as a
    hierarchical checklist. Check items off, add, edit, delete, move and indent them, filter and
    search, and Paarde writes the changes back into the Markdown with minimal, lossless edits. Edits
    made elsewhere (Explorer, another editor, Claude) are picked up live.
@@ -95,8 +95,8 @@ supplies views plus implementations of the UI-bound contracts in
   everything else works as normal.
 - *(Optional)* [Headroom](https://github.com/chopratejas/headroom) and [`uv`](https://github.com/astral-sh/uv)
   for the Headroom integration (Settings page). Not required to run Paarde — the integration is off
-  by default, and if `headroom`/`uv` are missing Paarde offers to install Headroom via `uv` rather
-  than requiring it up front.
+  by default, and if `headroom` is missing, the Headroom setup panel in Settings can install it via `uv`
+  rather than requiring it up front.
 
 ## Building and running
 
@@ -288,13 +288,17 @@ Every run is persisted automatically. Select a past session from the list to see
 - **Code intelligence** — override the language server's executable path and arguments if
   `csharp-ls` isn't on your `PATH`, or swap in a different LSP-speaking server entirely.
 - **Headroom integration** — optional integration with [Headroom](https://github.com/chopratejas/headroom),
-  a token-savings proxy for Claude Code. When enabled, Paarde checks on startup, and on demand via
-  **Check Headroom status now**, whether the `headroom` CLI is installed, healthy, and the current
-  project is durably wired for it — offering (never forcing) to install it via [`uv`](https://github.com/astral-sh/uv)
-  or wire the project when something's missing. Off by default, since it can prompt to install
-  software and spawn external processes. Declining a prompt during an automatic startup check snoozes
-  it for 24 hours instead of re-asking on every launch; the manual **Check Headroom status now**
-  button always re-prompts regardless of that snooze.
+  a token-savings proxy for Claude. **Check Headroom status now** opens an inline setup panel that
+  walks through each step and offers the action for whatever's missing: [`uv`](https://github.com/astral-sh/uv)
+  (needed to install Headroom), the `headroom` CLI (**Install with uv** runs
+  `uv tool install "headroom-ai[all]"`), the local proxy on `127.0.0.1:8787` (**Start proxy**), and
+  wiring the current project (**Wire project** runs `headroom init claude`).
+  - **Route all prompts through Headroom** (off by default) sends every prompt, from either runner,
+    through the local proxy. If the proxy isn't running, Paarde starts `headroom proxy` and waits for
+    it. If it still can't be reached, the prompt fails with an error instead of quietly going
+    straight to Anthropic. A proxy Paarde starts keeps running after Paarde exits.
+  - **Automatically check Headroom on startup** (off by default) runs the older prompt-based check
+    at launch. Declining one of its prompts snoozes that prompt for 24 hours.
 
 ## Project status
 
@@ -304,3 +308,7 @@ of what's implemented, what's partial, and what's planned next.
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
+
+Nav icons use a subset of Google's [Material Symbols](https://github.com/google/material-design-icons)
+font, also Apache-2.0 (`Paarde.Presentation/Assets/Fonts/MaterialSymbols-LICENSE.txt`;
+regenerate with `tools/icons/subset-material-symbols.sh`).

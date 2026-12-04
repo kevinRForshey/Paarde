@@ -9,7 +9,7 @@
     xmlns:pvm="using:Paarde.Presentation.ViewModels">
 
     <!-- specs/spec-todo T19: port of Paarde.Avalonia's SpecTodoView. Keys are wired in code-behind,
-         same as Avalonia's. No title of its own: the shell's page header says "Spec ToDo". -->
+         same as Avalonia's. No title of its own: the shell's page header says "ToDo". -->
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

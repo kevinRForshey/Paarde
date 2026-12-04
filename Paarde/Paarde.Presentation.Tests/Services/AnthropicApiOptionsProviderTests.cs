@@ -51,4 +51,15 @@ public class AnthropicApiOptionsProviderTests
 
         Assert.Equal("second-key", (await sut.GetOptionsAsync()).ApiKey);
     }
+
+    // specs/headroom-setup-flow R3.
+    [Fact]
+    public async Task GetOptionsAsync_RouteAllPromptsOn_PointsTheApiAtTheHeadroomProxy()
+    {
+        Assert.Null((await CreateSut().GetOptionsAsync()).BaseUrl);
+
+        await _localSettingsService.SaveSettingAsync(HeadroomSettingsKeys.RouteAllPrompts, true);
+
+        Assert.Equal("http://127.0.0.1:8787", (await CreateSut().GetOptionsAsync()).BaseUrl);
+    }
 }

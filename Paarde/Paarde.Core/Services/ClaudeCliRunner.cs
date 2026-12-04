@@ -73,6 +73,12 @@ public class ClaudeCliRunner : ILlmRunner
             startInfo.ArgumentList.Add(argument);
         }
 
+        // specs/headroom-setup-flow R3: route this run's API calls through the Headroom proxy.
+        if (!string.IsNullOrWhiteSpace(options.AnthropicBaseUrl))
+        {
+            startInfo.Environment["ANTHROPIC_BASE_URL"] = options.AnthropicBaseUrl;
+        }
+
         startInfo.RedirectStandardInput = true;
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;

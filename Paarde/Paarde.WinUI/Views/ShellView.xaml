@@ -96,27 +96,28 @@
                         PaneDisplayMode="LeftCompact"
                         Header="{x:Bind GetHeader(ViewModel.Selected), Mode=OneWay}">
             <NavigationView.MenuItems>
+                <!-- specs/spec-working-set R1/R2: Material Symbols glyphs (Styles/NavIconResources.xaml).
+                     Flow/Wizard mode adds Home at the top and Compose/Review after ToDo
+                     (ShellView.xaml.cs). Specs goes before ToDo once its page exists (T13). -->
                 <NavigationViewItem Content="Explorer" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.ExplorerViewModel">
                     <NavigationViewItem.Icon>
-                        <SymbolIcon Symbol="Folder" />
+                        <FontIcon Glyph="{StaticResource NavIcon.Explorer}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <!-- specs/spec-todo T19 -->
-                <NavigationViewItem Content="Spec ToDo" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.SpecTodoViewModel">
+                <NavigationViewItem Content="ToDo" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.SpecTodoViewModel">
                     <NavigationViewItem.Icon>
-                        <SymbolIcon Symbol="List" />
+                        <FontIcon Glyph="{StaticResource NavIcon.ToDo}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <!-- specs/fluent-design-pass R3: Keyboard, not Play, so this nav icon doesn't collide
-                     with the Run buttons' Play icon. -->
                 <NavigationViewItem Content="Terminal" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.TerminalViewModel">
                     <NavigationViewItem.Icon>
-                        <SymbolIcon Symbol="Keyboard" />
+                        <FontIcon Glyph="{StaticResource NavIcon.Terminal}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="History" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.HistoryViewModel">
                     <NavigationViewItem.Icon>
-                        <SymbolIcon Symbol="Clock" />
+                        <FontIcon Glyph="{StaticResource NavIcon.History}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>

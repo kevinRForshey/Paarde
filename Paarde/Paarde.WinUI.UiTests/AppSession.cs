@@ -33,7 +33,7 @@ public class AppSession : IDisposable
         File.WriteAllText(Path.Combine(ProjectFolder, "Sample.cs"), "namespace Sample;\n\npublic class Greeter\n{\n}\n");
         File.WriteAllText(Path.Combine(ProjectFolder, "notes.md"), "# Notes\n");
 
-        // A root TODO.md is a spec SpecFileDiscovery finds, so the Spec ToDo page opens it on its
+        // A root TODO.md is a spec SpecFileDiscovery finds, so the ToDo page opens it on its
         // own and its toolbar and tree are there to check, not just the empty state.
         SpecPath = Path.Combine(ProjectFolder, "TODO.md");
         File.WriteAllText(SpecPath, SpecText);

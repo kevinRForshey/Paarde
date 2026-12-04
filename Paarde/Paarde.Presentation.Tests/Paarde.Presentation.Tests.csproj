@@ -20,4 +20,11 @@
     <ProjectReference Include="..\Paarde.Presentation\Paarde.Presentation.csproj" />
   </ItemGroup>
 
+  <!-- specs/spec-working-set R2.4: NavIconsTests reads the bundled font's codepoints file. -->
+  <ItemGroup>
+    <None Include="..\Paarde.Presentation\Assets\Fonts\MaterialSymbolsOutlined-Subset.codepoints" Link="Assets\Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- WinUI can't build on every OS, so its glyph copy is checked from here (NavIconResourcesTests). -->
+    <None Include="..\Paarde.WinUI\Styles\NavIconResources.xaml" Link="WinUI\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

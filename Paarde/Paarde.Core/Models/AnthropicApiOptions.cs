@@ -6,7 +6,10 @@ namespace Paarde.Core.Models;
 //
 // AgentToolsEnabled mirrors ClaudeCliOptions.AgentToolsEnabled - same setting,
 // read by whichever runner is active, gating this runner's own tool_use loop instead of a CLI flag.
-public record AnthropicApiOptions(string ApiKey, string Model, bool AgentToolsEnabled = false)
+//
+// BaseUrl mirrors ClaudeCliOptions.AnthropicBaseUrl: null means api.anthropic.com, otherwise
+// requests go to {BaseUrl}/v1/messages (the Headroom proxy, specs/headroom-setup-flow R3).
+public record AnthropicApiOptions(string ApiKey, string Model, bool AgentToolsEnabled = false, string? BaseUrl = null)
 {
     public static readonly AnthropicApiOptions Default = new(string.Empty, AnthropicModelCatalog.DefaultModelId, false);
 }

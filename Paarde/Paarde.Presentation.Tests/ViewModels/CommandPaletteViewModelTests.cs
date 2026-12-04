@@ -50,7 +50,7 @@ public class CommandPaletteViewModelTests
         Assert.Contains(sut.Results, c => c.Name == "Run");
         Assert.Contains(sut.Results, c => c.Name == "Stop");
         Assert.Contains(sut.Results, c => c.Name == "Go to Explorer");
-        Assert.Contains(sut.Results, c => c.Name == "Go to Spec ToDo");
+        Assert.Contains(sut.Results, c => c.Name == "Go to ToDo");
         Assert.Equal(10, sut.Results.Count);
     }
 
@@ -61,9 +61,9 @@ public class CommandPaletteViewModelTests
         var sut = CreateSut();
         sut.OpenCommand.Execute(null);
 
-        sut.Query = "spec todo:";
+        sut.Query = "todo:";
 
-        Assert.Equal(["Spec ToDo: Save", "Spec ToDo: Reload"], sut.Results.Select(c => c.Name));
+        Assert.Equal(["ToDo: Save", "ToDo: Reload"], sut.Results.Select(c => c.Name));
         Assert.All(sut.Results, c => Assert.False(c.IsEnabled));
     }
 

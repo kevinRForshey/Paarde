@@ -7,7 +7,7 @@
              x:Class="Paarde.Avalonia.Views.SpecTodoView"
              x:DataType="vm:SpecTodoViewModel">
 
-    <!-- specs/spec-todo T18. No title of its own: the shell's page header says "Spec ToDo". -->
+    <!-- specs/spec-todo T18. No title of its own: the shell's page header says "ToDo". -->
     <UserControl.Styles>
         <Style Selector="TreeView#ItemsTree TreeViewItem" x:DataType="vm:SpecTodoItemViewModel">
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />

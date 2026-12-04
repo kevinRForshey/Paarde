@@ -1,0 +1,21 @@
+# Material Symbols names bundled in MaterialSymbolsOutlined-Subset.ttf (specs/spec-working-set R2.2).
+# Nav items
+home
+edit_note
+rate_review
+folder_open
+description
+checklist
+terminal
+history
+settings
+# Reserve: Epic 34's Implement tab, and common in-page actions
+construction
+folder
+add
+edit
+delete
+save
+play_arrow
+stop
+search

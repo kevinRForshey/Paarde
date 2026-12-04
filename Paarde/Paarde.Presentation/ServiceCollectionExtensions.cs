@@ -34,10 +34,15 @@ public static class ServiceCollectionExtensions
         // constructor that asked for "the" ILlmRunner.
         services.AddSingleton(sp => new ClaudeCliRunner(sp.GetRequiredService<ClaudeCliOptionsProvider>().GetOptionsAsync));
         services.AddSingleton(sp => new AnthropicApiRunner(sp.GetRequiredService<AnthropicApiOptionsProvider>().GetOptionsAsync));
-        services.AddSingleton<ILlmRunner>(sp => new LlmRunnerSelector(
+        // HeadroomRoutingRunner sits outside the selector so routing applies to whichever runner is
+        // picked (specs/headroom-setup-flow R3).
+        services.AddSingleton<ILlmRunner>(sp => new HeadroomRoutingRunner(
             sp.GetRequiredService<ILocalSettingsService>(),
-            sp.GetRequiredService<ClaudeCliRunner>(),
-            sp.GetRequiredService<AnthropicApiRunner>()));
+            sp.GetRequiredService<IHeadroomProxyManager>(),
+            new LlmRunnerSelector(
+                sp.GetRequiredService<ILocalSettingsService>(),
+                sp.GetRequiredService<ClaudeCliRunner>(),
+                sp.GetRequiredService<AnthropicApiRunner>())));
         services.AddSingleton<IPromptResultStore, PromptResultStore>();
         services.AddSingleton<IPromptTemplateProvider, PromptTemplateProvider>();
         services.AddTransient<IFileChangeApplyService, FileChangeApplyService>();
@@ -64,7 +69,9 @@ public static class ServiceCollectionExtensions
 
         services.AddTransient<IGitStatusService, GitStatusService>();
         services.AddTransient<IBuildTestRunner, ProcessCommandRunner>();
-        services.AddTransient<IHeadroomService, HeadroomService>();
+        services.AddTransient<IHeadroomService>(sp => new HeadroomService(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddSingleton<IHeadroomProxyManager>(sp => new HeadroomProxyManager(sp.GetRequiredService<IHeadroomService>()));
+        services.AddTransient<HeadroomSetupViewModel>();
         services.AddTransient<IHeadroomCoordinator, HeadroomCoordinator>();
         services.AddSingleton<IHeadroomStatusStore, HeadroomStatusStore>();
         services.AddTransient<IHeadroomPromptSnoozeStore, HeadroomPromptSnoozeStore>();

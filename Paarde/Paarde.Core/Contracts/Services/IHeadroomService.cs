@@ -38,4 +38,17 @@ public interface IHeadroomService
     // Runs `headroom init claude` with projectPath as the working directory - defers the actual
     // hook/settings merge to Headroom's own installer rather than hand-rolling it here.
     Task<CommandResult> RunInitClaudeAsync(string projectPath, CancellationToken cancellationToken = default);
+
+    // specs/headroom-setup-flow: `headroom --version`'s version number, or null when the CLI is
+    // missing or its output can't be parsed. Never throws.
+    Task<string?> GetVersionAsync(CancellationToken cancellationToken = default);
+
+    // Whether a Headroom proxy on 127.0.0.1:port answers /readyz with 200 - the same readiness
+    // probe `headroom doctor` uses. Never throws: no listener or a timeout is false.
+    Task<bool> IsProxyReadyAsync(int port, CancellationToken cancellationToken = default);
+
+    // Starts `headroom proxy --port <port>` in the background and returns without waiting for it
+    // to become ready (poll IsProxyReadyAsync for that). The returned handle stops the process when
+    // disposed; null when `headroom` isn't installed or the process couldn't be started.
+    IDisposable? StartProxy(int port);
 }

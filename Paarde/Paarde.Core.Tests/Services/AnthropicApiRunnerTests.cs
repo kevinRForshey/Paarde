@@ -381,4 +381,25 @@ public class AnthropicApiRunnerTests
 
         Assert.False(await runner.IsAvailableAsync());
     }
+
+    // specs/headroom-setup-flow R3.
+    [Fact]
+    public async Task RunPromptAsync_BaseUrlSet_PostsToThatHostsMessagesEndpoint()
+    {
+        var runner = CreateRunner(_options with { BaseUrl = "http://127.0.0.1:8787/" });
+
+        await runner.RunPromptAsync("prompt");
+
+        Assert.Equal("http://127.0.0.1:8787/v1/messages", _handler.LastRequest!.RequestUri!.ToString());
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_NoBaseUrl_PostsToAnthropic()
+    {
+        var runner = CreateRunner();
+
+        await runner.RunPromptAsync("prompt");
+
+        Assert.Equal("https://api.anthropic.com/v1/messages", _handler.LastRequest!.RequestUri!.ToString());
+    }
 }

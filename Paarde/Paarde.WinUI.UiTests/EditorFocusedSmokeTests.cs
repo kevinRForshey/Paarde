@@ -18,7 +18,7 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
 
     [Theory]
     [InlineData("Explorer")]
-    [InlineData("Spec ToDo")]
+    [InlineData("ToDo")]
     [InlineData("Terminal")]
     [InlineData("History")]
     [InlineData("Settings")]
@@ -57,11 +57,11 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
     [Fact]
     public void SpecTodo_CheckingAnItemAndSaving_RewritesOnlyThatLine()
     {
-        app.NavigateTo("Spec ToDo");
+        app.NavigateTo("ToDo");
 
         var item = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("First task"))),
-            () => "\"First task\" in the Spec ToDo tree; tree items: "
+            () => "\"First task\" in the ToDo tree; tree items: "
                 + string.Join(", ", app.Window.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\"")));
         var checkBox = AppSession.WaitFor(
             () => item.FindFirstDescendant(app.By.ByControlType(ControlType.CheckBox))?.AsCheckBox(),
@@ -94,7 +94,7 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
     [Fact]
     public void SpecTodo_FileTreeOpensAnotherSpecAndTheDocumentPaneShowsIt()
     {
-        app.NavigateTo("Spec ToDo");
+        app.NavigateTo("ToDo");
 
         var filesTree = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByAutomationId("SpecFilesTree")),
@@ -134,7 +134,7 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
     [Fact]
     public void SpecTodo_CheckingAPlainListStepAndSaving_WritesItsBoxes()
     {
-        app.NavigateTo("Spec ToDo");
+        app.NavigateTo("ToDo");
 
         var filesTree = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByAutomationId("SpecFilesTree")),

@@ -39,6 +39,12 @@
     <ProjectReference Include="..\Paarde.Presentation\Paarde.Presentation.csproj" />
   </ItemGroup>
 
+  <!-- specs/spec-working-set R2.1: the nav-icon font lives in Paarde.Presentation (shared with
+       Avalonia); copied next to the app so ms-appx:///Assets/Fonts/ resolves (Styles/NavIconResources.xaml). -->
+  <ItemGroup>
+    <Content Include="..\Paarde.Presentation\Assets\Fonts\MaterialSymbolsOutlined-Subset.ttf" Link="Assets\Fonts\MaterialSymbolsOutlined-Subset.ttf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
     <None Update="appsettings.json">

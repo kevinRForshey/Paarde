@@ -231,7 +231,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     // working-directory change, a selection change), so tests can await it.
     internal Task LastOperation { get; private set; } = Task.CompletedTask;
 
-    public string PageTitle => HasPendingChanges ? "Spec ToDo •" : "Spec ToDo";
+    public string PageTitle => HasPendingChanges ? "ToDo •" : "ToDo";
 
     public bool HasUnsavedChanges => HasPendingChanges && !AutoSave;
 

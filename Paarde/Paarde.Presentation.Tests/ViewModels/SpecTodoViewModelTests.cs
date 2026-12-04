@@ -419,7 +419,7 @@ public class SpecTodoViewModelTests : IDisposable
         Assert.True(Row(sut, "Sub two").IsDone);
         Assert.Equal((4, 5), (sut.DoneCount, sut.TotalCount));
         Assert.True(sut.HasPendingChanges);
-        Assert.Equal("Spec ToDo •", sut.PageTitle);
+        Assert.Equal("ToDo •", sut.PageTitle);
         Assert.True(Row(sut, "Sub two").IsModified);
     }
 

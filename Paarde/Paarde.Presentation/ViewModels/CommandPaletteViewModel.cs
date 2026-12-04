@@ -54,9 +54,9 @@ public partial class CommandPaletteViewModel : ObservableObject
             new("Stop", () => runPanelViewModel.StopCommand.CanExecute(null), () => runPanelViewModel.StopCommand.Execute(null)),
             GoTo("Explorer", typeof(ExplorerViewModel)),
             GoTo("Terminal", typeof(TerminalViewModel)),
-            GoTo("Spec ToDo", typeof(SpecTodoViewModel)),
-            new("Spec ToDo: Save", () => specTodoViewModel.SaveCommand.CanExecute(null), () => specTodoViewModel.SaveCommand.Execute(null)),
-            new("Spec ToDo: Reload", () => specTodoViewModel.ReloadCommand.CanExecute(null), () => specTodoViewModel.ReloadCommand.Execute(null)),
+            GoTo("ToDo", typeof(SpecTodoViewModel)),
+            new("ToDo: Save", () => specTodoViewModel.SaveCommand.CanExecute(null), () => specTodoViewModel.SaveCommand.Execute(null)),
+            new("ToDo: Reload", () => specTodoViewModel.ReloadCommand.CanExecute(null), () => specTodoViewModel.ReloadCommand.Execute(null)),
             GoTo("History", typeof(HistoryViewModel)),
             GoTo("Settings", typeof(SettingsViewModel)),
         };

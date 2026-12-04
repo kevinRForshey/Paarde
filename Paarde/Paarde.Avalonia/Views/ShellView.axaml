@@ -6,6 +6,7 @@
              xmlns:controls="using:Paarde.Avalonia.Controls"
              xmlns:conv="using:Avalonia.Data.Converters"
              xmlns:models="using:Paarde.Core.Models"
+             xmlns:icons="using:Paarde.Presentation.Icons"
              x:Class="Paarde.Avalonia.Views.ShellView"
              x:DataType="vm:ShellViewModel">
 
@@ -70,27 +71,28 @@
                             PaneDisplayMode="LeftCompact"
                             Header="{Binding Selected, Converter={StaticResource SelectedNavigationItemToHeaderConverter}}">
             <ui:NavigationView.MenuItems>
+                <!-- specs/spec-working-set R1/R2: Material Symbols glyphs from NavIcons. Flow/Wizard
+                     mode adds Home at the top and Compose/Review after ToDo (ShellView.axaml.cs).
+                     Specs goes before ToDo once its page exists (T13). -->
                 <ui:NavigationViewItem Content="Explorer" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.ExplorerViewModel">
                     <ui:NavigationViewItem.IconSource>
-                        <ui:SymbolIconSource Symbol="Folder" />
+                        <ui:FontIconSource Glyph="{x:Static icons:NavIcons.Explorer}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </ui:NavigationViewItem.IconSource>
                 </ui:NavigationViewItem>
                 <!-- specs/spec-todo T18 -->
-                <ui:NavigationViewItem Content="Spec ToDo" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.SpecTodoViewModel">
+                <ui:NavigationViewItem Content="ToDo" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.SpecTodoViewModel">
                     <ui:NavigationViewItem.IconSource>
-                        <ui:SymbolIconSource Symbol="List" />
+                        <ui:FontIconSource Glyph="{x:Static icons:NavIcons.ToDo}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </ui:NavigationViewItem.IconSource>
                 </ui:NavigationViewItem>
-                <!-- specs/fluent-design-pass R3: Keyboard, not Play, so this nav icon doesn't collide
-                     with the Run buttons' Play icon. -->
                 <ui:NavigationViewItem Content="Terminal" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.TerminalViewModel">
                     <ui:NavigationViewItem.IconSource>
-                        <ui:SymbolIconSource Symbol="Keyboard" />
+                        <ui:FontIconSource Glyph="{x:Static icons:NavIcons.Terminal}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </ui:NavigationViewItem.IconSource>
                 </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="History" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.HistoryViewModel">
                     <ui:NavigationViewItem.IconSource>
-                        <ui:SymbolIconSource Symbol="Clock" />
+                        <ui:FontIconSource Glyph="{x:Static icons:NavIcons.History}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </ui:NavigationViewItem.IconSource>
                 </ui:NavigationViewItem>
             </ui:NavigationView.MenuItems>

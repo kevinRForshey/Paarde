@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Input;
 using VirtualKey = Windows.System.VirtualKey;
 
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Icons;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
@@ -68,6 +69,7 @@ public sealed partial class ShellView : UserControl
         ViewModel.SymbolQuickPickViewModel.PropertyChanged += (_, e) =>
             OnPalettePopupPropertyChanged(e, ViewModel.SymbolQuickPickViewModel.IsOpen, SymbolQuickPickPopup, SymbolQuickPickQueryBox);
 
+        NavigationViewControl.Loaded += OnNavigationViewLoaded;
         InsertFlowWizardMenuItemsIfNeededAsync();
     }
 
@@ -256,8 +258,8 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    // FlowWizard mode gets Home/Compose/Review menu items ahead
-    // of EditorFocused mode's Explorer/Terminal/History - inserted here rather than in XAML since
+    // FlowWizard mode adds Home (at the top) and Compose/Review (after ToDo) to
+    // EditorFocused mode's items - inserted here rather than in XAML since
     // which set applies is a runtime setting. Fire-and-forget like Paarde.Avalonia's: the only effect
     // of this resolving after the first navigation is that navigation's selected-item highlight,
     // which self-corrects on the next one.
@@ -270,17 +272,44 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
-        var homeItem = new NavigationViewItem { Content = "Home", Icon = new SymbolIcon(Symbol.Home) };
+        var homeItem = new NavigationViewItem { Content = "Home", Icon = NavIconFactory.Create(NavIcons.Home) };
         NavigationHelper.SetNavigateTo(homeItem, typeof(MainViewModel).FullName);
 
-        var composeItem = new NavigationViewItem { Content = "Compose", Icon = new SymbolIcon(Symbol.Send) };
+        var composeItem = new NavigationViewItem { Content = "Compose", Icon = NavIconFactory.Create(NavIcons.Compose) };
         NavigationHelper.SetNavigateTo(composeItem, typeof(PromptViewModel).FullName);
 
-        var reviewItem = new NavigationViewItem { Content = "Review", Icon = new SymbolIcon(Symbol.Document) };
+        var reviewItem = new NavigationViewItem { Content = "Review", Icon = NavIconFactory.Create(NavIcons.Review) };
         NavigationHelper.SetNavigateTo(reviewItem, typeof(TutorialViewModel).FullName);
 
-        NavigationViewControl.MenuItems.Insert(0, reviewItem);
-        NavigationViewControl.MenuItems.Insert(0, composeItem);
-        NavigationViewControl.MenuItems.Insert(0, homeItem);
+        // specs/spec-working-set R1.2a: Home first, Compose and Review right after ToDo.
+        var menuItems = NavigationViewControl.MenuItems;
+        var todoIndex = IndexOfNavItem(menuItems, typeof(SpecTodoViewModel).FullName);
+        var insertAt = todoIndex >= 0 ? todoIndex + 1 : menuItems.Count;
+        menuItems.Insert(insertAt, reviewItem);
+        menuItems.Insert(insertAt, composeItem);
+        menuItems.Insert(0, homeItem);
+    }
+
+    private static int IndexOfNavItem(IList<object> menuItems, string? navigateTo)
+    {
+        for (var i = 0; i < menuItems.Count; i++)
+        {
+            if (menuItems[i] is NavigationViewItem item && NavigationHelper.GetNavigateTo(item) == navigateTo)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // specs/spec-working-set R2.1: NavigationView builds the Settings item from its template, so
+    // its icon is replaced once the control has loaded.
+    private void OnNavigationViewLoaded(object sender, RoutedEventArgs e)
+    {
+        if (NavigationViewControl.SettingsItem is NavigationViewItem settingsItem)
+        {
+            settingsItem.Icon = NavIconFactory.Create(NavIcons.Settings);
+        }
     }
 }

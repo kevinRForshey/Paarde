@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Newtonsoft.Json.Linq;
 
 using Paarde.Core.Contracts.Services;
@@ -35,11 +37,16 @@ public class HeadroomService : IHeadroomService
     private static readonly string LocalBinFallbackDirectory =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin");
 
-    private readonly IBuildTestRunner _buildTestRunner;
+    // Short: /readyz is a local call, and a closed port should fail fast rather than stall a run.
+    private static readonly HttpClient ProbeHttpClient = new() { Timeout = TimeSpan.FromSeconds(3) };
 
-    public HeadroomService(IBuildTestRunner buildTestRunner)
+    private readonly IBuildTestRunner _buildTestRunner;
+    private readonly HttpClient _httpClient;
+
+    public HeadroomService(IBuildTestRunner buildTestRunner, HttpClient? httpClient = null)
     {
         _buildTestRunner = buildTestRunner;
+        _httpClient = httpClient ?? ProbeHttpClient;
     }
 
     public bool IsInstalled() => ResolveExecutable("headroom") is not null;
@@ -74,6 +81,91 @@ public class HeadroomService : IHeadroomService
         var headroom = ResolveExecutable("headroom") ?? "headroom";
 
         return _buildTestRunner.RunAsync($"\"{headroom}\" init claude", projectPath, cancellationToken);
+    }
+
+    public async Task<string?> GetVersionAsync(CancellationToken cancellationToken = default)
+    {
+        var headroom = ResolveExecutable("headroom");
+        if (headroom is null)
+        {
+            return null;
+        }
+
+        var result = await _buildTestRunner.RunAsync($"\"{headroom}\" --version", Environment.CurrentDirectory, cancellationToken);
+
+        return result.Succeeded ? ParseVersion(result.StandardOutput) : null;
+    }
+
+    // "headroom, version 0.45.0" -> "0.45.0".
+    internal static string? ParseVersion(string output)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(output, @"version\s+(\S+)");
+
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    public async Task<bool> IsProxyReadyAsync(int port, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await _httpClient.GetAsync(HeadroomDefaults.ProxyBaseUrl(port) + "/readyz", cancellationToken);
+
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return false;
+        }
+    }
+
+    public IDisposable? StartProxy(int port)
+    {
+        var headroom = ResolveExecutable("headroom");
+        if (headroom is null)
+        {
+            return null;
+        }
+
+        // Output isn't redirected: a pipe nobody drains would eventually block the proxy, and the
+        // proxy outliving a closed pipe would hit EPIPE. It inherits Paarde's own stdout instead.
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = headroom,
+            ArgumentList = { "proxy", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        try
+        {
+            var process = Process.Start(startInfo);
+
+            return process is null ? null : new ProxyProcessHandle(process);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private sealed class ProxyProcessHandle(Process process) : IDisposable
+    {
+        public void Dispose()
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Already gone.
+            }
+
+            process.Dispose();
+        }
     }
 
     // Checks the real PATH first, then LocalBinFallbackDirectory, so detection and the commands

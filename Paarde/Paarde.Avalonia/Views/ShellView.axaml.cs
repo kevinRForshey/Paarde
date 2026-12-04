@@ -7,7 +7,9 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
 
+using Avalonia.Controls.Primitives;
 using Paarde.Avalonia.Helpers;
+using Paarde.Presentation.Icons;
 using Paarde.Presentation.Models;
 using Paarde.Avalonia.Services;
 using Paarde.Avalonia.ViewModels;
@@ -86,12 +88,13 @@ public partial class ShellView : UserControl
         ViewModel.SymbolQuickPickViewModel.PropertyChanged += OnSymbolQuickPickViewModelPropertyChanged;
 
         AttachedToVisualTree += OnAttachedToVisualTree;
+        NavigationViewControl.TemplateApplied += OnNavigationViewTemplateApplied;
 
         InsertFlowWizardMenuItemsIfNeededAsync();
     }
 
-    // FlowWizard mode gets Home/Compose/Review menu items ahead
-    // of EditorFocused mode's Explorer/Terminal/History - inserted here (rather than in XAML) since
+    // FlowWizard mode adds Home (at the top) and Compose/Review (after ToDo) to
+    // EditorFocused mode's items - inserted here (rather than in XAML) since
     // which set applies is a runtime setting, not something the Avalonia XAML compiler can branch
     // on. Fire-and-forget async, same shape every other constructor-kickoff read in this codebase
     // uses (e.g. PromptViewModel.LoadSavedStateAsync) rather than blocking the constructor on the
@@ -107,18 +110,45 @@ public partial class ShellView : UserControl
             return;
         }
 
-        var homeItem = new NavigationViewItem { Content = "Home", IconSource = new SymbolIconSource { Symbol = Symbol.Home } };
+        var homeItem = new NavigationViewItem { Content = "Home", IconSource = NavIconSources.Create(NavIcons.Home) };
         NavigationHelper.SetNavigateTo(homeItem, typeof(MainViewModel).FullName);
 
-        var composeItem = new NavigationViewItem { Content = "Compose", IconSource = new SymbolIconSource { Symbol = Symbol.Send } };
+        var composeItem = new NavigationViewItem { Content = "Compose", IconSource = NavIconSources.Create(NavIcons.Compose) };
         NavigationHelper.SetNavigateTo(composeItem, typeof(PromptViewModel).FullName);
 
-        var reviewItem = new NavigationViewItem { Content = "Review", IconSource = new SymbolIconSource { Symbol = Symbol.Document } };
+        var reviewItem = new NavigationViewItem { Content = "Review", IconSource = NavIconSources.Create(NavIcons.Review) };
         NavigationHelper.SetNavigateTo(reviewItem, typeof(TutorialViewModel).FullName);
 
-        NavigationViewControl.MenuItems.Insert(0, reviewItem);
-        NavigationViewControl.MenuItems.Insert(0, composeItem);
-        NavigationViewControl.MenuItems.Insert(0, homeItem);
+        // specs/spec-working-set R1.2a: Home first, Compose and Review right after ToDo.
+        var menuItems = NavigationViewControl.MenuItems;
+        var todoIndex = IndexOfNavItem(menuItems, typeof(SpecTodoViewModel).FullName);
+        var insertAt = todoIndex >= 0 ? todoIndex + 1 : menuItems.Count;
+        menuItems.Insert(insertAt, reviewItem);
+        menuItems.Insert(insertAt, composeItem);
+        menuItems.Insert(0, homeItem);
+    }
+
+    private static int IndexOfNavItem(IList<object> menuItems, string? navigateTo)
+    {
+        for (var i = 0; i < menuItems.Count; i++)
+        {
+            if (menuItems[i] is NavigationViewItem item && NavigationHelper.GetNavigateTo(item) == navigateTo)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // specs/spec-working-set R2.1: the Settings item is built by NavigationView's template, so its
+    // icon is replaced once the template has been applied.
+    private void OnNavigationViewTemplateApplied(object? sender, TemplateAppliedEventArgs e)
+    {
+        if (NavigationViewControl.SettingsItem is NavigationViewItem settingsItem)
+        {
+            settingsItem.IconSource = NavIconSources.Create(NavIcons.Settings);
+        }
     }
 
     // Ctrl+P/Ctrl+Shift+P must work regardless of which control has focus - the

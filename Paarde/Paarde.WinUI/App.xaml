@@ -7,6 +7,8 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- specs/spec-working-set R2: nav icon font, size and glyphs. -->
+                <ResourceDictionary Source="ms-appx:///Styles/NavIconResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Same colors as Paarde.Avalonia's App.axaml (WCAG AA against each theme's button

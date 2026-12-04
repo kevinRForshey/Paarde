@@ -3317,6 +3317,28 @@ behave the same; the page, file handling and watching are Paarde-native, in both
 Natural follow-up (not in this epic): send an item to the Assistant panel as a prompt. Full spec:
 `specs/spec-todo/`.*
 
+### EPIC 33 — Specs page, working list, and nav icons *(P2)*
+
+*Why: Spec ToDo shows one spec at a time and has no notion of "what I'm working on now", no way to
+create a spec, and editing one means switching to Explorer. A new **Specs** page (just above the
+checklist page) keeps a **working list** of the specs in progress for the current app session, with
+progress for each, and lets the user create specs from templates and edit their Markdown in place.
+Choosing a spec there loads it into the checklist page, renamed **ToDo**. Every nav item also gets
+its own Material Symbols icon so pages are distinguishable with the pane collapsed. Full spec:
+`specs/spec-working-set/`.*
+
+---
+
+### EPIC 34 — Spec-driven flow: Specs → ToDo → Implement → Verify *(P1)*
+
+*Why: Epic 33 gives specs and their checklists their own tabs, but implementation (Compose +
+Review) is still a separate path, and the agent's "done" never makes it back to the checklist.
+This epic adds an **Implement** page after ToDo (in both modes, replacing the docked Assistant panel) and connects the pages into a loop: pick items in
+ToDo, implement them with the spec as context, then come back to ToDo where the agent's
+claimed-done items are checked but not yet saved. The user unchecks anything not fully done and
+adds a note for the next run, and the loop repeats until the spec is finished. Full spec:
+`specs/spec-driven-flow/`.*
+
 ---
 
 ## 4. Suggested execution order
@@ -3435,3 +3457,9 @@ Natural follow-up (not in this epic): send an item to the Assistant panel as a p
     losslessly. Independent of Epics 25-28; builds on Epics 30-31 so it lands in both front ends
     at once. Full spec: `specs/spec-todo/`. 🚧 Implemented 2026-12-03 in both front ends; awaiting
     manual verification (T22) and the remaining WinUI UI tests (T20).
+33. **Epic 33** — Specs page and working list: keep the specs in progress for the session,
+    create and edit specs, and drive the (renamed) ToDo page from the active one; Material
+    Symbols nav icons. Builds on Epic 32. Full spec: `specs/spec-working-set/`. Not started.
+34. **Epic 34** — Spec-driven flow: Implement tab and the Specs → ToDo → Implement → Verify loop,
+    with agent-claimed items verified by the user. Builds on Epic 33. Full spec:
+    `specs/spec-driven-flow/`. Not started.

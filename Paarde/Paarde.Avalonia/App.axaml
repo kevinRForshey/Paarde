@@ -31,6 +31,9 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <Thickness x:Key="ToolTipBorderThickness">1</Thickness>
+            <!-- specs/spec-working-set R2.1/R2.3: the nav icons' font and their one size. -->
+            <FontFamily x:Key="MaterialSymbolsFont">avares://Paarde.Avalonia/Assets/Fonts#Material Symbols Outlined</FontFamily>
+            <x:Double x:Key="NavIconFontSize">20</x:Double>
             <helpers:DiffLineKindToBackgroundConverter x:Key="DiffLineKindToBackgroundConverter" />
             <helpers:EnumToBooleanConverter x:Key="EnumToBooleanConverter" />            <helpers:NotificationSeverityToInfoBarSeverityConverter x:Key="NotificationSeverityToInfoBarSeverityConverter" />
             <helpers:SelectedNavigationItemToHeaderConverter x:Key="SelectedNavigationItemToHeaderConverter" />
