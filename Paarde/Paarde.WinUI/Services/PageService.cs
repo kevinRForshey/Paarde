@@ -26,6 +26,9 @@ public class PageService : IPageService
         // FlowWizard mode's Home/Review pages.
         Configure<MainViewModel, MainView>();
         Configure<TutorialViewModel, ReviewView>();
+        // Epic 35: the guided flow's Test and Git steps.
+        Configure<TestViewModel, TestView>();
+        Configure<GitViewModel, GitView>();
     }
 
     public Type GetPageType(string key)

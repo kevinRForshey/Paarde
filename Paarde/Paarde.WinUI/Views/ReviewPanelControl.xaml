@@ -34,6 +34,7 @@
                           IsChecked="{x:Bind ViewModel.StageAppliedFilesInGit, Mode=TwoWay}"
                           ToolTipService.ToolTip="Run `git add` on the files Apply Selected just wrote, so they already show as staged in your next git status." />
                 <Button AutomationProperties.Name="Apply Selected" Command="{x:Bind ViewModel.ApplySelectedCommand, Mode=OneWay}" HorizontalAlignment="Stretch"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ShowApplyButton), Mode=OneWay}"
                         Style="{StaticResource AccentButtonStyle}"
                         ToolTipService.ToolTip="Write every selected change, across every file, to disk.">
                     <StackPanel Orientation="Horizontal" Spacing="6">
