@@ -3,11 +3,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Paarde.Core.Contracts.Services;
+using Paarde.Core.Git;
 using Paarde.Core.Services;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation;
 
@@ -34,10 +36,15 @@ public static class ServiceCollectionExtensions
         // constructor that asked for "the" ILlmRunner.
         services.AddSingleton(sp => new ClaudeCliRunner(sp.GetRequiredService<ClaudeCliOptionsProvider>().GetOptionsAsync));
         services.AddSingleton(sp => new AnthropicApiRunner(sp.GetRequiredService<AnthropicApiOptionsProvider>().GetOptionsAsync));
-        services.AddSingleton<ILlmRunner>(sp => new LlmRunnerSelector(
+        // HeadroomRoutingRunner sits outside the selector so routing applies to whichever runner is
+        // picked (specs/headroom-setup-flow R3).
+        services.AddSingleton<ILlmRunner>(sp => new HeadroomRoutingRunner(
             sp.GetRequiredService<ILocalSettingsService>(),
-            sp.GetRequiredService<ClaudeCliRunner>(),
-            sp.GetRequiredService<AnthropicApiRunner>()));
+            sp.GetRequiredService<IHeadroomProxyManager>(),
+            new LlmRunnerSelector(
+                sp.GetRequiredService<ILocalSettingsService>(),
+                sp.GetRequiredService<ClaudeCliRunner>(),
+                sp.GetRequiredService<AnthropicApiRunner>())));
         services.AddSingleton<IPromptResultStore, PromptResultStore>();
         services.AddSingleton<IPromptTemplateProvider, PromptTemplateProvider>();
         services.AddTransient<IFileChangeApplyService, FileChangeApplyService>();
@@ -64,7 +71,9 @@ public static class ServiceCollectionExtensions
 
         services.AddTransient<IGitStatusService, GitStatusService>();
         services.AddTransient<IBuildTestRunner, ProcessCommandRunner>();
-        services.AddTransient<IHeadroomService, HeadroomService>();
+        services.AddTransient<IHeadroomService>(sp => new HeadroomService(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddSingleton<IHeadroomProxyManager>(sp => new HeadroomProxyManager(sp.GetRequiredService<IHeadroomService>()));
+        services.AddTransient<HeadroomSetupViewModel>();
         services.AddTransient<IHeadroomCoordinator, HeadroomCoordinator>();
         services.AddSingleton<IHeadroomStatusStore, HeadroomStatusStore>();
         services.AddTransient<IHeadroomPromptSnoozeStore, HeadroomPromptSnoozeStore>();
@@ -127,6 +136,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<QuickOpenViewModel>();
         services.AddSingleton<CommandPaletteViewModel>();
 
+        // Spec ToDo - a singleton like TerminalViewModel so pending changes and the file watcher
+        // survive navigating away, and the command palette's Save/Reload reach the same instance.
+        services.AddSingleton<SpecTodoViewModel>();
+
         // Go to Symbol in File - same "reachable from anywhere
         // via a global key binding" reason as the two singletons above.
         services.AddSingleton<SymbolQuickPickViewModel>();
@@ -134,6 +147,12 @@ public static class ServiceCollectionExtensions
 
         // Core Services
         services.AddSingleton<IFileService, FileService>();
+        services.AddSingleton<ISpecFileService, SpecFileService>();
+
+        // One watcher per consumer: SpecTodoViewModel takes a factory so the watcher's lifetime is
+        // its own, not the container's.
+        services.AddTransient<ISpecFileWatcher, SpecFileWatcher>();
+        services.AddSingleton<Func<ISpecFileWatcher>>(sp => sp.GetRequiredService<ISpecFileWatcher>);
 
         // ViewModels
         services.AddTransient<SettingsViewModel>();
@@ -150,7 +169,25 @@ public static class ServiceCollectionExtensions
         // FlowWizard mode's Home page - AddTransient like
         // every other page-scoped view model above, since it isn't reachable from outside
         // navigation the way AssistantPanelViewModel/TutorialViewModel are.
-        services.AddTransient<MainViewModel>();
+        // Singleton: it is the flow's Project step and listens to the coordinator.
+        services.AddSingleton<MainViewModel>();
+
+        // Epic 35: the guided flow. The coordinator, rail, footer and the Test/Git pages are
+        // singletons so the flow's state (step, run number, check results) survives navigation.
+        services.AddSingleton<IGitCli, GitCli>();
+        services.AddSingleton<IGitService, GitService>();
+        services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
+        services.AddSingleton<IPromptLauncher>(sp => sp.GetRequiredService<PromptViewModel>());
+        services.AddSingleton<IFlowPageAdapterFactory, FlowPageAdapterFactory>();
+        services.AddSingleton<FlowCoordinator>();
+        services.AddSingleton<IFlowCoordinator>(sp => sp.GetRequiredService<FlowCoordinator>());
+        services.AddSingleton<FlowRailViewModel>();
+        services.AddSingleton<FlowFooterViewModel>();
+        services.AddSingleton<FlowGuideViewModel>();
+        services.AddSingleton<TestViewModel>();
+        services.AddSingleton<GitViewModel>();
+        services.AddSingleton<SpecStepViewModel>();
+        services.AddSingleton<BuildStepViewModel>();
 
         return services;
     }

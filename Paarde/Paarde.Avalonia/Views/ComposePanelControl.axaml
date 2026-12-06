@@ -13,7 +13,7 @@
          keeps RootGrid at least the viewport's height, so on a tall panel the prompt box still fills
          the spare space. -->
     <ScrollViewer Name="RootScrollViewer" VerticalScrollBarVisibility="Auto" SizeChanged="OnRootScrollViewerSizeChanged">
-    <Grid Name="RootGrid" Margin="16" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto">
+    <Grid Name="RootGrid" Margin="16" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
         <TextBlock Grid.Row="0"
                    Text="Prompt"
                    FontSize="20"
@@ -216,13 +216,34 @@
             </ScrollViewer>
         </Expander>
 
-        <ui:InfoBar Grid.Row="7"
+        <!-- The agent's live output: streams in as soon as "Run agent" starts a run, and keeps the
+             final output (or error) afterwards. Shows only the response's tutorial/answer text,
+             never the raw JSON. -->
+        <Expander Grid.Row="7"
+                  Margin="0,8,0,0"
+                  Header="Agent output"
+                  IsExpanded="True"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  IsVisible="{Binding ShowAgentOutput}">
+            <TextBox Text="{Binding AgentOutputText, Mode=OneWay}"
+                     Watermark="Waiting for the agent's explanation…"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MinHeight="120"
+                     MaxHeight="280"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     TextChanged="OnAgentOutputTextChanged" />
+        </Expander>
+
+        <ui:InfoBar Grid.Row="8"
                     Margin="0,4,0,0"
                     Message="{Binding StatusMessage}"
                     Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
                     IsClosable="False"
                     IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-        <TextBlock Grid.Row="7" Margin="0,24,0,0" HorizontalAlignment="Right" Text="{Binding UsageSummary}" Opacity="0.7" FontSize="12" />
+        <TextBlock Grid.Row="8" Margin="0,24,0,0" HorizontalAlignment="Right" Text="{Binding UsageSummary}" Opacity="0.7" FontSize="12" />
     </Grid>
     </ScrollViewer>
 </UserControl>

@@ -251,4 +251,35 @@ public class ClaudeCliRunnerTests : IDisposable
 
         Assert.False(await runner.IsAvailableAsync());
     }
+
+    // specs/headroom-setup-flow R3: routing hands the CLI the proxy's URL via ANTHROPIC_BASE_URL.
+    private const string BaseUrlEchoingFakeClaudeScript = """
+        import os, sys
+        sys.stdin.read()
+        print("base=" + os.environ.get("ANTHROPIC_BASE_URL", "<unset>"), file=sys.stderr)
+        print('{"type":"result","subtype":"success","is_error":false}')
+        """;
+
+    // With no AnthropicBaseUrl the CLI inherits Paarde's own environment untouched (which may
+    // itself already carry ANTHROPIC_BASE_URL, e.g. when Paarde was launched under `headroom wrap`).
+    [Theory]
+    [InlineData("http://127.0.0.1:9999")]
+    [InlineData(null)]
+    public async Task RunPromptAsync_AnthropicBaseUrl_IsPassedAsEnvironmentVariable(string? baseUrl)
+    {
+        var expectedLine = "base=" + (baseUrl ?? Environment.GetEnvironmentVariable("ANTHROPIC_BASE_URL") ?? "<unset>");
+
+        if (!FakeExecutable.IsPythonAvailable)
+        {
+            return;
+        }
+
+        var fake = new FakeExecutable(BaseUrlEchoingFakeClaudeScript);
+        _fakes.Add(fake);
+        var runner = new ClaudeCliRunner(() => Task.FromResult(new ClaudeCliOptions(fake.ExecutablePath, string.Empty, AnthropicBaseUrl: baseUrl)));
+
+        var result = await runner.RunPromptAsync("prompt");
+
+        Assert.Contains(expectedLine, ReadArgv(result));
+    }
 }

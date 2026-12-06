@@ -34,7 +34,7 @@
         </StackPanel>
 
         <StackPanel Margin="0,8,0,0" Spacing="4">
-            <CheckBox Content="Transparent window backdrop (Mica/Acrylic)" IsChecked="{Binding IsTransparencyEnabled, Mode=TwoWay}"
+            <CheckBox Content="Transparent window backdrop (Acrylic)" IsChecked="{Binding IsTransparencyEnabled, Mode=TwoWay}"
                       ToolTip.Tip="Lets the desktop's window-manager backdrop material show through the window chrome. Off by default - falls back to a solid background on platforms that don't support it." />
         </StackPanel>
 
@@ -43,12 +43,66 @@
         <StackPanel Margin="0,8,0,0" Spacing="4">
             <CheckBox Content="Automatically check Headroom on startup" IsChecked="{Binding IsHeadroomIntegrationEnabled, Mode=TwoWay}"
                       ToolTip.Tip="Off by default. When enabled, checks on startup whether the Headroom CLI is installed, healthy, and this project is wired for it, offering to fix anything missing." />
-            <Button Content="Check Headroom status now" Command="{Binding CheckHeadroomNowCommand}" HorizontalAlignment="Left" />
+            <Button Content="Check Headroom status now" Command="{Binding CheckHeadroomNowCommand}" HorizontalAlignment="Left"
+                    ToolTip.Tip="Opens the Headroom setup steps: install with uv, start the proxy, wire this project, and route prompts through it." />
             <ui:InfoBar Margin="0,4,0,0"
                         Message="{Binding HeadroomStatusMessage}"
                         Severity="{Binding HeadroomStatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
                         IsClosable="False"
                         IsOpen="{Binding HeadroomStatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+            <!-- specs/headroom-setup-flow R1: inline setup panel, opened by "Check Headroom status now". -->
+            <Border Margin="0,4,0,0" Padding="12" CornerRadius="8" BorderThickness="1"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    IsVisible="{Binding HeadroomSetup.IsOpen}">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBlock Text="Set up Headroom" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Refresh" Command="{Binding HeadroomSetup.RefreshCommand}" />
+                        <Button Grid.Column="2" Margin="8,0,0,0" Content="Close" Command="{Binding HeadroomSetup.CloseCommand}" />
+                    </Grid>
+                    <StackPanel Spacing="4" IsVisible="{Binding HeadroomSetup.IsBusy}">
+                        <ProgressBar IsIndeterminate="True" />
+                        <TextBlock Text="{Binding HeadroomSetup.BusyText}" FontSize="12" Opacity="0.7" />
+                    </StackPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="1. uv" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding HeadroomSetup.UvStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="2. Headroom CLI" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding HeadroomSetup.CliStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Install with uv"
+                            Command="{Binding HeadroomSetup.InstallCliCommand}" IsVisible="{Binding HeadroomSetup.CanInstallCli}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="3. Local proxy" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding HeadroomSetup.ProxyStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Start proxy"
+                            Command="{Binding HeadroomSetup.StartProxyCommand}" IsVisible="{Binding HeadroomSetup.CanStartProxy}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="4. This project" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding HeadroomSetup.WiringStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Wire project"
+                            Command="{Binding HeadroomSetup.WireProjectCommand}" IsVisible="{Binding HeadroomSetup.CanWireProject}" />
+                </Grid>
+                    <ui:InfoBar Title="Last step failed" Severity="Error" IsClosable="False"
+                                Message="{Binding HeadroomSetup.LastError}"
+                                IsOpen="{Binding HeadroomSetup.LastError, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                    <Separator />
+                    <CheckBox Content="Route all prompts through Headroom" IsChecked="{Binding HeadroomSetup.RouteAllPrompts, Mode=TwoWay}" />
+                    <TextBlock Text="When on, every prompt (Claude CLI or Anthropic API) is sent through the local Headroom proxy. If the proxy isn't running Paarde starts it; if it can't, the prompt fails with an error rather than going directly to Anthropic. A proxy Paarde starts keeps running after Paarde exits." FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </StackPanel>
 
         <TextBlock Margin="0,16,0,0" Text="Interface" FontSize="20" FontWeight="SemiBold" />

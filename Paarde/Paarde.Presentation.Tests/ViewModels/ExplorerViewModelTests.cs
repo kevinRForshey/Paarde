@@ -122,6 +122,35 @@ public class ExplorerViewModelTests : IDisposable
         Assert.Null(sut.SelectedTab);
     }
 
+    // specs/spec-todo R3.9: Spec ToDo navigates here with the spec and an item's line.
+    [Fact]
+    public async Task OnNavigatedTo_LspLocationParameter_OpensTheFileAndQueuesTheCaretTarget()
+    {
+        var filePath = Path.Combine(_workingDirectory, "tasks.md");
+        File.WriteAllText(filePath, "# Tasks\n\n- [ ] one\n- [ ] two\n");
+        await SetSavedWorkingDirectoryAsync(_workingDirectory);
+        var sut = CreateSut();
+
+        sut.OnNavigatedTo(new LspLocation(filePath, new LspPosition(3, 0)));
+
+        var tab = Assert.Single(sut.OpenTabs);
+        Assert.Same(tab, sut.SelectedTab);
+        Assert.Equal(filePath, tab.FilePath);
+        Assert.Equal(new LspPosition(3, 0), sut.TakePendingCaretTarget());
+    }
+
+    [Fact]
+    public async Task OnNavigatedTo_LspLocationParameterForAMissingFile_DoesNotOpenATab()
+    {
+        await SetSavedWorkingDirectoryAsync(_workingDirectory);
+        var sut = CreateSut();
+
+        sut.OnNavigatedTo(new LspLocation(Path.Combine(_workingDirectory, "gone.md"), new LspPosition(0, 0)));
+
+        Assert.Empty(sut.OpenTabs);
+        Assert.Null(sut.TakePendingCaretTarget());
+    }
+
     [Fact]
     public async Task OnNavigatedTo_NonStringParameter_DoesNotOpenATab()
     {

@@ -22,6 +22,9 @@ namespace Paarde.Core.Services;
 public class AnthropicApiRunner : ILlmRunner
 {
     private const string MessagesEndpoint = "https://api.anthropic.com/v1/messages";
+
+    internal static string ResolveMessagesEndpoint(AnthropicApiOptions options) =>
+        string.IsNullOrWhiteSpace(options.BaseUrl) ? MessagesEndpoint : options.BaseUrl.TrimEnd('/') + "/v1/messages";
     private const string AnthropicVersion = "2023-06-01";
     private const int MaxTokens = 8192;
 
@@ -147,7 +150,7 @@ public class AnthropicApiRunner : ILlmRunner
                 requestBody["tools"] = ReadOnlyToolDefinitions;
             }
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, MessagesEndpoint)
+            using var request = new HttpRequestMessage(HttpMethod.Post, ResolveMessagesEndpoint(options))
             {
                 Content = new StringContent(requestBody.ToString(), Encoding.UTF8, "application/json"),
             };

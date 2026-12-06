@@ -933,6 +933,60 @@ public class PromptViewModelTests
     }
 
     [Fact]
+    public async Task RunPromptAsync_StreamedTextDeltas_ShowOnlyTheTutorialTextWhileRunning()
+    {
+        var dispatcher = new FakeUiDispatcher();
+        var sut = new PromptViewModel(_llmRunner, _localSettingsService, _folderPickerService, _filePickerService, _promptResultStore, _promptTemplateProvider, _runSessionStore, _codebaseIndexService, _workingDirectoryContext, dispatcher);
+        sut.PromptText = "Add a Foo class";
+        _llmRunner.CompleteImmediately = false;
+        _llmRunner.TextDeltasToEmit = new[] { "{\"responseType\":\"development\",\"tuto", "rial\":\"Adds a ", "Foo class" };
+
+        var run = sut.RunPromptCommand.ExecuteAsync(null);
+        while (_llmRunner.CallCount == 0 || dispatcher.PendingCount == 0)
+        {
+            await Task.Delay(10);
+        }
+
+        // Three deltas, coalesced into a single UI post.
+        Assert.Equal(1, dispatcher.PendingCount);
+        dispatcher.RunPending();
+
+        Assert.True(sut.IsRunning);
+        Assert.StartsWith("{\"responseType\"", sut.CliOutput);
+        Assert.Equal("Adds a Foo class", sut.AgentOutputText);
+        Assert.True(sut.ShowAgentOutput);
+
+        sut.CancelPromptCommand.Execute(null);
+        await run;
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_Finished_AgentOutputShowsParsedTutorialNotJson()
+    {
+        var sut = CreateSut();
+        sut.PromptText = "What is 6 x 7?";
+        const string json = "{\"responseType\":\"answer\",\"answer\":\"42\"}";
+        _llmRunner.ResultToReturn = new LlmRunResult { Success = true, Output = json };
+
+        await sut.RunPromptCommand.ExecuteAsync(null);
+
+        Assert.Equal(json, sut.CliOutput);
+        Assert.Equal("42", sut.AgentOutputText);
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_Failed_AgentOutputShowsTheError()
+    {
+        var sut = CreateSut();
+        sut.PromptText = "Add a Foo class";
+        _llmRunner.ResultToReturn = new LlmRunResult { Success = false, ErrorMessage = "boom", ExitCode = 1 };
+
+        await sut.RunPromptCommand.ExecuteAsync(null);
+
+        Assert.Equal("boom", sut.AgentOutputText);
+    }
+
+    [Fact]
     public async Task RunPromptAsync_StreamedTextDeltas_DoNotReparseOrStoreUntilTheRunFinishes()
     {
         // Each delta used to re-parse the whole growing CliOutput and push it into

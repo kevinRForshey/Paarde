@@ -22,7 +22,18 @@ public class CommandPaletteViewModelTests
         _runPanelViewModel = new RunPanelViewModel(runConfigurationsProvider, _buildTestRunner, _ptyProcessManager, _localSettingsService, _runPanelWorkingDirectoryContext, new FakeUiDispatcher());
     }
 
-    private CommandPaletteViewModel CreateSut() => new(_runPanelViewModel, _navigationService);
+    private readonly SpecTodoViewModel _specTodoViewModel = new(
+        new FakeSpecFileService(),
+        () => new FakeSpecFileWatcher(),
+        new FakeLocalSettingsService(),
+        new FakeWorkingDirectoryContext(),
+        new FakeFilePickerService(),
+        new FakeFolderPickerService(),
+        new FakeDialogService(),
+        new FakeNavigationService(),
+        new FakeUiDispatcher());
+
+    private CommandPaletteViewModel CreateSut() => new(_runPanelViewModel, _specTodoViewModel, _navigationService);
 
     private static RunConfiguration MakeConfiguration(string name = "My App") =>
         new("config-1", name, "csharp", "/repo/src/MyApp", "src/MyApp/MyApp.csproj", "dotnet build", "dotnet run", IsAutoDetected: true);
@@ -39,7 +50,21 @@ public class CommandPaletteViewModelTests
         Assert.Contains(sut.Results, c => c.Name == "Run");
         Assert.Contains(sut.Results, c => c.Name == "Stop");
         Assert.Contains(sut.Results, c => c.Name == "Go to Explorer");
-        Assert.Equal(7, sut.Results.Count);
+        Assert.Contains(sut.Results, c => c.Name == "Go to ToDo");
+        Assert.Equal(10, sut.Results.Count);
+    }
+
+    // specs/spec-todo R1.2: shown but disabled while there's nothing to save or reload.
+    [Fact]
+    public void SpecTodoSaveAndReload_NoSpecOpen_AreListedButDisabled()
+    {
+        var sut = CreateSut();
+        sut.OpenCommand.Execute(null);
+
+        sut.Query = "todo:";
+
+        Assert.Equal(["ToDo: Save", "ToDo: Reload"], sut.Results.Select(c => c.Name));
+        Assert.All(sut.Results, c => Assert.False(c.IsEnabled));
     }
 
     [Fact]

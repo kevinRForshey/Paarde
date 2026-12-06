@@ -36,7 +36,7 @@ public static class FileEncodingDetector
         }
     }
 
-    private static Encoding DetectEncoding(byte[] bytes)
+    public static Encoding DetectEncoding(byte[] bytes)
     {
         // Checked before the 2-byte UTF-16 BOMs below, since "FF FE" is also the first two bytes of
         // the 4-byte UTF-32 LE BOM ("FF FE 00 00").
@@ -72,7 +72,7 @@ public static class FileEncodingDetector
     // A single CRLF anywhere is treated as "this file is CRLF" rather than requiring every line to
     // agree - real files occasionally have one straggler line, and preserving the dominant
     // convention beats leaving the file mixed.
-    private static string? DetectNewLine(string content)
+    public static string? DetectNewLine(string content)
     {
         if (content.Contains("\r\n", StringComparison.Ordinal))
         {

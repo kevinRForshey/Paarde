@@ -45,7 +45,7 @@
             </StackPanel>
 
             <StackPanel Margin="0,8,0,0" Spacing="4">
-                <CheckBox Content="Transparent window backdrop (Mica/Acrylic)"
+                <CheckBox Content="Transparent window backdrop (Acrylic)"
                           IsChecked="{x:Bind ViewModel.IsTransparencyEnabled, Mode=TwoWay}"
                           ToolTipService.ToolTip="Lets the desktop's window-manager backdrop material show through the window chrome. Off by default - falls back to a solid background where it isn't supported." />
             </StackPanel>
@@ -56,12 +56,89 @@
                 <CheckBox Content="Automatically check Headroom on startup"
                           IsChecked="{x:Bind ViewModel.IsHeadroomIntegrationEnabled, Mode=TwoWay}"
                           ToolTipService.ToolTip="Off by default. When enabled, checks on startup whether the Headroom CLI is installed, healthy, and this project is wired for it, offering to fix anything missing." />
-                <Button Content="Check Headroom status now" Command="{x:Bind ViewModel.CheckHeadroomNowCommand}" />
+                <Button Content="Check Headroom status now" Command="{x:Bind ViewModel.CheckHeadroomNowCommand}"
+                        ToolTipService.ToolTip="Opens the Headroom setup steps: install with uv, start the proxy, wire this project, and route prompts through it." />
                 <InfoBar Margin="0,4,0,0"
                          Message="{x:Bind ViewModel.HeadroomStatusMessage, Mode=OneWay}"
                          Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(ViewModel.HeadroomStatusSeverity), Mode=OneWay}"
                          IsClosable="False"
                          IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.HeadroomStatusMessage), Mode=OneWay}" />
+                <!-- specs/headroom-setup-flow R1: inline setup panel, opened by "Check Headroom status now". -->
+                <Border Style="{StaticResource CardStyle}" Margin="0,4,0,0"
+                        Visibility="{x:Bind ViewModel.HeadroomSetup.IsOpen, Mode=OneWay}">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Set up Headroom" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Refresh" Command="{x:Bind ViewModel.HeadroomSetup.RefreshCommand}" />
+                            <Button Grid.Column="2" Content="Close" Command="{x:Bind ViewModel.HeadroomSetup.CloseCommand}" />
+                        </Grid>
+                        <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.HeadroomSetup.IsBusy, Mode=OneWay}">
+                            <ProgressBar IsIndeterminate="True" />
+                            <TextBlock Text="{x:Bind ViewModel.HeadroomSetup.BusyText, Mode=OneWay}" Style="{StaticResource HintStyle}" />
+                        </StackPanel>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="1. uv" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.HeadroomSetup.UvStatusText, Mode=OneWay}" Style="{StaticResource HintStyle}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="2. Headroom CLI" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.HeadroomSetup.CliStatusText, Mode=OneWay}" Style="{StaticResource HintStyle}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Install with uv"
+                                Command="{x:Bind ViewModel.HeadroomSetup.InstallCliCommand}"
+                                Visibility="{x:Bind ViewModel.HeadroomSetup.CanInstallCli, Mode=OneWay}" />
+                    </Grid>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="3. Local proxy" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.HeadroomSetup.ProxyStatusText, Mode=OneWay}" Style="{StaticResource HintStyle}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Start proxy"
+                                Command="{x:Bind ViewModel.HeadroomSetup.StartProxyCommand}"
+                                Visibility="{x:Bind ViewModel.HeadroomSetup.CanStartProxy, Mode=OneWay}" />
+                    </Grid>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="4. This project" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.HeadroomSetup.WiringStatusText, Mode=OneWay}" Style="{StaticResource HintStyle}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Wire project"
+                                Command="{x:Bind ViewModel.HeadroomSetup.WireProjectCommand}"
+                                Visibility="{x:Bind ViewModel.HeadroomSetup.CanWireProject, Mode=OneWay}" />
+                    </Grid>
+                        <InfoBar Title="Last step failed" Severity="Error" IsClosable="False"
+                                 Message="{x:Bind ViewModel.HeadroomSetup.LastError, Mode=OneWay}"
+                                 IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.HeadroomSetup.LastError), Mode=OneWay}" />
+                        <MenuFlyoutSeparator />
+                        <CheckBox Content="Route all prompts through Headroom"
+                                  IsChecked="{x:Bind ViewModel.HeadroomSetup.RouteAllPrompts, Mode=TwoWay}" />
+                        <TextBlock Text="When on, every prompt (Claude CLI or Anthropic API) is sent through the local Headroom proxy. If the proxy isn't running Paarde starts it; if it can't, the prompt fails with an error rather than going directly to Anthropic. A proxy Paarde starts keeps running after Paarde exits." Style="{StaticResource HintStyle}" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <TextBlock Text="Interface" Style="{StaticResource SectionHeaderStyle}" />

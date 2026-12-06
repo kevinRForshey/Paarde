@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 
 using Paarde.Avalonia.Helpers;
@@ -13,6 +14,17 @@ public partial class ReviewPanelControl : UserControl
     // to AssistantPanel.Review - so there's no ViewModel property/DataContext assignment here; every
     // binding in the XAML resolves against whatever DataContext is handed to this control.
     private readonly ResizablePaneHelper _paneHelper;
+
+    // The guided flow's Review page hides this control's own Apply button: the flow footer's
+    // "Apply selected changes" is the one primary action there. The Assistant panel keeps it.
+    public static readonly StyledProperty<bool> ShowApplyButtonProperty =
+        AvaloniaProperty.Register<ReviewPanelControl, bool>(nameof(ShowApplyButton), defaultValue: true);
+
+    public bool ShowApplyButton
+    {
+        get => GetValue(ShowApplyButtonProperty);
+        set => SetValue(ShowApplyButtonProperty, value);
+    }
 
     public ReviewPanelControl()
     {

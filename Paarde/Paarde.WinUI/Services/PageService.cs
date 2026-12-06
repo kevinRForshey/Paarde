@@ -20,11 +20,17 @@ public class PageService : IPageService
         Configure<HistoryViewModel, HistoryView>();
         Configure<ExplorerViewModel, ExplorerView>();
         Configure<TerminalViewModel, TerminalView>();
+        Configure<SpecTodoViewModel, SpecTodoView>();
         Configure<SettingsViewModel, SettingsView>();
 
         // FlowWizard mode's Home/Review pages.
         Configure<MainViewModel, MainView>();
         Configure<TutorialViewModel, ReviewView>();
+        // Epic 35: the guided flow's Test and Git steps.
+        Configure<TestViewModel, TestView>();
+        Configure<SpecStepViewModel, SpecStepView>();
+        Configure<BuildStepViewModel, BuildStepView>();
+        Configure<GitViewModel, GitView>();
     }
 
     public Type GetPageType(string key)

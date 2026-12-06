@@ -1,148 +1,253 @@
 using System.Collections.ObjectModel;
-
-using Paarde.Presentation.Contracts.Services;
-using Paarde.Presentation.Contracts.ViewModels;
-using Paarde.Presentation.Models;
-using Paarde.Presentation.Services;
-using Paarde.Core.Contracts.Services;
-
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Paarde.Core.Contracts.Services;
+using Paarde.Core.Flow;
+using Paarde.Core.Git;
+using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Contracts.ViewModels;
+using Paarde.Presentation.Services;
 
 namespace Paarde.Presentation.ViewModels;
 
-// The FlowWizard shell's landing page - recent runs and recent
-// projects pulled from the same IRunSessionStore the History page already reads, plus a
-// quick-prompt entry point that hands off to the Compose page (PromptViewModel) rather than
-// duplicating its folder-picking/CLI-invocation logic here. Takes PromptViewModel directly
-// (instead of routing through a nav parameter) because PromptViewModel no longer implements
-// INavigationAware (removed by Epic 25) - the same direct-call pattern HistoryViewModel.Launch
-// already uses for Fork/Rerun.
-public partial class MainViewModel : ObservableRecipient, INavigationAware
+// The guided flow's Project step (the app's landing page): two cards, "Open an existing project"
+// and "Start a new project" (parent folder + name, optional git init and specs/ folder), and the
+// recent projects under them. Once a project is open the big button pulses "Continue →".
+public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlowStepPage
 {
-    // Keeps the dashboard to a glance-able size rather than reproducing the full History page here.
-    private const int MaxRecentRuns = 5;
-    private const int MaxRecentProjects = 5;
+    private const int MaxRecentProjects = 6;
 
     private readonly IRunSessionStore _runSessionStore;
     private readonly ILocalSettingsService _localSettingsService;
-    private readonly INavigationService _navigationService;
     private readonly PromptViewModel _promptViewModel;
+    private readonly IFlowCoordinator _coordinator;
+    private readonly IFolderPickerService _folderPicker;
+    private readonly IGitService _git;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SendQuickPromptCommand))]
-    private string quickPromptText = string.Empty;
-
-    // Selection-driven, mirroring HistoryViewModel.Selected/ForkCommand/RerunCommand, rather than a
-    // command-per-row reaching back out to this view model's DataContext from inside an
-    // ItemsControl's DataTemplate.
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenRecentRunCommand))]
-    private HistorySessionRow? selectedRecentRun;
+    [NotifyPropertyChangedFor(nameof(NewProjectPath))]
+    [NotifyCanExecuteChangedFor(nameof(CreateProjectCommand))]
+    private string newProjectParent = string.Empty;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenRecentProjectCommand))]
-    private string? selectedRecentProject;
+    [NotifyPropertyChangedFor(nameof(NewProjectPath))]
+    [NotifyCanExecuteChangedFor(nameof(CreateProjectCommand))]
+    private string newProjectName = string.Empty;
 
-    public ObservableCollection<HistorySessionRow> RecentRuns { get; } = new();
+    [ObservableProperty]
+    private bool newProjectInitGit = true;
+
+    [ObservableProperty]
+    private bool newProjectCreateSpecsFolder = true;
+
+    [ObservableProperty]
+    private bool showNewProjectForm;
+
+    [ObservableProperty]
+    private string errorMessage = string.Empty;
+
+    [ObservableProperty]
+    private string flowPrimaryLabel = string.Empty;
+
+    [ObservableProperty]
+    private ICommand? flowPrimaryCommand;
+
+    [ObservableProperty]
+    private bool flowPrimaryIsNavigationOnly;
+
+    [ObservableProperty]
+    private string? flowStatus;
+
+    [ObservableProperty]
+    private string? flowInstruction;
+
+    [ObservableProperty]
+    private string? flowHelp;
+
+    [ObservableProperty]
+    private bool flowPrimaryPulse;
 
     public ObservableCollection<string> RecentProjects { get; } = new();
 
-    public MainViewModel(IRunSessionStore runSessionStore, ILocalSettingsService localSettingsService, INavigationService navigationService, PromptViewModel promptViewModel)
+    public MainViewModel(
+        IRunSessionStore runSessionStore,
+        ILocalSettingsService localSettingsService,
+        PromptViewModel promptViewModel,
+        IFlowCoordinator coordinator,
+        IFolderPickerService folderPicker,
+        IGitService git)
     {
         _runSessionStore = runSessionStore;
         _localSettingsService = localSettingsService;
-        _navigationService = navigationService;
         _promptViewModel = promptViewModel;
+        _coordinator = coordinator;
+        _folderPicker = folderPicker;
+        _git = git;
 
-        RecentRuns.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRecentRuns));
         RecentProjects.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRecentProjects));
+        coordinator.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IFlowCoordinator.WorkingDirectoryPath))
+            {
+                OnPropertyChanged(nameof(HasProject));
+                OnPropertyChanged(nameof(ProjectName));
+                OnPropertyChanged(nameof(ProjectPath));
+                UpdatePrimary();
+            }
+        };
+        UpdatePrimary();
     }
+
+    public FlowStep FlowStep => FlowStep.Folder;
+
+    public bool HasRecentProjects => RecentProjects.Count > 0;
+
+    public bool HasProject => !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath);
+
+    public string ProjectName => HasProject ? Path.GetFileName(_coordinator.WorkingDirectoryPath.TrimEnd('/', '\\')) : string.Empty;
+
+    public string ProjectPath => _coordinator.WorkingDirectoryPath;
+
+    public string NewProjectPath =>
+        string.IsNullOrWhiteSpace(NewProjectParent) || string.IsNullOrWhiteSpace(NewProjectName)
+            ? string.Empty
+            : Path.Combine(NewProjectParent, NewProjectName.Trim());
 
     public void OnNavigatedTo(object parameter)
     {
-        RecentRuns.Clear();
+        ErrorMessage = string.Empty;
         RecentProjects.Clear();
-        SelectedRecentRun = null;
-        SelectedRecentProject = null;
 
-        // Newest-first (IRunSessionStore.ListSessions' own contract), so both Take(MaxRecentRuns)
-        // and the Distinct() below (which keeps the first - i.e. most recent - occurrence of each
-        // path) land on the right rows without re-sorting here.
-        var sessions = _runSessionStore.ListSessions();
-
-        foreach (var session in sessions.Take(MaxRecentRuns))
+        // Newest first: the Compose page's recent folders, then folders past runs used.
+        var paths = _promptViewModel.RecentWorkingDirectories
+            .Concat(_runSessionStore.ListSessions().Select(s => s.WorkingDirectoryPath))
+            .Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p))
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaxRecentProjects);
+        foreach (var path in paths)
         {
-            RecentRuns.Add(HistorySessionRow.From(session));
+            RecentProjects.Add(path);
         }
 
-        foreach (var workingDirectoryPath in sessions
-            .Select(session => session.WorkingDirectoryPath)
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Distinct()
-            .Take(MaxRecentProjects))
-        {
-            RecentProjects.Add(workingDirectoryPath);
-        }
+        UpdatePrimary();
     }
 
     public void OnNavigatedFrom()
     {
     }
 
-    public bool HasRecentRuns => RecentRuns.Count > 0;
-
-    public bool HasRecentProjects => RecentProjects.Count > 0;
-
-    // Reopens a past run on the Compose page for editing (same semantics as HistoryViewModel.Fork) -
-    // not an immediate re-run, since landing on this page is the app's first screen and sending a
-    // prompt to the CLI without a chance to review it first would be surprising here.
-    [RelayCommand(CanExecute = nameof(CanOpenRecentRun))]
-    private void OpenRecentRun()
+    [RelayCommand]
+    private async Task OpenExistingAsync()
     {
-        if (SelectedRecentRun is not { } row)
+        var folder = await _folderPicker.PickFolderAsync();
+        if (folder != null)
         {
-            return;
+            await SetProjectAsync(folder);
+        }
+    }
+
+    [RelayCommand]
+    private Task OpenRecentProjectAsync(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? Task.CompletedTask : SetProjectAsync(path);
+
+    [RelayCommand]
+    private void ToggleNewProject()
+    {
+        ErrorMessage = string.Empty;
+        ShowNewProjectForm = !ShowNewProjectForm;
+        UpdatePrimary();
+    }
+
+    [RelayCommand]
+    private async Task BrowseNewProjectParentAsync()
+    {
+        var folder = await _folderPicker.PickFolderAsync();
+        if (folder != null)
+        {
+            NewProjectParent = folder;
+        }
+    }
+
+    private bool CanCreateProject() => NewProjectPath.Length > 0 && NewProjectName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+    [RelayCommand(CanExecute = nameof(CanCreateProject))]
+    private async Task CreateProjectAsync()
+    {
+        ErrorMessage = string.Empty;
+        var path = NewProjectPath;
+        try
+        {
+            if (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
+            {
+                ErrorMessage = $"{path} already exists and isn't empty. Pick another name, or open it as an existing project.";
+                return;
+            }
+
+            Directory.CreateDirectory(path);
+            if (NewProjectCreateSpecsFolder)
+            {
+                Directory.CreateDirectory(Path.Combine(path, "specs"));
+            }
+
+            if (NewProjectInitGit)
+            {
+                var result = await _git.InitAsync(path);
+                if (!result.Succeeded)
+                {
+                    ErrorMessage = $"The project was created, but git init failed: {result.Message}";
+                }
+            }
+
+            NewProjectName = string.Empty;
+            ShowNewProjectForm = false;
+            await SetProjectAsync(path);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Couldn't create the project: {ex.Message}";
+        }
+    }
+
+    private async Task SetProjectAsync(string path)
+    {
+        _promptViewModel.WorkingDirectoryPath = path;
+        await _localSettingsService.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, path);
+        UpdatePrimary();
+    }
+
+    [RelayCommand]
+    private void Continue() => _coordinator.GoTo(FlowStep.Spec, FlowEntryReason.Next);
+
+    private void UpdatePrimary()
+    {
+        FlowPrimaryPulse = false;
+        if (ShowNewProjectForm)
+        {
+            FlowPrimaryLabel = "Create project";
+            FlowPrimaryCommand = CreateProjectCommand;
+            FlowPrimaryIsNavigationOnly = false;
+            FlowInstruction = "Start a new project.";
+            FlowHelp = "Pick where it goes and give it a name.";
+        }
+        else if (!HasProject)
+        {
+            FlowPrimaryLabel = "Open a project…";
+            FlowPrimaryCommand = OpenExistingCommand;
+            FlowPrimaryIsNavigationOnly = false;
+            FlowInstruction = "Open a project, or start a new one.";
+            FlowHelp = "A project is the folder the agent works in.";
+        }
+        else
+        {
+            FlowPrimaryLabel = "Continue →";
+            FlowPrimaryCommand = ContinueCommand;
+            FlowPrimaryIsNavigationOnly = true;
+            FlowPrimaryPulse = true;
+            FlowInstruction = $"{ProjectName} is open.";
+            FlowHelp = "Continue to choose what to build, or open a different project.";
         }
 
-        _promptViewModel.LoadLaunchRequest(new PromptLaunchRequest(row.Session.UserPromptText, row.Session.WorkingDirectoryPath, AutoRun: false));
-        _navigationService.NavigateTo(typeof(PromptViewModel).FullName!);
+        FlowStatus = FlowHelp;
     }
-
-    private bool CanOpenRecentRun() => SelectedRecentRun is not null;
-
-    // Fast project switching (this page's dashboard miniature of HistoryViewModel's own working-
-    // directory handling): persists the chosen path as the saved working directory - the same
-    // setting PromptViewModel/ExplorerViewModel already read - and also sets it directly on
-    // PromptViewModel (a singleton that only reads the saved setting once, at construction, so
-    // saving alone wouldn't be picked up by the already-running instance), rather than clearing
-    // whatever draft prompt text is already there the way a PromptLaunchRequest would.
-    [RelayCommand(CanExecute = nameof(CanOpenRecentProject))]
-    private async Task OpenRecentProjectAsync()
-    {
-        if (SelectedRecentProject is not { } workingDirectoryPath)
-        {
-            return;
-        }
-
-        await _localSettingsService.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, workingDirectoryPath);
-        _promptViewModel.WorkingDirectoryPath = workingDirectoryPath;
-        _navigationService.NavigateTo(typeof(PromptViewModel).FullName!);
-    }
-
-    private bool CanOpenRecentProject() => SelectedRecentProject is not null;
-
-    // Loads the last-used working directory (if any) alongside the typed-here text, but doesn't
-    // auto-run - the user hasn't had a chance to review the prompt or pick a different folder yet,
-    // same reasoning as OpenRecentRun above.
-    [RelayCommand(CanExecute = nameof(CanSendQuickPrompt))]
-    private async Task SendQuickPromptAsync()
-    {
-        var workingDirectoryPath = await _localSettingsService.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory) ?? string.Empty;
-
-        _promptViewModel.LoadLaunchRequest(new PromptLaunchRequest(QuickPromptText, workingDirectoryPath, AutoRun: false));
-        _navigationService.NavigateTo(typeof(PromptViewModel).FullName!);
-    }
-
-    private bool CanSendQuickPrompt() => !string.IsNullOrWhiteSpace(QuickPromptText);
 }

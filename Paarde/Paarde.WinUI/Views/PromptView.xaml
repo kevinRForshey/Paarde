@@ -1,10 +1,265 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Flow/Wizard mode's Compose page. Avalonia's PromptView repeats ComposePanelControl's whole body;
-     here the page just hosts the control with its own PromptViewModel. -->
+<!-- The guided flow's Compose page (Implement step, stages 1-2) - port of Paarde.Avalonia's
+     PromptView. The shell's guidance band says what to do and the footer holds the one primary
+     action (Run agent), so this page only has the request itself, the agent's live output while
+     it runs, and everything else tucked under "More options". The docked Assistant panel uses
+     ComposePanelControl, which keeps the full layout with its own Send button. -->
 <Page
     x:Class="Paarde.WinUI.Views.PromptView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:views="using:Paarde.WinUI.Views">
-    <views:ComposePanelControl DataContext="{x:Bind ViewModel}" />
+    xmlns:helpers="using:Paarde.WinUI.Helpers"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="What should the agent build?" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.EstimatedTokenCountDisplay, Mode=OneWay}" Style="{StaticResource StatusTextStyle}" />
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <!-- PreviewKeyDown rather than KeyDown: an AcceptsReturn TextBox handles Enter (and
+                 Up/Down caret moves) itself before KeyDown would bubble. -->
+            <TextBox x:Name="PromptTextBox"
+                     MinHeight="120"
+                     Text="{x:Bind ViewModel.PromptText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     PlaceholderText="Describe the feature, fix or change you want. Use @ to mention a file."
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     TextChanged="OnPromptTextBoxTextChanged"
+                     PreviewKeyDown="OnPromptTextBoxPreviewKeyDown" />
+
+            <!-- T14.1.1: @mention picker, anchored below the TextBox (see ComposePanelControl). -->
+            <Popup x:Name="MentionPopup"
+                   PlacementTarget="{x:Bind PromptTextBox}"
+                   DesiredPlacement="BottomEdgeAlignedLeft"
+                   IsOpen="{x:Bind ViewModel.HasMentionSuggestions, Mode=OneWay}">
+                <Border Style="{StaticResource PopupChromeBorderStyle}"
+                        MaxHeight="160"
+                        MinWidth="240">
+                    <ListView x:Name="MentionList"
+                              ItemsSource="{x:Bind ViewModel.MentionSuggestions, Mode=OneWay}"
+                              DoubleTapped="OnMentionSuggestionDoubleTapped" />
+                </Border>
+            </Popup>
+        </Grid>
+
+        <!-- Secondary settings: collapsed so they don't compete with Run agent. -->
+        <Expander Grid.Row="2"
+                  Margin="0,8,0,0"
+                  Header="More options (context files, project folder, run settings)"
+                  IsExpanded="False"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch">
+            <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Context files" Style="{StaticResource StatusTextStyle}" />
+                        <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                            <Button AutomationProperties.Name="Add files..." Command="{x:Bind ViewModel.AddContextFilesCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Attach" />
+                                    <TextBlock Text="Add files..." />
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="Add folder..." Command="{x:Bind ViewModel.AddContextFolderCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Folder" />
+                                    <TextBlock Text="Add folder..." />
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="Remove selected" Command="{x:Bind ViewModel.RemoveAttachedPathCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Delete" />
+                                    <TextBlock Text="Remove selected" />
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="Suggest relevant files" Command="{x:Bind ViewModel.SuggestRelevantFilesCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xEA80;" FontSize="16" />
+                                    <TextBlock Text="Suggest relevant files" />
+                                </StackPanel>
+                            </Button>
+                        </toolkit:WrapPanel>
+                        <ListView ItemsSource="{x:Bind ViewModel.AttachedPaths}"
+                                  SelectedItem="{x:Bind ViewModel.SelectedAttachedPath, Mode=TwoWay}"
+                                  MaxHeight="96" />
+
+                        <!-- T14.2.3: suggestions are never auto-attached - double-tap accepts one. -->
+                        <Border Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasSuggestedRelevantFiles), Mode=OneWay}"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource ControlCornerRadius}"
+                                Padding="8">
+                            <StackPanel Spacing="4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Suggested relevant files (double-click to attach)" Style="{StaticResource StatusTextStyle}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="Dismiss" Command="{x:Bind ViewModel.DismissSuggestedRelevantFilesCommand}" />
+                                </Grid>
+                                <ListView x:Name="SuggestedRelevantFilesList"
+                                          ItemsSource="{x:Bind ViewModel.SuggestedRelevantFiles}"
+                                          MaxHeight="96"
+                                          DoubleTapped="OnSuggestedRelevantFileDoubleTapped" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Project folder" Style="{StaticResource StatusTextStyle}" />
+                            <TextBox Text="{x:Bind ViewModel.WorkingDirectoryPath, Mode=OneWay}"
+                                     PlaceholderText="No folder selected"
+                                     IsReadOnly="True" />
+                        </StackPanel>
+                        <!-- Not bound two-way: WinUI's ComboBox ignores the view model clearing the
+                             selection from inside its own SelectionChanged, so code-behind does the reset. -->
+                        <ComboBox x:Name="RecentWorkingDirectoryComboBox"
+                                  AutomationProperties.Name="Recent working directories"
+                                  Grid.Column="1"
+                                  Margin="8,20,0,0"
+                                  VerticalAlignment="Top"
+                                  MinWidth="160"
+                                  MaxWidth="240"
+                                  PlaceholderText="Recent..."
+                                  ItemsSource="{x:Bind ViewModel.RecentWorkingDirectories, Mode=OneWay}"
+                                  SelectionChanged="OnRecentWorkingDirectorySelectionChanged"
+                                  Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasRecentWorkingDirectories), Mode=OneWay}" />
+                        <Button AutomationProperties.Name="Browse..." Grid.Column="2"
+                                Margin="8,20,0,0"
+                                VerticalAlignment="Top"
+                                Command="{x:Bind ViewModel.BrowseWorkingDirectoryCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE838;" FontSize="14" />
+                                <TextBlock Text="Browse..." />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                        <TextBlock Text="Preset" VerticalAlignment="Center" Opacity="0.7" />
+                        <ComboBox AutomationProperties.Name="Preset"
+                                  ItemsSource="{x:Bind ViewModel.AvailablePresets, Mode=OneWay}"
+                                  SelectedItem="{x:Bind ViewModel.SelectedPreset, Mode=TwoWay}"
+                                  Width="140" Margin="0,0,8,0" />
+                        <TextBlock Text="Tutorial detail" VerticalAlignment="Center" Opacity="0.7" />
+                        <ComboBox AutomationProperties.Name="Tutorial detail"
+                                  ItemsSource="{x:Bind ViewModel.AvailableDepths, Mode=OneWay}"
+                                  SelectedItem="{x:Bind ViewModel.SelectedDepth, Mode=TwoWay}"
+                                  Width="140" Margin="0,0,8,0" />
+                        <TextBlock Text="Timeout (seconds)" VerticalAlignment="Center" Opacity="0.7" />
+                        <!-- NumberBox.Value is a double, so it's bound one-way and written back from
+                             ValueChanged rather than through x:Bind's two-way cast. -->
+                        <NumberBox AutomationProperties.Name="Timeout (seconds)"
+                                   Value="{x:Bind ViewModel.TimeoutSeconds, Mode=OneWay}"
+                                   Minimum="1"
+                                   Maximum="86400"
+                                   SmallChange="30"
+                                   SpinButtonPlacementMode="Inline"
+                                   Width="160"
+                                   ValueChanged="OnTimeoutValueChanged" />
+                    </toolkit:WrapPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox Content="Continue previous conversation"
+                                  IsChecked="{x:Bind ViewModel.ContinuePreviousConversation, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.HasPreviousSession, Mode=OneWay}"
+                                  VerticalAlignment="Center" />
+                        <Button AutomationProperties.Name="Save prompt" Command="{x:Bind ViewModel.SavePromptCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <SymbolIcon Symbol="Save" />
+                                <TextBlock Text="Save prompt" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Expander>
+
+        <!-- Only while the agent runs: progress and a way to stop it. -->
+        <StackPanel Grid.Row="3" Margin="0,12,0,0" Orientation="Horizontal" Spacing="8"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsRunning), Mode=OneWay}">
+            <ProgressRing Width="20" Height="20" VerticalAlignment="Center" IsIndeterminate="True"
+                          IsActive="{x:Bind ViewModel.IsRunning, Mode=OneWay}" />
+            <TextBlock Text="Agent is working…" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind ViewModel.ElapsedTimeDisplay, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.7" />
+            <TextBlock Text="{x:Bind ViewModel.StreamProgressDisplay, Mode=OneWay}" VerticalAlignment="Center" Opacity="0.7" />
+            <Button AutomationProperties.Name="Stop" Margin="8,0,0,0" Command="{x:Bind ViewModel.CancelPromptCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <SymbolIcon Symbol="Cancel" />
+                    <TextBlock Text="Stop" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+
+        <!-- The agent's live output: only the response's tutorial/answer text, never raw JSON. -->
+        <Expander Grid.Row="4"
+                  Margin="0,8,0,0"
+                  Header="Agent output"
+                  IsExpanded="True"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowAgentOutput), Mode=OneWay}">
+            <TextBox Text="{x:Bind ViewModel.AgentOutputText, Mode=OneWay}"
+                     PlaceholderText="Waiting for the agent's explanation…"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MinHeight="120"
+                     MaxHeight="280"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     TextChanged="OnAgentOutputTextChanged" />
+        </Expander>
+
+        <!-- Epic 11 (F11.2.2): only takes up space once a run has actually used a tool. -->
+        <Expander Grid.Row="5"
+                  Margin="0,8,0,0"
+                  Header="Tool activity"
+                  IsExpanded="False"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasToolActivity), Mode=OneWay}">
+            <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{x:Bind ViewModel.ToolActivityLog}" />
+            </ScrollViewer>
+        </Expander>
+
+        <Grid Grid.Row="6" Margin="0,8,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <InfoBar Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                     Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(ViewModel.StatusSeverity), Mode=OneWay}"
+                     IsClosable="False"
+                     IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.StatusMessage), Mode=OneWay}" />
+            <TextBlock Grid.Row="1" Margin="0,4,0,0" HorizontalAlignment="Right"
+                       Text="{x:Bind ViewModel.UsageSummary, Mode=OneWay}"
+                       Style="{StaticResource StatusTextStyle}" />
+        </Grid>
+    </Grid>
 </Page>

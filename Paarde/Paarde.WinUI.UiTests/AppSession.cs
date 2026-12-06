@@ -16,6 +16,12 @@ public class AppSession : IDisposable
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(20);
 
+    // LF endings and no BOM, so a test can compare the saved bytes exactly.
+    public const string SpecText = "# ToDo\n\nSome notes that must survive a save.\n\n- [ ] First task\n- [ ] Second task\n";
+
+    // specs/spec-todo SF-13: a plan written as plain lists, in a subfolder so it ranks after TODO.md.
+    public const string PlanText = "# Plan\n\n1. Foundation step\n   - Plain sub-step\n2. Polish step\n";
+
     private readonly Application _application;
     private readonly UIA3Automation _automation = new();
 
@@ -26,6 +32,13 @@ public class AppSession : IDisposable
 
         File.WriteAllText(Path.Combine(ProjectFolder, "Sample.cs"), "namespace Sample;\n\npublic class Greeter\n{\n}\n");
         File.WriteAllText(Path.Combine(ProjectFolder, "notes.md"), "# Notes\n");
+
+        // A root TODO.md is a spec SpecFileDiscovery finds, so the ToDo page opens it on its
+        // own and its toolbar and tree are there to check, not just the empty state.
+        SpecPath = Path.Combine(ProjectFolder, "TODO.md");
+        File.WriteAllText(SpecPath, SpecText);
+        PlanPath = Path.Combine(Directory.CreateDirectory(Path.Combine(ProjectFolder, "docs")).FullName, "plan.md");
+        File.WriteAllText(PlanPath, PlanText);
 
         // LocalSettingsService's format: each value is itself a JSON string.
         var settings = new Dictionary<string, string>
@@ -52,6 +65,10 @@ public class AppSession : IDisposable
     public string DataFolder { get; }
 
     public string ProjectFolder { get; }
+
+    public string SpecPath { get; }
+
+    public string PlanPath { get; }
 
     public Window Window { get; }
 

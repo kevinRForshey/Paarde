@@ -1,0 +1,317 @@
+using System.ComponentModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Paarde.Core.Contracts.Services;
+using Paarde.Core.Flow;
+using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Contracts.ViewModels;
+using Paarde.Presentation.Models;
+using Paarde.Presentation.Services;
+
+namespace Paarde.Presentation.ViewModels;
+
+public enum BuildPhase
+{
+    // The request summary and Run agent.
+    Ready,
+
+    // The agent's live output and Stop.
+    Running,
+
+    // The proposed changes and Apply changes.
+    Review,
+
+    // The run finished without proposing file changes.
+    NoChanges,
+
+    // The changes are on disk; Continue to Test.
+    Applied,
+}
+
+// The guided flow's Build step: what used to be Compose and Review on one page. Ready shows a
+// plain summary of what the agent will build (from the spec, or the failed checks after Test);
+// Running shows its live output; Review shows the proposed changes with Apply; Applied pulses
+// "Test it →". Nothing moves on by itself.
+public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage, INavigationAware
+{
+    private readonly IFlowCoordinator _coordinator;
+    private readonly PromptViewModel _prompt;
+    private readonly TutorialViewModel _tutorial;
+    private readonly IFlowSpecSource _spec;
+    private readonly IPromptResultStore _results;
+    private bool _hasResult;
+    private bool _applied;
+    private bool _runningHere;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReady), nameof(IsRunning), nameof(IsReview), nameof(IsNoChanges), nameof(IsApplied), nameof(ShowOutput), nameof(ShowChanges))]
+    private BuildPhase phase;
+
+    // "Edit request": the raw prompt box under the summary.
+    [ObservableProperty]
+    private bool isEditingRequest;
+
+    [ObservableProperty]
+    private string flowPrimaryLabel = string.Empty;
+
+    [ObservableProperty]
+    private ICommand? flowPrimaryCommand;
+
+    [ObservableProperty]
+    private bool flowPrimaryIsNavigationOnly;
+
+    [ObservableProperty]
+    private string? flowStatus;
+
+    [ObservableProperty]
+    private string? flowInstruction;
+
+    [ObservableProperty]
+    private string? flowHelp;
+
+    [ObservableProperty]
+    private bool flowPrimaryPulse;
+
+    public BuildStepViewModel(
+        IFlowCoordinator coordinator,
+        PromptViewModel prompt,
+        TutorialViewModel tutorial,
+        IFlowSpecSource spec,
+        IPromptResultStore results)
+    {
+        _coordinator = coordinator;
+        _prompt = prompt;
+        _tutorial = tutorial;
+        _spec = spec;
+        _results = results;
+
+        tutorial.DeferPostApplyChecksToFlow = true;
+        tutorial.Applied += OnApplied;
+        tutorial.Files.CollectionChanged += (_, _) => Update();
+        prompt.PropertyChanged += OnPromptPropertyChanged;
+        coordinator.PropertyChanged += OnCoordinatorPropertyChanged;
+        Update();
+    }
+
+    public FlowStep FlowStep => FlowStep.Implement;
+
+    public PromptViewModel Prompt => _prompt;
+
+    public TutorialViewModel Review => _tutorial;
+
+    public bool IsReady => Phase == BuildPhase.Ready;
+
+    public bool IsRunning => Phase == BuildPhase.Running;
+
+    public bool IsReview => Phase == BuildPhase.Review;
+
+    public bool IsNoChanges => Phase == BuildPhase.NoChanges;
+
+    public bool IsApplied => Phase == BuildPhase.Applied;
+
+    // The agent's explanation: live while it runs, and kept for reading afterwards.
+    public bool ShowOutput => Phase is BuildPhase.Running or BuildPhase.NoChanges;
+
+    public bool ShowChanges => Phase is BuildPhase.Review or BuildPhase.Applied;
+
+    public bool HasSummary => !string.IsNullOrWhiteSpace(_prompt.RequestSummaryTitle);
+
+    public string SummaryTitle => _prompt.RequestSummaryTitle ?? "Your request";
+
+    public void OnNavigatedTo(object parameter)
+    {
+        if (string.IsNullOrWhiteSpace(_prompt.PromptText) && !_prompt.IsRunning && !_hasResult)
+        {
+            PrepareFromSpec();
+        }
+
+        Update();
+    }
+
+    public void OnNavigatedFrom()
+    {
+    }
+
+    // Loads "build the open spec items" as the request (Spec step's Build button, or arriving here
+    // with nothing to run).
+    public void PrepareFromSpec()
+    {
+        var folder = _coordinator.WorkingDirectoryPath;
+        var open = _spec.GetOpenItemTitles();
+        var name = _spec.OpenSpecDisplayName;
+        string prompt;
+        string? title;
+        if (_spec.OpenSpecPath is null || open.Count == 0)
+        {
+            prompt = string.Empty;
+            title = null;
+        }
+        else
+        {
+            prompt = FlowPrompts.Implement(_spec.OpenSpecPath, folder, open);
+            title = $"Build {open.Count} item{(open.Count == 1 ? "" : "s")} from {name}";
+        }
+
+        _prompt.LoadLaunchRequest(new PromptLaunchRequest(prompt, folder, AutoRun: false, title, open));
+        ResetRound();
+        IsEditingRequest = string.IsNullOrWhiteSpace(prompt);
+    }
+
+    private void ResetRound()
+    {
+        _hasResult = false;
+        _applied = false;
+        Update();
+    }
+
+    [RelayCommand]
+    private void EditRequest() => IsEditingRequest = !IsEditingRequest;
+
+    private bool CanRun() => !_prompt.IsRunning && !string.IsNullOrWhiteSpace(_prompt.PromptText);
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task RunAgentAsync()
+    {
+        _hasResult = false;
+        _applied = false;
+        _runningHere = true;
+        IsEditingRequest = false;
+        Update();
+        try
+        {
+            await _prompt.RunPromptCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            _runningHere = false;
+            // A cancelled or failed run with nothing to show goes back to Ready.
+            _hasResult = _results.Files.Count > 0 || !string.IsNullOrWhiteSpace(_results.Tutorial);
+            Update();
+        }
+    }
+
+    [RelayCommand]
+    private void Stop()
+    {
+        if (_prompt.CancelPromptCommand.CanExecute(null))
+        {
+            _prompt.CancelPromptCommand.Execute(null);
+        }
+    }
+
+    // Back to Ready with the same request, to ask again.
+    [RelayCommand]
+    private void RunAgain()
+    {
+        _hasResult = false;
+        _applied = false;
+        Update();
+    }
+
+    [RelayCommand]
+    private void GoToTest() => _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
+
+    private void OnApplied(object? sender, EventArgs e)
+    {
+        _applied = true;
+        _coordinator.CompleteStep(FlowStep.Implement);
+        Update();
+    }
+
+    private void OnPromptPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(PromptViewModel.IsRunning):
+            case nameof(PromptViewModel.PromptText):
+                RunAgentCommand.NotifyCanExecuteChanged();
+                Update();
+                break;
+            case nameof(PromptViewModel.StreamProgressDisplay):
+                if (Phase == BuildPhase.Running)
+                {
+                    Update();
+                }
+
+                break;
+            case nameof(PromptViewModel.RequestSummaryTitle):
+                OnPropertyChanged(nameof(HasSummary));
+                OnPropertyChanged(nameof(SummaryTitle));
+                break;
+        }
+    }
+
+    // A new round (Fix after a failed test, or Rework) starts from Ready with the new request.
+    private void OnCoordinatorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IFlowCoordinator.RunNumber))
+        {
+            ResetRound();
+        }
+        else if (e.PropertyName == nameof(IFlowCoordinator.WorkingDirectoryPath))
+        {
+            _prompt.SetRequestSummary(null, null);
+            ResetRound();
+        }
+    }
+
+    private void Update()
+    {
+        Phase = (_runningHere || _prompt.IsRunning) && !_applied ? BuildPhase.Running
+            : _applied ? BuildPhase.Applied
+            : !_hasResult ? BuildPhase.Ready
+            : _tutorial.Files.Count > 0 ? BuildPhase.Review
+            : BuildPhase.NoChanges;
+
+        FlowPrimaryPulse = false;
+        switch (Phase)
+        {
+            case BuildPhase.Running:
+                Set("Agent is working…", null, false);
+                FlowInstruction = "The agent is building it.";
+                FlowHelp = string.IsNullOrEmpty(_prompt.StreamProgressDisplay)
+                    ? "You can watch what it's doing below. This can take a few minutes."
+                    : _prompt.StreamProgressDisplay;
+                break;
+
+            case BuildPhase.Review:
+                var count = _tutorial.Files.Count;
+                Set($"Apply {count} change{(count == 1 ? "" : "s")}", _tutorial.ApplySelectedCommand, false);
+                FlowInstruction = "Look over the changes, then apply them.";
+                FlowHelp = "Pick a file to see what changed. Untick anything you don't want.";
+                break;
+
+            case BuildPhase.NoChanges:
+                Set("Run again", RunAgainCommand, false);
+                FlowInstruction = "The agent answered, but didn't change any files.";
+                FlowHelp = "Read its answer below. Change the request and run it again, or move on to Test.";
+                break;
+
+            case BuildPhase.Applied:
+                Set("Test it →", GoToTestCommand, true);
+                FlowPrimaryPulse = true;
+                FlowInstruction = "The changes are in. Now let's check they work.";
+                FlowHelp = "Next we'll build the project and run its tests.";
+                break;
+
+            default:
+                var empty = string.IsNullOrWhiteSpace(_prompt.PromptText);
+                Set("Run agent", RunAgentCommand, false);
+                FlowInstruction = empty ? "Tell the agent what to build." : "Ready to build.";
+                FlowHelp = empty
+                    ? "Type the request below, or go back to Spec and pick the items to build."
+                    : "This is what the agent will do. Click Edit request to change it, then Run agent.";
+                break;
+        }
+    }
+
+    private void Set(string label, ICommand? command, bool navigationOnly)
+    {
+        FlowPrimaryLabel = label;
+        FlowPrimaryCommand = command;
+        FlowPrimaryIsNavigationOnly = navigationOnly;
+    }
+
+    partial void OnFlowHelpChanged(string? value) => FlowStatus = value;
+}

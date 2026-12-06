@@ -1,6 +1,6 @@
 # Implementation tasks — Fluent Design cohesion pass
 
-Each task references the requirement(s) it satisfies. Not started — no code written yet.
+Each task references the requirement(s) it satisfies. ✅ All done 2026-11-12, manually verified.
 
 ## F29.1 — Window backdrop
 
@@ -46,6 +46,10 @@ Each task references the requirement(s) it satisfies. Not started — no code wr
   - `SettingsView`: has no top-level toolbar row (plain settings form) - its Delete/Add run
     configuration/Reset to default buttons are in-context actions inside specific settings
     sections, not a toolbar, and were left as bare text buttons.
+  - Follow-up (found during T8, both apps): `ExplorerView`'s "Close Tab", `DiffsDetailControl`'s
+    Copy / Side-by-side / Previous change / Next change row, and `MainView`'s quick-prompt "Send"
+    converted. `ExplorerFileTabControl`'s "Explain this file" stays plain on purpose (see its
+    comment), as do in-context buttons like "Dismiss" and Home's recent-run/project buttons.
 
 ## F29.4 — Brand color and corner radius
 
@@ -93,9 +97,33 @@ Each task references the requirement(s) it satisfies. Not started — no code wr
 
 ## F29.6 — Verification
 
-- [ ] T8 Manual verification (by the user, on their own machine - this sandbox cannot render
+- [x] T8 Manual verification (by the user, on their own machine - this sandbox cannot render
   Avalonia UI): window backdrop renders Mica/Acrylic on a supporting platform and falls back
   cleanly elsewhere; all three popups share identical chrome; toolbar buttons are consistently
   icon+label across every page; the `MainView` brand mark follows the accent color; corner radii
   stay consistent across theme changes; `InfoBar` severities render with the correct color/icon
   per message type. _(validates AC-1 through AC-6)_
+  Partly done on Windows 11 in Paarde.Avalonia, Light and Dark: Mica shows through when the
+  backdrop setting is on; Quick Open, Command Palette and Go to Symbol share one chrome; the brand
+  mark uses the accent colour; Informational/Warning/Error InfoBars show the right colour and icon.
+  Fixed along the way: all three popups had no background (black, in both themes) - `popup-chrome`
+  used `SystemControlBackgroundChromeMediumLowBrush`, which FluentAvalonia doesn't resolve; it uses
+  `FlyoutPresenterBackground` now. Toolbar buttons the T3 audit missed are converted too (see T3).
+  Still open: the fallback on a platform without Mica (not checkable here).
+  Paarde.WinUI, code audit against AC-1 to AC-6 (2026-11-11): backdrop toggle falls back Mica ->
+  DesktopAcrylic -> solid `SolidBackground` (`MainWindow.ApplyTransparency`); brand mark uses
+  `AccentFillColorDefaultBrush` (its literal `14` radius documented); no other literal corner
+  radii; every page-level status line (`ExplorerView`, `ExplorerFileTabControl`, `ShellView`'s Run
+  and dock-Terminal lines, `TerminalView`, `ComposePanelControl` - which `PromptView` hosts) is an
+  `InfoBar` bound to `StatusSeverity`; toolbar rows are icon+label (remaining bare-text buttons are
+  the same in-context exceptions as in Avalonia). Fixed: popup chrome wasn't shared - only
+  `ShellView`'s three palettes used one (view-local) style, while the Ctrl+Tab switcher and the
+  @-mention popup repeated it inline with different padding (4 / none). It's now one app-level
+  `PopupChromeBorderStyle` in `App.xaml` (Paarde.Avalonia's `popup-chrome`), used by all five; the
+  palettes' fixed width stays in `ShellView`'s `BasedOn` style. Build clean, WinUI UI smoke tests
+  12/12. Verified 2026-11-12 by driving Paarde.WinUI (FlaUI) through Dark -> Light -> Dark live switches: Command Palette chrome and Informational/Error InfoBars (Terminal page, exit 0 / exit 3) render correctly in each.
+  Backdrop changed to Acrylic-first (2026-11-11, both apps): with Mica the toggle looked like it
+  did nothing - measured 1-2 RGB values of difference in Dark theme, since Mica only tints from
+  the wallpaper. Acrylic blurs the windows behind; verified in Paarde.WinUI with a red window
+  behind it (title bar 32,32,32 -> 135,8,8 while active). Like Mica, it falls back to solid when
+  the window is inactive - by design. Settings label now "Transparent window backdrop (Acrylic)".

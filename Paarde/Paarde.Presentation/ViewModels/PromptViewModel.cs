@@ -64,12 +64,40 @@ public partial class PromptViewModel : ObservableRecipient
     [ObservableProperty]
     private NotificationSeverity statusSeverity = NotificationSeverity.Informational;
 
+    // The agent's raw output (the JSON response, as streamed and then as finally returned) or a
+    // failed run's error message.
     [ObservableProperty]
     private string cliOutput = string.Empty;
 
-    // Cheap, O(1)-per-delta progress indicator shown while a run is in flight (see OnTextDelta
-    // below) - deliberately just a character count rather than the raw text itself, since the
-    // user isn't meant to read Claude's streamed output live, only see that something is happening.
+    // The readable part of the agent's output for the Compose page's "Agent output" panel: the
+    // response's "tutorial" (or "answer") text, pulled out of the JSON live as it streams, then the
+    // parsed tutorial (or the error message) once the run finishes. Never raw JSON.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAgentOutput))]
+    private string agentOutputText = string.Empty;
+
+    public bool ShowAgentOutput => IsRunning || !string.IsNullOrEmpty(AgentOutputText);
+
+    // Text deltas arrive on a background thread, often many per UI frame. They're buffered here
+    // and flushed into CliOutput by a single pending UI post, so a burst of tokens costs one
+    // string rebuild and one TextBox relayout instead of one per token.
+    private readonly object _pendingOutputLock = new();
+    private readonly StringBuilder _pendingOutput = new();
+    private bool _outputFlushPosted;
+
+    // Raw characters received so far this run, and where the current attempt (the first try, or
+    // the schema-retry) starts within them - both guarded by _pendingOutputLock so a retry's
+    // boundary lines up exactly with the deltas around it.
+    private int _rawOutputLength;
+    private int _attemptStart;
+
+    // UI-thread state for pulling the readable field out of CliOutput as it grows.
+    private static readonly string[] ReadableFieldKeys = ["tutorial", "answer"];
+    private int _extractAttemptStart;
+    private int _extractScanFrom;
+    private int _extractValueStart = -1;
+
+    // Short status-line readout alongside the live output panel (character count so far).
     [ObservableProperty]
     private string streamProgressDisplay = string.Empty;
 
@@ -289,6 +317,7 @@ public partial class PromptViewModel : ObservableRecipient
     {
         PromptText = request.PromptText;
         WorkingDirectoryPath = request.WorkingDirectoryPath;
+        SetRequestSummary(request.SummaryTitle, request.SummaryItems);
 
         if (request.AutoRun && RunPromptCommand.CanExecute(null))
         {
@@ -460,7 +489,19 @@ public partial class PromptViewModel : ObservableRecipient
         }
 
         IsRunning = true;
+        lock (_pendingOutputLock)
+        {
+            _pendingOutput.Clear();
+            _outputFlushPosted = false;
+            _rawOutputLength = 0;
+            _attemptStart = 0;
+        }
+
+        _extractAttemptStart = 0;
+        _extractScanFrom = 0;
+        _extractValueStart = -1;
         CliOutput = string.Empty;
+        AgentOutputText = string.Empty;
         StreamProgressDisplay = string.Empty;
         UsageSummary = string.Empty;
         ToolActivityLog.Clear();
@@ -484,20 +525,27 @@ public partial class PromptViewModel : ObservableRecipient
         {
             var fullPrompt = await BuildFullPromptAsync();
 
-            // Fires on a background thread as the CLI streams assistant text, so UI state is
-            // only ever touched after marshaling onto the UI thread. This used to re-parse the whole
-            // growing CliOutput with the legacy markdown parser and push the result into
-            // IPromptResultStore on every single token delta (T6.2.2's live file-reveal) - with
-            // token-level streaming that's an O(n^2) regex re-scan plus a full file-list rebind
-            // repeated hundreds/thousands of times per run, which froze the UI for the last, longest
-            // responses. The user doesn't need to watch Claude's raw output stream in anyway, just see
-            // that it's working, so this now only bumps a cheap O(1) character count; the authoritative
-            // parse still happens once, below, via StructuredResponseParser against the complete output.
-            void OnTextDelta(string text) => _uiDispatcher.Post(() =>
+            // Fires on a background thread as the CLI streams assistant text. Deltas are buffered
+            // and coalesced into one UI post (see _pendingOutput) so the live output panel stays
+            // responsive under token-level streaming. No parsing happens per delta (that used to
+            // freeze the UI on long responses); the authoritative parse still happens once, below,
+            // via StructuredResponseParser against the complete output.
+            void OnTextDelta(string text)
             {
-                CliOutput += text;
-                StreamProgressDisplay = string.Format("Prompt_StreamProgress".Resolve(), CliOutput.Length);
-            });
+                lock (_pendingOutputLock)
+                {
+                    _pendingOutput.Append(text);
+                    _rawOutputLength += text.Length;
+                    if (_outputFlushPosted)
+                    {
+                        return;
+                    }
+
+                    _outputFlushPosted = true;
+                }
+
+                _uiDispatcher.Post(FlushPendingOutput);
+            }
 
             // Fires once per completed read-only tool call, on the same
             // background thread as OnTextDelta above - same UI-thread marshaling requirement.
@@ -521,6 +569,11 @@ public partial class PromptViewModel : ObservableRecipient
                 if (parseResult.UsedFallback && parseResult.ValidationError is not null)
                 {
                     var retryPrompt = fullPrompt + string.Format(RetryInstructionSuffix, parseResult.ValidationError);
+                    lock (_pendingOutputLock)
+                    {
+                        _attemptStart = _rawOutputLength;
+                    }
+
                     var retryResult = await _llmRunner.RunPromptAsync(retryPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, linkedCancellationTokenSource.Token);
 
                     if (retryResult.Success)
@@ -536,9 +589,11 @@ public partial class PromptViewModel : ObservableRecipient
             _lastSessionId = result.SessionId ?? _lastSessionId;
             HasPreviousSession = _lastSessionId is not null;
 
-            CliOutput = result.Success || string.IsNullOrWhiteSpace(result.ErrorMessage)
+            DiscardPendingOutput();
+            CliOutput =result.Success || string.IsNullOrWhiteSpace(result.ErrorMessage)
                 ? result.Output
                 : result.ErrorMessage;
+            AgentOutputText = result.Success ? parseResult!.Response.Tutorial : CliOutput;
 
             if (result.TotalCostUsd.HasValue)
             {
@@ -614,6 +669,64 @@ public partial class PromptViewModel : ObservableRecipient
             _elapsedTimer = null;
             _runStopwatch = null;
             CancelPromptCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private void FlushPendingOutput()
+    {
+        string chunk;
+        int attemptStart;
+        lock (_pendingOutputLock)
+        {
+            chunk = _pendingOutput.ToString();
+            _pendingOutput.Clear();
+            _outputFlushPosted = false;
+            attemptStart = _attemptStart;
+        }
+
+        // A flush can land after the run finished and CliOutput was set to the final output.
+        if (chunk.Length == 0 || !IsRunning)
+        {
+            return;
+        }
+
+        CliOutput += chunk;
+        StreamProgressDisplay = string.Format("Prompt_StreamProgress".Resolve(), CliOutput.Length);
+        UpdateAgentOutputFromStream(attemptStart);
+    }
+
+    // Shows the readable field of the response streaming in. A schema-retry starts a fresh JSON
+    // object, so the search restarts at that attempt; until the retry's own field arrives the
+    // first attempt's text stays on screen rather than blanking.
+    private void UpdateAgentOutputFromStream(int attemptStart)
+    {
+        if (attemptStart != _extractAttemptStart)
+        {
+            _extractAttemptStart = attemptStart;
+            _extractScanFrom = attemptStart;
+            _extractValueStart = -1;
+        }
+
+        var raw = CliOutput;
+        if (_extractValueStart < 0)
+        {
+            _extractValueStart = StreamingJsonFieldReader.FindStringValueStart(raw, _extractScanFrom, ReadableFieldKeys);
+            if (_extractValueStart < 0)
+            {
+                // Back off a little so a key split across two flushes is still found next time.
+                _extractScanFrom = Math.Max(_extractAttemptStart, raw.Length - 64);
+                return;
+            }
+        }
+
+        AgentOutputText = StreamingJsonFieldReader.DecodePartialString(raw, _extractValueStart);
+    }
+
+    private void DiscardPendingOutput()
+    {
+        lock (_pendingOutputLock)
+        {
+            _pendingOutput.Clear();
         }
     }
 
@@ -725,7 +838,11 @@ public partial class PromptViewModel : ObservableRecipient
         UpdateEstimatedTokenCountDisplay();
     }
 
-    partial void OnIsRunningChanged(bool value) => RunPromptCommand.NotifyCanExecuteChanged();
+    partial void OnIsRunningChanged(bool value)
+    {
+        RunPromptCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(ShowAgentOutput));
+    }
 
     partial void OnTimeoutSecondsChanged(int value) => _localSettingsService.SaveSettingAsync(TimeoutSecondsSettingsKey, value);
 

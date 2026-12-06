@@ -13,4 +13,9 @@ public static class HeadroomSettingsKeys
     // while instead of re-asking on every launch - see HeadroomPromptSnoozeStore.
     public const string InstallPromptSnoozedUntilUtc = "Headroom.InstallPromptSnoozedUntilUtc";
     public const string WiringPromptSnoozedUntilUtc = "Headroom.WiringPromptSnoozedUntilUtc";
+
+    // specs/headroom-setup-flow R3: send every prompt (either runner) through the local Headroom
+    // proxy. Off by default. When on, a run whose proxy can't be made ready fails rather than
+    // silently going direct - see HeadroomRoutingRunner.
+    public const string RouteAllPrompts = "Headroom.RouteAllPrompts";
 }

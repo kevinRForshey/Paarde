@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The guided flow's Spec step - port of Paarde.Avalonia's SpecStepView: describe a feature and
+     let the agent draft the spec, or pick an existing spec and see its checklist. The footer's big
+     button builds the open items. -->
+<Page
+    x:Class="Paarde.WinUI.Views.SpecStepView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:Paarde.WinUI.Helpers"
+    xmlns:models="using:Paarde.Presentation.Models"
+    xmlns:services="using:Paarde.Presentation.Services">
+
+    <Page.Resources>
+        <Style x:Key="FlowCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20" />
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer>
+        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860">
+
+            <!-- Describe a feature: the agent drafts the spec. -->
+            <Border Style="{StaticResource FlowCardStyle}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowDescribe), Mode=OneWay}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="What do you want to build?" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                               Text="Describe it in a few sentences, the way you'd explain it to a colleague. The agent turns it into a spec: a checklist of small tasks you can read and edit before anything is built." />
+                    <TextBox Text="{x:Bind ViewModel.FeatureDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             MinHeight="120"
+                             PlaceholderText="e.g. A command-line tool that converts CSV files to JSON, with an option to pick the columns." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="I'll write it myself" Command="{x:Bind ViewModel.WriteSpecMyselfCommand}" />
+                        <Button Content="Cancel" Command="{x:Bind ViewModel.CancelNewSpecCommand}"
+                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasSpecs), Mode=OneWay}" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind ViewModel.DraftError, Mode=OneWay}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.DraftError), Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Drafting: the agent's live output. -->
+            <Border Style="{StaticResource FlowCardStyle}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsDrafting), Mode=OneWay}">
+                <StackPanel Spacing="10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="The agent is writing your spec…" FontSize="16" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Stop" Command="{x:Bind ViewModel.CancelDraftCommand}" />
+                    </Grid>
+                    <ProgressBar IsIndeterminate="True" />
+                    <TextBox Text="{x:Bind ViewModel.Prompt.AgentOutputText, Mode=OneWay}"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             MinHeight="160"
+                             MaxHeight="360"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             TextChanged="OnOutputTextChanged" />
+                </StackPanel>
+            </Border>
+
+            <!-- Pick a spec. -->
+            <Grid ColumnSpacing="12" Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowPicker), Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Spec" VerticalAlignment="Center" FontWeight="SemiBold" />
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{x:Bind ViewModel.Specs, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.SelectedSpec, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="services:SpecFileOption">
+                            <TextBlock Text="{x:Bind DisplayPath}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="2" Content="+ New spec" Command="{x:Bind ViewModel.NewSpecCommand}" />
+            </Grid>
+
+            <!-- The checklist. -->
+            <Border Style="{StaticResource FlowCardStyle}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowChecklist), Mode=OneWay}">
+                <StackPanel Spacing="10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Edit spec" Command="{x:Bind ViewModel.EditSpecCommand}"
+                                ToolTipService.ToolTip="Open the spec in the editor to add, change or remove items." />
+                    </Grid>
+                    <TextBlock TextWrapping="Wrap"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsReworking), Mode=OneWay}"
+                               Text="The highlighted items are still open. Edit the spec so they say what you really want, then build again." />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Checklist, Mode=OneWay}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:SpecChecklistRow">
+                                <Border CornerRadius="4" Padding="6,3"
+                                        Background="{x:Bind helpers:BindingFunctions.HighlightIf(IsHighlighted)}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Border Width="{x:Bind IndentWidth}" />
+                                        <TextBlock Text="{x:Bind Glyph}" FontSize="15"
+                                                   Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(IsTask)}" />
+                                        <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap"
+                                                   FontWeight="{x:Bind helpers:BindingFunctions.SemiBoldIf(IsHeading)}"
+                                                   Margin="{x:Bind helpers:BindingFunctions.HeadingMargin(IsHeading)}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -3243,6 +3243,27 @@ spec: `specs/editor-focus-layout/requirements.md`.*
 
 ---
 
+### EPIC 29 — Fluent Design cohesion pass — ✅ Done 2026-11-12, manually verified
+
+*Why: page-by-page work across Epics 20-28 left the chrome inconsistent - popups each styled
+inline, some toolbars icon+label and others bare text, a hard-coded brand colour, literal corner
+radii, and status messages as plain text with no severity. This pass makes the app read as one
+Fluent design, in both front ends:*
+- *Opt-in transparent window backdrop (Settings, off by default), Acrylic first, then Mica, then
+  solid. Acrylic-first because Mica only tints from the wallpaper and was barely visible in Dark.*
+- *One shared popup chrome for Quick Open, Command Palette, Go to Symbol, the Ctrl+Tab switcher
+  and the @-mention list (`popup-chrome` in Avalonia, `PopupChromeBorderStyle` in WinUI).*
+- *Icon+label toolbar buttons on every page; in-context actions stay text-only.*
+- *Brand mark follows the system accent colour; corner radii use theme tokens.*
+- *Page status messages are `InfoBar`s bound to a new `StatusSeverity`.*
+
+*Verification also found and fixed two bugs outside the epic's scope: the WebView2 code editor
+could crash the app when a script call landed after the editor closed, and Flow/Wizard mode never
+moved to Review after a run (closing Epic 26's last open check). Full spec:
+`specs/fluent-design-pass/tasks.md`.*
+
+---
+
 ### EPIC 30 — Extract `Paarde.Presentation` (UI-agnostic view models) — ✅ Done 2026-11-09, manually verified
 
 *Why: a WinUI 3 Windows front end is planned (its licensing terms are preferred over Avalonia's),
@@ -3281,6 +3302,55 @@ Fixes that came out of the work and also apply to the Avalonia app:
 
 `Paarde.WinUI.UiTests` adds 12 FlaUI smoke tests: every page in both modes, UIA names, layout
 overflow and a few key flows. Full spec: `specs/winui-frontend/`.
+
+---
+
+### EPIC 32 — Spec ToDo page *(P2)*
+
+*Why: Paarde is built spec-first - every epic's `specs/<feature>/tasks.md` is a GFM task list -
+but the only way to see or tick off those tasks today is hand-editing Markdown in Explorer. A
+**Spec ToDo** page opens any Markdown spec as a hierarchical checklist (Epics / Features / Tasks /
+Subtasks / Bugs …), lets you check off and restructure items, and writes changes back into the
+Markdown with minimal, lossless edits, so the spec stays the single source of truth. The engine is
+a C# port of the SpecToToDoList JetBrains Rider plugin's parser / serializer / editor, so the two
+behave the same; the page, file handling and watching are Paarde-native, in both front ends.
+Natural follow-up (not in this epic): send an item to the Assistant panel as a prompt. Full spec:
+`specs/spec-todo/`.*
+
+### EPIC 33 — Specs page, working list, and nav icons *(P2)*
+
+*Why: Spec ToDo shows one spec at a time and has no notion of "what I'm working on now", no way to
+create a spec, and editing one means switching to Explorer. A new **Specs** page (just above the
+checklist page) keeps a **working list** of the specs in progress for the current app session, with
+progress for each, and lets the user create specs from templates and edit their Markdown in place.
+Choosing a spec there loads it into the checklist page, renamed **ToDo**. Every nav item also gets
+its own Material Symbols icon so pages are distinguishable with the pane collapsed. Full spec:
+`specs/spec-working-set/`.*
+
+---
+
+### EPIC 34 — Spec-driven flow: Specs → ToDo → Implement → Verify *(P1)*
+
+*Why: Epic 33 gives specs and their checklists their own tabs, but implementation (Compose +
+Review) is still a separate path, and the agent's "done" never makes it back to the checklist.
+This epic adds an **Implement** page after ToDo (in both modes, replacing the docked Assistant panel) and connects the pages into a loop: pick items in
+ToDo, implement them with the spec as context, then come back to ToDo where the agent's
+claimed-done items are checked but not yet saved. The user unchecks anything not fully done and
+adds a note for the next run, and the loop repeats until the spec is finished. Full spec:
+`specs/spec-driven-flow/`.*
+
+---
+
+### EPIC 35 — Guided flow: Folder → Spec → Implement → Test → Git *(P1)*
+
+*Why: even with Epic 34's loop, the pages still feel separate, testing is split between a
+post-apply toggle and ToDo's verify banner, and the work ends with uncommitted files. This epic
+turns the app into one guided flow: a flow rail and footer on every flow page, with one primary
+next action and auto-advance; Home as the "open folder / resume" step; a **Test** page that runs
+the project's checks, verifies the agent's claimed items, and recommends what to do next (fix and
+re-implement, rework the spec, or continue); agent-assisted spec drafting and revision fed by test
+findings; and a new **Git** page (branch, stage, commit, push, optional PR; never destructive).
+Flow sessions are saved per folder so a flow can be resumed. Full spec: `specs/guided-flow/`.*
 
 ---
 
@@ -3387,8 +3457,25 @@ overflow and a few key flows. Full spec: `specs/winui-frontend/`.
     only (Epic 26's Flow/Wizard mode has no tree/Assistant-panel layout to zen/split). Sequenced
     last since it's the most purely cosmetic/ergonomic of the three, with no other epic depending
     on it. Full spec: `specs/editor-focus-layout/`.
-29. **Epic 30** — extract `Paarde.Presentation` so a WinUI 3 front end can reuse the view models.
+29. **Epic 29** — Fluent Design cohesion pass: shared popup chrome, icon+label toolbars, accent
+    brand mark, theme corner radii, severity `InfoBar`s, opt-in Acrylic backdrop. Polish over
+    Epics 20-28, applied to both front ends. Full spec: `specs/fluent-design-pass/`. ✅ Done
+    2026-11-12, manually verified.
+30. **Epic 30** — extract `Paarde.Presentation` so a WinUI 3 front end can reuse the view models.
     Prerequisite for any second UI; independent of Epics 25-28. Full spec:
     `specs/presentation-extraction/`. ✅ Done 2026-11-09, manually verified.
-30. **Epic 31** — the WinUI 3 front end, `Paarde.WinUI`, on top of Epic 30. Full spec:
+31. **Epic 31** — the WinUI 3 front end, `Paarde.WinUI`, on top of Epic 30. Full spec:
     `specs/winui-frontend/`. ✅ Done 2026-11-10, manually verified.
+32. **Epic 32** — Spec ToDo page: open a Markdown spec as an editable checklist, written back
+    losslessly. Independent of Epics 25-28; builds on Epics 30-31 so it lands in both front ends
+    at once. Full spec: `specs/spec-todo/`. 🚧 Implemented 2026-12-03 in both front ends; awaiting
+    manual verification (T22) and the remaining WinUI UI tests (T20).
+33. **Epic 33** — Specs page and working list: keep the specs in progress for the session,
+    create and edit specs, and drive the (renamed) ToDo page from the active one; Material
+    Symbols nav icons. Builds on Epic 32. Full spec: `specs/spec-working-set/`. Not started.
+34. **Epic 34** — Spec-driven flow: Implement tab and the Specs → ToDo → Implement → Verify loop,
+    with agent-claimed items verified by the user. Builds on Epic 33. Full spec:
+    `specs/spec-driven-flow/`. Not started.
+35. **Epic 35** — Guided flow: flow rail and footer, Test page (checks + verify + outcome), rework
+    loop with agent spec revision, and a Git page to finish. Amends Epic 34; build order across
+    Epics 33–35 is in `specs/guided-flow/tasks.md`. Full spec: `specs/guided-flow/`. Not started.

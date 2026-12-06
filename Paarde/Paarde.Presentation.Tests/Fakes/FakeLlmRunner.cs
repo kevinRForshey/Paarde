@@ -58,14 +58,16 @@ public class FakeLlmRunner : ILlmRunner
             throw ExceptionToThrow;
         }
 
-        if (!CompleteImmediately)
-        {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-        }
-
+        // A run that's still in flight has usually streamed some text already - emitting it before
+        // blocking lets tests observe the live output while IsRunning is still true.
         foreach (var delta in TextDeltasToEmit)
         {
             onTextDelta?.Invoke(delta);
+        }
+
+        if (!CompleteImmediately)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
         }
 
         foreach (var activity in ToolActivitiesToEmit)

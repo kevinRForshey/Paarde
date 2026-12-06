@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:models="using:Paarde.Presentation.Models"
+             xmlns:services="using:Paarde.Presentation.Services"
+             x:Class="Paarde.Avalonia.Views.SpecStepView"
+             x:DataType="vm:SpecStepViewModel">
+
+    <!-- The guided flow's Spec step: describe a feature and let the agent draft the spec, or pick
+         an existing spec and see its checklist. The footer's big button builds the open items. -->
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20" />
+        </Style>
+        <Style Selector="Border.checkrow.highlight">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.heading">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer>
+        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860" HorizontalAlignment="Stretch">
+
+            <!-- Describe a feature: the agent drafts the spec. -->
+            <Border Classes="card" IsVisible="{Binding ShowDescribe}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="What do you want to build?" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                               Text="Describe it in a few sentences, the way you'd explain it to a colleague. The agent turns it into a spec: a checklist of small tasks you can read and edit before anything is built." />
+                    <TextBox Text="{Binding FeatureDescription}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             MinHeight="120"
+                             Watermark="e.g. A command-line tool that converts CSV files to JSON, with an option to pick the columns." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="I'll write it myself" Command="{Binding WriteSpecMyselfCommand}" />
+                        <Button Content="Cancel" Command="{Binding CancelNewSpecCommand}" IsVisible="{Binding HasSpecs}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding DraftError}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                               IsVisible="{Binding DraftError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Drafting: the agent's live output. -->
+            <Border Classes="card" IsVisible="{Binding IsDrafting}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="The agent is writing your spec…" FontSize="16" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Stop" Command="{Binding CancelDraftCommand}" />
+                    </Grid>
+                    <ProgressBar IsIndeterminate="True" />
+                    <TextBox Text="{Binding Prompt.AgentOutputText, Mode=OneWay}"
+                             IsReadOnly="True"
+                             TextWrapping="Wrap"
+                             MinHeight="160"
+                             MaxHeight="360" />
+                </StackPanel>
+            </Border>
+
+            <!-- Pick a spec. -->
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding ShowPicker}">
+                <TextBlock Text="Spec" VerticalAlignment="Center" FontWeight="SemiBold" />
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding Specs}"
+                          SelectedItem="{Binding SelectedSpec}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="services:SpecFileOption">
+                            <TextBlock Text="{Binding DisplayPath}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="2" Content="+ New spec" Command="{Binding NewSpecCommand}" />
+            </Grid>
+
+            <!-- The checklist. -->
+            <Border Classes="card" IsVisible="{Binding ShowChecklist}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding ProgressText}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Edit spec" Command="{Binding EditSpecCommand}"
+                                ToolTip.Tip="Open the spec in the editor to add, change or remove items." />
+                    </Grid>
+                    <TextBlock IsVisible="{Binding IsReworking}" TextWrapping="Wrap"
+                               Text="The highlighted items are still open. Edit the spec so they say what you really want, then build again." />
+                    <ItemsControl ItemsSource="{Binding Checklist}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:SpecChecklistRow">
+                                <Border Classes="checkrow" Classes.highlight="{Binding IsHighlighted}" CornerRadius="4" Padding="6,3">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Border Width="{Binding IndentWidth}" />
+                                        <TextBlock Text="{Binding Glyph}" IsVisible="{Binding IsTask}" FontSize="15" />
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Classes.heading="{Binding IsHeading}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

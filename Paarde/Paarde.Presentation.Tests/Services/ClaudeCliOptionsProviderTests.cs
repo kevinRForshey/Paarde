@@ -32,4 +32,15 @@ public class ClaudeCliOptionsProviderTests
         Assert.Equal("/usr/local/bin/claude", options.ExecutablePath);
         Assert.Equal("-p --model=opus", options.Arguments);
     }
+
+    // specs/headroom-setup-flow R3.
+    [Fact]
+    public async Task GetOptionsAsync_RouteAllPromptsOn_PointsTheCliAtTheHeadroomProxy()
+    {
+        Assert.Null((await CreateSut().GetOptionsAsync()).AnthropicBaseUrl);
+
+        await _localSettingsService.SaveSettingAsync(HeadroomSettingsKeys.RouteAllPrompts, true);
+
+        Assert.Equal("http://127.0.0.1:8787", (await CreateSut().GetOptionsAsync()).AnthropicBaseUrl);
+    }
 }

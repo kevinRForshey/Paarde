@@ -22,10 +22,12 @@ public class ClaudeCliOptionsProvider
         var executablePath = await _localSettingsService.ReadSettingAsync<string>(ClaudeCliSettingsKeys.ExecutablePath);
         var arguments = await _localSettingsService.ReadSettingAsync<string>(ClaudeCliSettingsKeys.Arguments);
         var agentToolsEnabled = await _localSettingsService.ReadSettingAsync<bool?>(ClaudeCliSettingsKeys.AgentToolsEnabled) ?? false;
+        var routeThroughHeadroom = await _localSettingsService.ReadSettingAsync<bool?>(HeadroomSettingsKeys.RouteAllPrompts) ?? false;
 
         return new ClaudeCliOptions(
             string.IsNullOrWhiteSpace(executablePath) ? ClaudeCliOptions.Default.ExecutablePath : executablePath,
             string.IsNullOrWhiteSpace(arguments) ? ClaudeCliOptions.Default.Arguments : arguments,
-            agentToolsEnabled);
+            agentToolsEnabled,
+            routeThroughHeadroom ? HeadroomDefaults.ProxyBaseUrl(HeadroomDefaults.ProxyPort) : null);
     }
 }

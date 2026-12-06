@@ -25,6 +25,15 @@ public partial class PromptView : UserControl
         InitializeComponent();
     }
 
+    // Keeps the live agent output pinned to its newest text as it streams in.
+    private void OnAgentOutputTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (sender is TextBox box && box.Text is { } text)
+        {
+            box.CaretIndex = text.Length;
+        }
+    }
+
     private void OnPromptTextBoxTextChanged(object? sender, TextChangedEventArgs e)
     {
         _activeMentionTrigger = MentionTriggerDetector.FindActiveTrigger(PromptTextBox.Text ?? string.Empty, PromptTextBox.CaretIndex);

@@ -4,105 +4,93 @@
              x:Class="Paarde.Avalonia.Views.MainView"
              x:DataType="vm:MainViewModel">
 
+    <!-- The guided flow's Project step: open an existing project or start a new one, plus recent
+         projects. Once a project is open the footer's big button pulses "Continue →". -->
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20" />
+        </Style>
+        <Style Selector="Button.choice">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="Padding" Value="20,16" />
+        </Style>
+    </UserControl.Styles>
+
     <ScrollViewer>
-        <StackPanel Margin="24" Spacing="16" MaxWidth="720">
+        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860" HorizontalAlignment="Stretch">
 
-            <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                <!-- specs/fluent-design-pass R5: 14 kept literal - this is the app's brand mark, a
-                     deliberately larger/rounder radius than the theme's ControlCornerRadius (3) or
-                     OverlayCornerRadius (5), not a control that should track the active theme. -->
-                <Border Width="64" Height="64" CornerRadius="14" Background="{DynamicResource SystemAccentColor}">
-                    <TextBlock Text="P"
-                               FontSize="34"
-                               FontWeight="Bold"
-                               Foreground="White"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="Paarde" FontSize="28" FontWeight="Bold" />
-                    <TextBlock Text="Prompt Assist And Review Development Environment" FontSize="13" Opacity="0.7" />
+            <!-- The open project. -->
+            <Border Classes="card" IsVisible="{Binding HasProject}"
+                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Open project" Opacity="0.7" FontSize="12" />
+                    <TextBlock Text="{Binding ProjectName}" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding ProjectPath}" Opacity="0.7" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-            </StackPanel>
+            </Border>
 
-            <StackPanel Margin="0,16,0,0" Spacing="8">
-                <TextBlock Text="Quick prompt" FontSize="20" FontWeight="SemiBold" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBox Text="{Binding QuickPromptText, Mode=TwoWay}"
-                              Watermark="Describe what you want built or changed..."
-                              Width="560"
-                              AcceptsReturn="False" />
-                    <Button Content="Send"
-                            Command="{Binding SendQuickPromptCommand}"
-                            ToolTip.Tip="Load this onto the Compose page (with your last-used working directory) to review before sending." />
+            <!-- The two choices. -->
+            <Grid ColumnDefinitions="*,16,*">
+                <Button Grid.Column="0" Classes="choice" Command="{Binding OpenExistingCommand}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="📂" FontSize="28" />
+                        <TextBlock Text="Open an existing project" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="Pick a folder that already has code in it." Opacity="0.75" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="choice" Command="{Binding ToggleNewProjectCommand}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="✨" FontSize="28" />
+                        <TextBlock Text="Start a new project" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="Make an empty folder, ready for your first spec." Opacity="0.75" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- New project form. -->
+            <Border Classes="card" IsVisible="{Binding ShowNewProjectForm}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="New project" FontSize="16" FontWeight="SemiBold" />
+                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                        <TextBlock Grid.Row="0" Text="Create it in" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding NewProjectParent}" Watermark="Choose a parent folder" />
+                        <Button Grid.Row="0" Grid.Column="2" Content="Browse…" Command="{Binding BrowseNewProjectParentCommand}" />
+                        <TextBlock Grid.Row="1" Text="Name" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding NewProjectName}" Watermark="my-project" />
+                    </Grid>
+                    <TextBlock Text="{Binding NewProjectPath, StringFormat='Will create {0}'}" Opacity="0.7" FontSize="12"
+                               IsVisible="{Binding NewProjectPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <CheckBox IsChecked="{Binding NewProjectCreateSpecsFolder}" Content="Add a specs folder for your spec documents" />
+                    <CheckBox IsChecked="{Binding NewProjectInitGit}" Content="Track changes with git (recommended)" />
                 </StackPanel>
-            </StackPanel>
+            </Border>
 
-            <StackPanel Margin="0,16,0,0" Spacing="8" IsVisible="{Binding HasRecentRuns}">
-                <TextBlock Text="Recent runs" FontSize="20" FontWeight="SemiBold" />
-                <ListBox ItemsSource="{Binding RecentRuns}"
-                         SelectedItem="{Binding SelectedRecentRun, Mode=TwoWay}"
-                         MaxHeight="220">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:HistorySessionRow">
-                            <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" />
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <Button Content="Open"
-                        Command="{Binding OpenRecentRunCommand}"
-                        ToolTip.Tip="Load this run's prompt and working directory onto the Compose page to edit before sending." />
-            </StackPanel>
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-            <StackPanel Margin="0,16,0,0" Spacing="8" IsVisible="{Binding HasRecentProjects}">
-                <TextBlock Text="Recent projects" FontSize="20" FontWeight="SemiBold" />
-                <ListBox ItemsSource="{Binding RecentProjects}"
-                         SelectedItem="{Binding SelectedRecentProject, Mode=TwoWay}"
-                         MaxHeight="220">
-                    <ListBox.ItemTemplate>
+            <!-- Recent projects. -->
+            <StackPanel Spacing="6" IsVisible="{Binding HasRecentProjects}">
+                <TextBlock Text="Recent projects" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <ItemsControl ItemsSource="{Binding RecentProjects}">
+                    <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">
-                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                            <Button Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,8"
+                                    Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).OpenRecentProjectCommand}"
+                                    CommandParameter="{Binding}">
+                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                            </Button>
                         </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <Button Content="Switch to this project"
-                        Command="{Binding OpenRecentProjectCommand}"
-                        ToolTip.Tip="Switch the Compose page's working directory to this project." />
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
-
-            <TextBlock Margin="0,16,0,0"
-                       Text="Getting started"
-                       FontSize="20"
-                       FontWeight="SemiBold" />
-
-            <StackPanel Spacing="12">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                    <TextBlock Text="1." FontWeight="SemiBold" Width="20" />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Open the Compose tab and click Browse... to choose the project folder you want Claude Code to work in." />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                    <TextBlock Text="2." FontWeight="SemiBold" Width="20" />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Describe what you want built or changed in the prompt box. Optionally attach context files or folders, pick a preset and tutorial detail level, then click Send to Claude Code." />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                    <TextBlock Text="3." FontWeight="SemiBold" Width="20" />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Once it finishes, you'll be taken to the Review tab to read the explanation, or see the proposed changes file by file." />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                    <TextBlock Text="4." FontWeight="SemiBold" Width="20" />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="On the Review tab, select the files or individual hunks you want - editing the proposed content first if you'd like - then click Apply Selected to write them to disk. Undo Last Apply and Revert All Applied are there if you change your mind." />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                    <TextBlock Text="5." FontWeight="SemiBold" Width="20" />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Visit Settings to point the app at your claude CLI executable, customize the prompt template, switch themes, or switch back to the Editor-focused interface." />
-                </StackPanel>
-            </StackPanel>
-
         </StackPanel>
     </ScrollViewer>
 </UserControl>

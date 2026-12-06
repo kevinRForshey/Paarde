@@ -1,0 +1,405 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Paarde.WinUI.Views.SpecTodoView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Paarde.WinUI.Controls"
+    xmlns:helpers="using:Paarde.WinUI.Helpers"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:pvm="using:Paarde.Presentation.ViewModels">
+
+    <!-- specs/spec-todo T19: port of Paarde.Avalonia's SpecTodoView. Keys are wired in code-behind,
+         same as Avalonia's. No title of its own: the shell's page header says "ToDo". -->
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Spec folder (R2): every Markdown file under it, in all subfolders, is listed on the left. -->
+        <Grid Grid.Row="0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ToggleButton Grid.Column="0" AutomationProperties.Name="Spec files"
+                          ToolTipService.ToolTip="Show or hide the spec file list"
+                          IsChecked="{x:Bind ViewModel.ShowSpecFiles, Mode=TwoWay}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <SymbolIcon Symbol="List" />
+                    <TextBlock Text="Spec files" />
+                </StackPanel>
+            </ToggleButton>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE8B7;" FontSize="14" Opacity="0.75" />
+                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.Name="Spec folder"
+                           Text="{x:Bind ViewModel.SpecFolderPath, Mode=OneWay}"
+                           ToolTipService.ToolTip="{x:Bind ViewModel.SpecFolderPath, Mode=OneWay}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <Button Content="Choose Folder…" Command="{x:Bind ViewModel.ChooseSpecFolderCommand}"
+                        ToolTipService.ToolTip="List every Markdown file in a folder and its subfolders" />
+                <Button Content="Use Working Directory" Command="{x:Bind ViewModel.UseWorkingDirectoryFolderCommand}"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasCustomSpecFolder), Mode=OneWay}" />
+                <Button Content="Browse…" Command="{x:Bind ViewModel.BrowseCommand}"
+                        ToolTipService.ToolTip="Open any Markdown file as a spec" />
+                <Button Content="Open in Explorer" Command="{x:Bind ViewModel.OpenInExplorerCommand}" />
+                <ToggleButton AutomationProperties.Name="Document"
+                              ToolTipService.ToolTip="Show or hide the spec document beside its checklist"
+                              IsChecked="{x:Bind ViewModel.ShowDocument, Mode=TwoWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Document" />
+                        <TextBlock Text="Document" />
+                    </StackPanel>
+                </ToggleButton>
+            </StackPanel>
+        </Grid>
+
+        <Grid x:Name="BodyGrid" Grid.Row="1" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+        <!-- Spec files -->
+        <Border Grid.Column="0" Padding="8" CornerRadius="6" BorderThickness="1"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowSpecFiles), Mode=OneWay}">
+            <Grid RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBox Grid.Row="0" PlaceholderText="Filter files…" AutomationProperties.Name="Filter spec files"
+                         Text="{x:Bind ViewModel.SpecFileFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <Grid Grid.Row="1" Margin="2,0,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" FontSize="12" Opacity="0.75" VerticalAlignment="Center"
+                               Text="{x:Bind ViewModel.SpecFileCountText, Mode=OneWay}" />
+                    <Button Grid.Column="1" Padding="6,2,6,2" AutomationProperties.Name="Refresh spec files"
+                            ToolTipService.ToolTip="Look for new or removed files"
+                            Command="{x:Bind ViewModel.RefreshSpecFilesCommand}">
+                        <SymbolIcon Symbol="Refresh" />
+                    </Button>
+                </Grid>
+                <TreeView x:Name="SpecFilesTree"
+                          Grid.Row="2"
+                          SelectionMode="Single"
+                          AutomationProperties.Name="Spec files"
+                          ItemsSource="{x:Bind ViewModel.SpecTree, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.SelectedSpecNode, Mode=TwoWay}"
+                          ItemInvoked="OnSpecFilesTreeItemInvoked">
+                    <TreeView.ItemTemplate>
+                        <DataTemplate x:DataType="pvm:SpecFileNodeViewModel">
+                            <TreeViewItem ItemsSource="{x:Bind Children}"
+                                          IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                                          AutomationProperties.Name="{x:Bind Name}"
+                                          ToolTipService.ToolTip="{x:Bind ToolTip}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE8B7;" FontSize="14" Opacity="0.8"
+                                              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(IsFolder)}" />
+                                    <FontIcon Glyph="&#xE8A5;" FontSize="14" Opacity="0.8"
+                                              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(IsFile)}" />
+                                    <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </TreeViewItem>
+                        </DataTemplate>
+                    </TreeView.ItemTemplate>
+                </TreeView>
+            </Grid>
+        </Border>
+
+        <toolkit:GridSplitter Grid.Column="1" x:Name="SpecFilesSplitter" Width="4" ResizeDirection="Columns"
+                              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowSpecFiles), Mode=OneWay}" />
+
+        <Grid Grid.Column="2" Margin="8,0,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+        <!-- Progress (R3.7) -->
+        <Grid Grid.Row="0" ColumnSpacing="12"
+              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasDocument), Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" VerticalAlignment="Center"
+                         AutomationProperties.Name="Progress"
+                         Value="{x:Bind ViewModel.ProgressPercent, Mode=OneWay}" />
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" />
+        </Grid>
+
+        <!-- Toolbar -->
+        <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="6"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasDocument), Mode=OneWay}">
+            <toolkit:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                <Button AutomationProperties.Name="Save" Command="{x:Bind ViewModel.SaveCommand}"
+                        Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Save (Ctrl+S)">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Modifiers="Control" Key="S" />
+                    </Button.KeyboardAccelerators>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Save" />
+                        <TextBlock Text="Save" />
+                    </StackPanel>
+                </Button>
+                <Button Content="Revert" Command="{x:Bind ViewModel.RevertCommand}" ToolTipService.ToolTip="Discard pending changes" />
+                <Button Content="Undo Save" Command="{x:Bind ViewModel.UndoSaveCommand}" ToolTipService.ToolTip="Restore the file as it was before the last save" />
+                <Button Content="Reload" Command="{x:Bind ViewModel.ReloadCommand}" />
+                <CheckBox Content="Auto-save" MinWidth="0" IsChecked="{x:Bind ViewModel.AutoSave, Mode=TwoWay}" />
+                <AppBarSeparator />
+                <Button Content="Add" Command="{x:Bind ViewModel.AddItemCommand}" ToolTipService.ToolTip="Add an item after the selection" />
+                <Button Content="Add Child" Command="{x:Bind ViewModel.AddChildCommand}" />
+                <Button Content="Edit" Command="{x:Bind ViewModel.EditItemCommand}" ToolTipService.ToolTip="Edit (F2)" />
+                <Button Content="Delete" Command="{x:Bind ViewModel.DeleteCommand}" ToolTipService.ToolTip="Delete (Del)" />
+                <AppBarSeparator />
+                <Button AutomationProperties.Name="Move up" Command="{x:Bind ViewModel.MoveUpCommand}" ToolTipService.ToolTip="Move up (Alt+Up)">
+                    <FontIcon Glyph="&#xE74A;" FontSize="14" />
+                </Button>
+                <Button AutomationProperties.Name="Move down" Command="{x:Bind ViewModel.MoveDownCommand}" ToolTipService.ToolTip="Move down (Alt+Down)">
+                    <FontIcon Glyph="&#xE74B;" FontSize="14" />
+                </Button>
+                <Button AutomationProperties.Name="Indent" Command="{x:Bind ViewModel.IndentCommand}" ToolTipService.ToolTip="Indent (Tab)">
+                    <FontIcon Glyph="&#xE291;" FontSize="14" />
+                </Button>
+                <Button AutomationProperties.Name="Outdent" Command="{x:Bind ViewModel.OutdentCommand}" ToolTipService.ToolTip="Outdent (Shift+Tab)">
+                    <FontIcon Glyph="&#xE290;" FontSize="14" />
+                </Button>
+                <Button Content="Expand All" Command="{x:Bind ViewModel.ExpandAllCommand}" />
+                <Button Content="Collapse All" Command="{x:Bind ViewModel.CollapseAllCommand}" />
+            </toolkit:WrapPanel>
+            <toolkit:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
+                <RadioButton GroupName="SpecTodoView" Content="Hierarchy" MinWidth="0" IsChecked="{x:Bind ViewModel.IsHierarchyView, Mode=TwoWay}" />
+                <RadioButton GroupName="SpecTodoView" Content="By Kind" MinWidth="0" IsChecked="{x:Bind ViewModel.IsByKindView, Mode=TwoWay}" />
+                <AppBarSeparator />
+                <RadioButton GroupName="SpecTodoFilter" Content="All" MinWidth="0" IsChecked="{x:Bind ViewModel.IsFilterAll, Mode=TwoWay}" />
+                <RadioButton GroupName="SpecTodoFilter" Content="Open" MinWidth="0" IsChecked="{x:Bind ViewModel.IsFilterOpen, Mode=TwoWay}" />
+                <RadioButton GroupName="SpecTodoFilter" Content="Done" MinWidth="0" IsChecked="{x:Bind ViewModel.IsFilterDone, Mode=TwoWay}" />
+                <TextBox Width="240" PlaceholderText="Search titles and kinds…" AutomationProperties.Name="Search"
+                         Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </toolkit:WrapPanel>
+        </StackPanel>
+
+        <!-- External change (R7.2) -->
+        <InfoBar Grid.Row="2"
+                 Margin="0,4,0,0"
+                 Severity="Warning"
+                 IsClosable="False"
+                 Title="Changed on disk"
+                 Message="The spec changed on disk while you have unsaved changes."
+                 IsOpen="{x:Bind ViewModel.ExternalChangePending, Mode=OneWay}">
+            <InfoBar.ActionButton>
+                <Button Content="Reload (discard mine)" Command="{x:Bind ViewModel.ReloadDiscardMineCommand}" />
+            </InfoBar.ActionButton>
+            <InfoBar.Content>
+                <Button Margin="0,0,0,8" Content="Keep mine" Command="{x:Bind ViewModel.KeepMineCommand}" />
+            </InfoBar.Content>
+        </InfoBar>
+
+        <InfoBar Grid.Row="3"
+                 Margin="0,4,0,0"
+                 Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                 Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(ViewModel.StatusSeverity), Mode=OneWay}"
+                 IsClosable="False"
+                 IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.StatusMessage), Mode=OneWay}" />
+
+        <Grid x:Name="ContentGrid" Grid.Row="4" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+        <!-- Empty state (R2.4) -->
+        <TextBlock Grid.Column="0"
+                   Margin="0,24,0,0"
+                   MaxWidth="560"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Opacity="0.8"
+                   Text="{x:Bind ViewModel.EmptyStateMessage, Mode=OneWay}"
+                   Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasEmptyState), Mode=OneWay}" />
+
+        <!-- The checklist (R3) -->
+        <TreeView x:Name="ItemsTree"
+                  Grid.Column="0"
+                  SelectionMode="Single"
+                  AutomationProperties.Name="Spec items"
+                  ItemsSource="{x:Bind ViewModel.RootItems, Mode=OneWay}"
+                  SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}"
+                  Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasDocument), Mode=OneWay}"
+                  DoubleTapped="OnItemsTreeDoubleTapped">
+            <TreeView.ContextFlyout>
+                <MenuFlyout>
+                    <MenuFlyoutItem Text="Mark Done" Command="{x:Bind ViewModel.MarkDoneCommand}" />
+                    <MenuFlyoutItem Text="Mark Not Done" Command="{x:Bind ViewModel.MarkNotDoneCommand}" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Text="Add Item" Command="{x:Bind ViewModel.AddItemCommand}" />
+                    <MenuFlyoutItem Text="Add Child" Command="{x:Bind ViewModel.AddChildCommand}" />
+                    <MenuFlyoutItem Text="Edit" KeyboardAcceleratorTextOverride="F2" Command="{x:Bind ViewModel.EditItemCommand}" />
+                    <MenuFlyoutItem Text="Delete" KeyboardAcceleratorTextOverride="Del" Command="{x:Bind ViewModel.DeleteCommand}" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Text="Move Up" KeyboardAcceleratorTextOverride="Alt+Up" Command="{x:Bind ViewModel.MoveUpCommand}" />
+                    <MenuFlyoutItem Text="Move Down" KeyboardAcceleratorTextOverride="Alt+Down" Command="{x:Bind ViewModel.MoveDownCommand}" />
+                    <MenuFlyoutItem Text="Indent" KeyboardAcceleratorTextOverride="Tab" Command="{x:Bind ViewModel.IndentCommand}" />
+                    <MenuFlyoutItem Text="Outdent" KeyboardAcceleratorTextOverride="Shift+Tab" Command="{x:Bind ViewModel.OutdentCommand}" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Text="Open in Explorer" KeyboardAcceleratorTextOverride="Enter" Command="{x:Bind ViewModel.OpenItemInExplorerCommand}" />
+                </MenuFlyout>
+            </TreeView.ContextFlyout>
+            <TreeView.ItemTemplate>
+                <DataTemplate x:DataType="pvm:SpecTodoItemViewModel">
+                    <TreeViewItem ItemsSource="{x:Bind Children}"
+                                  IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                                  AutomationProperties.Name="{x:Bind Title}">
+                        <Grid ColumnSpacing="8"
+                              Opacity="{x:Bind helpers:BindingFunctions.DimIfDone(IsDone), Mode=OneWay}"
+                              ToolTipService.ToolTip="{x:Bind PathText}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Display-only three-state; a click always toggles through the view
+                                 model, so a click on a partial group means "check all" (R3.4, R4.1). -->
+                            <CheckBox Grid.Column="0"
+                                      MinWidth="0"
+                                      IsThreeState="False"
+                                      IsTabStop="False"
+                                      AutomationProperties.Name="{x:Bind Title}"
+                                      IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
+                                      Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(IsGroupHeader)}" />
+                            <Border Grid.Column="1"
+                                    Padding="6,0"
+                                    CornerRadius="4"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(IsGroupHeader)}">
+                                <TextBlock FontSize="11" Text="{x:Bind KindBadge}" />
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <controls:MarkdownTextBlock Text="{x:Bind Title, Mode=OneWay}" />
+                                <TextBlock FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis"
+                                           Text="{x:Bind PathText}"
+                                           Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(HasPathText)}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="3" Opacity="0.75" VerticalAlignment="Center"
+                                       Text="{x:Bind CounterText, Mode=OneWay}" />
+                            <TextBlock Grid.Column="4" Text="•" FontWeight="Bold" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                       ToolTipService.ToolTip="Changed, not saved yet"
+                                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(IsModified), Mode=OneWay}" />
+                        </Grid>
+                    </TreeViewItem>
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+
+        <toolkit:GridSplitter Grid.Column="1" x:Name="DocumentSplitter" Width="4" ResizeDirection="Columns"
+                              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsDocumentPaneVisible), Mode=OneWay}" />
+
+        <!-- The spec document the checklist comes from, unsaved edits included. Follows the
+             checklist's selection. -->
+        <Border Grid.Column="2" Margin="4,0,0,0" CornerRadius="6" BorderThickness="1"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsDocumentPaneVisible), Mode=OneWay}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="12,8,12,8" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               Text="{x:Bind ViewModel.SelectedSpec.DisplayPath, Mode=OneWay, FallbackValue=''}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <RadioButton GroupName="SpecTodoDocument" Content="Rendered" MinWidth="0"
+                                     IsChecked="{x:Bind ViewModel.IsDocumentRenderedMode, Mode=TwoWay}" />
+                        <RadioButton GroupName="SpecTodoDocument" Content="Source" MinWidth="0"
+                                     IsChecked="{x:Bind ViewModel.IsDocumentSourceMode, Mode=TwoWay}" />
+                    </StackPanel>
+                </Grid>
+                <ScrollViewer Grid.Row="1" Padding="12,0,12,12" HorizontalScrollBarVisibility="Disabled"
+                              AutomationProperties.Name="Spec document"
+                              Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.DocumentAsSource), Mode=OneWay}">
+                    <controls:MarkdownDocumentView Blocks="{x:Bind ViewModel.DocumentBlocks, Mode=OneWay}"
+                                                   HighlightLine="{x:Bind ViewModel.SelectedSourceLine, Mode=OneWay}" />
+                </ScrollViewer>
+                <TextBox Grid.Row="1" Margin="8,0,8,8" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono, Consolas" FontSize="12"
+                         AutomationProperties.Name="Spec document source"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         Text="{x:Bind ViewModel.DocumentText, Mode=OneWay}"
+                         Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.DocumentAsSource), Mode=OneWay}" />
+            </Grid>
+        </Border>
+        </Grid>
+
+        <!-- Inline editor (R5.7) -->
+        <Border Grid.Row="5"
+                Margin="0,8,0,0"
+                Padding="12"
+                CornerRadius="6"
+                BorderThickness="1"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsEditorOpen), Mode=OneWay}">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0"
+                           Text="{x:Bind ViewModel.Editor.Heading, Mode=OneWay}" />
+                <TextBox x:Name="EditorTitleBox" Grid.Column="1" PlaceholderText="Title"
+                         AutomationProperties.Name="Item title"
+                         Text="{x:Bind ViewModel.Editor.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         KeyDown="OnEditorTitleKeyDown" />
+                <ComboBox Grid.Column="2" MinWidth="120" AutomationProperties.Name="Item kind"
+                          ItemsSource="{x:Bind ViewModel.Editor.AvailableKinds, Mode=OneWay}"
+                          SelectedItem="{x:Bind ViewModel.Editor.Kind, Mode=TwoWay}" />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4"
+                            Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Editor.CanChooseHeading), Mode=OneWay}">
+                    <RadioButton GroupName="SpecTodoEditorShape" Content="Task-list line" MinWidth="0"
+                                 IsChecked="{x:Bind ViewModel.Editor.AsTaskListLine, Mode=TwoWay}" />
+                    <RadioButton GroupName="SpecTodoEditorShape" Content="Heading" MinWidth="0"
+                                 IsChecked="{x:Bind ViewModel.Editor.AsHeading, Mode=TwoWay}" />
+                </StackPanel>
+                <Button Grid.Column="4" Style="{StaticResource AccentButtonStyle}"
+                        AutomationProperties.Name="Commit item"
+                        Content="{x:Bind ViewModel.Editor.CommitText, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.Editor.CommitCommand, Mode=OneWay}" />
+                <Button Grid.Column="5" Content="Cancel" Command="{x:Bind ViewModel.Editor.CancelCommand, Mode=OneWay}" />
+            </Grid>
+        </Border>
+        </Grid>
+        </Grid>
+    </Grid>
+</Page>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/spec-working-set R2.1-R2.3: the nav icons' font, size and glyphs. Glyphs mirror
+     Paarde.Presentation/Icons/NavIcons.cs (XAML can't x:Static a const in WinUI);
+     Paarde.Presentation.Tests' NavIconResourcesTests fails if the two drift apart. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <FontFamily x:Key="MaterialSymbolsFont">ms-appx:///Assets/Fonts/MaterialSymbolsOutlined-Subset.ttf#Material Symbols Outlined</FontFamily>
+    <x:Double x:Key="NavIconFontSize">20</x:Double>
+
+    <x:String x:Key="NavIcon.Home">&#xE9B2;</x:String>
+    <x:String x:Key="NavIcon.Compose">&#xE745;</x:String>
+    <x:String x:Key="NavIcon.Review">&#xE560;</x:String>
+    <x:String x:Key="NavIcon.Explorer">&#xE2C8;</x:String>
+    <x:String x:Key="NavIcon.Specs">&#xE873;</x:String>
+    <x:String x:Key="NavIcon.ToDo">&#xE6B1;</x:String>
+    <x:String x:Key="NavIcon.Terminal">&#xEB8E;</x:String>
+    <x:String x:Key="NavIcon.History">&#xE8B3;</x:String>
+    <x:String x:Key="NavIcon.Settings">&#xE8B8;</x:String>
+    <x:String x:Key="NavIcon.Test">&#xF0C5;</x:String>
+    <x:String x:Key="NavIcon.Git">&#xEAF5;</x:String>
+</ResourceDictionary>

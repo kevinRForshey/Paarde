@@ -7,10 +7,13 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Animation;
 
 using VirtualKey = Windows.System.VirtualKey;
 
+using Paarde.Core.Flow;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Icons;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
@@ -68,7 +71,15 @@ public sealed partial class ShellView : UserControl
         ViewModel.SymbolQuickPickViewModel.PropertyChanged += (_, e) =>
             OnPalettePopupPropertyChanged(e, ViewModel.SymbolQuickPickViewModel.IsOpen, SymbolQuickPickPopup, SymbolQuickPickQueryBox);
 
+        NavigationViewControl.Loaded += OnNavigationViewLoaded;
         InsertFlowWizardMenuItemsIfNeededAsync();
+        ViewModel.FlowFooter.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ViewModel.FlowFooter.PrimaryPulse) && ViewModel.FlowFooter.PrimaryPulse)
+            {
+                PulseFlowPrimary();
+            }
+        };
     }
 
     // NavigationView.SelectedItem is the raw NavigationViewItem; the header shows that item's label.
@@ -229,6 +240,17 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    // Enter in the dock's command box runs the command, same as TerminalView's own command box.
+    private void OnDockCommandTextBoxKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var terminalViewModel = ViewModel.WorkbenchDockViewModel.TerminalViewModel;
+        if (e.Key == VirtualKey.Enter && terminalViewModel.RunCommandCommand.CanExecute(null))
+        {
+            terminalViewModel.RunCommandCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
     // Changed fires off the UI thread.
     private void OnDiagnosticsAggregatorChanged() => DispatcherQueue.TryEnqueue(RefreshProblemRows);
 
@@ -245,11 +267,11 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    // FlowWizard mode gets Home/Compose/Review menu items ahead
-    // of EditorFocused mode's Explorer/Terminal/History - inserted here rather than in XAML since
-    // which set applies is a runtime setting. Fire-and-forget like Paarde.Avalonia's: the only effect
-    // of this resolving after the first navigation is that navigation's selected-item highlight,
-    // which self-corrects on the next one.
+    // FlowWizard mode (Epic 35, same as Paarde.Avalonia): the step rail is the one way to move
+    // between flow steps, so the nav pane doesn't list them again under different names (ToDo,
+    // Test, Git). It shows a single "Guided flow" entry that returns to whichever flow page you
+    // were last on, plus the tools pages (Explorer, Terminal, History, Settings). Inserted here
+    // (rather than in XAML) since the mode is a runtime setting.
     private async void InsertFlowWizardMenuItemsIfNeededAsync()
     {
         var localSettingsService = App.GetService<ILocalSettingsService>();
@@ -259,17 +281,104 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
-        var homeItem = new NavigationViewItem { Content = "Home", Icon = new SymbolIcon(Symbol.Home) };
-        NavigationHelper.SetNavigateTo(homeItem, typeof(MainViewModel).FullName);
+        var menuItems = NavigationViewControl.MenuItems;
+        foreach (var stepPage in new[] { typeof(SpecTodoViewModel), typeof(TestViewModel), typeof(GitViewModel) })
+        {
+            var index = IndexOfNavItem(menuItems, stepPage.FullName);
+            if (index >= 0)
+            {
+                menuItems.RemoveAt(index);
+            }
+        }
 
-        var composeItem = new NavigationViewItem { Content = "Compose", Icon = new SymbolIcon(Symbol.Send) };
-        NavigationHelper.SetNavigateTo(composeItem, typeof(PromptViewModel).FullName);
+        _flowNavItem = new NavigationViewItem { Content = "Guided flow", Icon = NavIconFactory.Create(NavIcons.Home) };
+        UpdateFlowNavTarget();
+        menuItems.Insert(0, _flowNavItem);
+        ViewModel.FlowCoordinator.PropertyChanged += (_, _) => UpdateFlowNavTarget();
+        ViewModel.FlowCoordinator.StateChanged += (_, _) => UpdateFlowNavTarget();
 
-        var reviewItem = new NavigationViewItem { Content = "Review", Icon = new SymbolIcon(Symbol.Document) };
-        NavigationHelper.SetNavigateTo(reviewItem, typeof(TutorialViewModel).FullName);
+        // Highlight it right away if a flow page is already showing.
+        if (ViewModel.FlowCoordinator.ActivePage != null)
+        {
+            ViewModel.Selected = _flowNavItem;
+        }
+    }
 
-        NavigationViewControl.MenuItems.Insert(0, reviewItem);
-        NavigationViewControl.MenuItems.Insert(0, composeItem);
-        NavigationViewControl.MenuItems.Insert(0, homeItem);
+    private NavigationViewItem? _flowNavItem;
+    private string? _lastFlowPageKey;
+
+    // Points the "Guided flow" nav entry at the flow page last shown (e.g. Review, mid-Implement),
+    // or the current step's page before any flow page has been visited. Runs before the shell picks
+    // the selected nav item for a navigation, so the entry stays highlighted on every flow page.
+    private void UpdateFlowNavTarget()
+    {
+        if (_flowNavItem is null)
+        {
+            return;
+        }
+
+        if (ViewModel.FlowCoordinator.ActivePage != null && ViewModel.NavigationService.Frame?.GetPageViewModel() is { } pageViewModel)
+        {
+            _lastFlowPageKey = pageViewModel.GetType().FullName;
+        }
+
+        var step = ViewModel.FlowCoordinator.CurrentStep;
+        NavigationHelper.SetNavigateTo(_flowNavItem, _lastFlowPageKey ?? FlowCoordinator.PageKeyFor(step == FlowStep.Done ? FlowStep.Git : step));
+    }
+
+    private void OnNextFlowStepAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        ViewModel.FlowFooter.NextStepCommand.Execute(null);
+        args.Handled = true;
+    }
+
+    private void OnPreviousFlowStepAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        ViewModel.FlowFooter.PreviousStepCommand.Execute(null);
+        args.Handled = true;
+    }
+
+    private static int IndexOfNavItem(IList<object> menuItems, string? navigateTo)
+    {
+        for (var i = 0; i < menuItems.Count; i++)
+        {
+            if (menuItems[i] is NavigationViewItem item && NavigationHelper.GetNavigateTo(item) == navigateTo)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // specs/spec-working-set R2.1: NavigationView builds the Settings item from its template, so
+    // its icon is replaced once the control has loaded.
+    private void OnNavigationViewLoaded(object sender, RoutedEventArgs e)
+    {
+        if (NavigationViewControl.SettingsItem is NavigationViewItem settingsItem)
+        {
+            settingsItem.Icon = NavIconFactory.Create(NavIcons.Settings);
+        }
+    }
+
+    // No auto-advance: when a step's work is done its big button turns into "Continue →" and grows
+    // and shrinks a few times to draw the eye (Avalonia: the Button.flow-primary.pulse style).
+    private void PulseFlowPrimary()
+    {
+        var storyboard = new Storyboard { RepeatBehavior = new RepeatBehavior(4), AutoReverse = true };
+        foreach (var property in new[] { "ScaleX", "ScaleY" })
+        {
+            var animation = new DoubleAnimation
+            {
+                To = 1.06,
+                Duration = TimeSpan.FromMilliseconds(450),
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            };
+            Storyboard.SetTarget(animation, FlowPrimaryScale);
+            Storyboard.SetTargetProperty(animation, property);
+            storyboard.Children.Add(animation);
+        }
+
+        storyboard.Begin();
     }
 }

@@ -1,3 +1,5 @@
+using System.Net;
+
 using Paarde.Core.Models;
 using Paarde.Core.Services;
 using Paarde.Core.Tests.Services.Fakes;
@@ -208,5 +210,45 @@ public class HeadroomServiceTests : IDisposable
             .Replace("COMMAND_PLACEHOLDER", command);
 
         File.WriteAllText(path, json);
+    }
+
+    // specs/headroom-setup-flow.
+    [Theory]
+    [InlineData("headroom, version 0.45.0\n", "0.45.0")]
+    [InlineData("garbage", null)]
+    public void ParseVersion_ReadsTheVersionNumber(string output, string? expected)
+    {
+        Assert.Equal(expected, HeadroomService.ParseVersion(output));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task IsProxyReadyAsync_ProbesReadyzOnTheGivenPort(HttpStatusCode status, bool expected)
+    {
+        var handler = new ProbeHandler(_ => new HttpResponseMessage(status));
+        var sut = new HeadroomService(_buildTestRunner, new HttpClient(handler));
+
+        Assert.Equal(expected, await sut.IsProxyReadyAsync(8787));
+        Assert.Equal("http://127.0.0.1:8787/readyz", handler.LastUri!.ToString());
+    }
+
+    [Fact]
+    public async Task IsProxyReadyAsync_NothingListening_ReturnsFalseRatherThanThrowing()
+    {
+        var sut = new HeadroomService(_buildTestRunner, new HttpClient(new ProbeHandler(_ => throw new HttpRequestException("refused"))));
+
+        Assert.False(await sut.IsProxyReadyAsync(8787));
+    }
+
+    private sealed class ProbeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public Uri? LastUri { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastUri = request.RequestUri;
+            return Task.FromResult(respond(request));
+        }
     }
 }

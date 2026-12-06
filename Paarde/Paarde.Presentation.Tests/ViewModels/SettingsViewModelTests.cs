@@ -18,7 +18,8 @@ public class SettingsViewModelTests
     private readonly FakeProjectTypeDetector _projectTypeDetector = new();
     private readonly FakeRunConfigurationDetector _runConfigurationDetector = new();
     private readonly RunConfigurationsProvider _runConfigurationsProvider;
-    private readonly FakeHeadroomCoordinator _headroomCoordinator = new();
+    private readonly FakeHeadroomService _headroomService = new();
+    private readonly FakeHeadroomProxyManager _proxyManager = new();
     private readonly HeadroomStatusStore _headroomStatusStore = new();
 
     public SettingsViewModelTests()
@@ -27,7 +28,7 @@ public class SettingsViewModelTests
         _runConfigurationsProvider = new RunConfigurationsProvider(_localSettingsService, _projectTypeDetector, _runConfigurationDetector);
     }
 
-    private SettingsViewModel CreateSut() => new(_themeSelectorService, _localSettingsService, _secureStorageService, _promptTemplateProvider, _languageServerOptionsProvider, _runConfigurationsProvider, _headroomCoordinator, _headroomStatusStore, new FakeWindowAppearanceService());
+    private SettingsViewModel CreateSut() => new(_themeSelectorService, _localSettingsService, _secureStorageService, _promptTemplateProvider, _languageServerOptionsProvider, _runConfigurationsProvider, new HeadroomSetupViewModel(_headroomService, _proxyManager, _localSettingsService, _headroomStatusStore), _headroomStatusStore, new FakeWindowAppearanceService());
 
     [Fact]
     public void ClaudeCliSettings_DefaultToClaudeAndDashP()
@@ -376,27 +377,25 @@ public class SettingsViewModelTests
         Assert.NotEqual("Headroom is healthy.", sut.HeadroomStatusMessage);
     }
 
+    // specs/headroom-setup-flow R1.
     [Fact]
-    public async Task CheckHeadroomNowCommand_CallsCoordinatorWithSavedWorkingDirectoryAndUpdatesStatus()
+    public async Task CheckHeadroomNowCommand_OpensAndRefreshesTheSetupPanel()
     {
-        await _localSettingsService.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, "/some/project");
-        _headroomCoordinator.MessageToReturn = "Headroom is healthy.";
-        _headroomCoordinator.SeverityToReturn = NotificationSeverity.Success;
+        _headroomService.IsInstalledResult = false;
         var sut = CreateSut();
 
         await sut.CheckHeadroomNowCommand.ExecuteAsync(null);
 
-        Assert.Equal(["/some/project"], _headroomCoordinator.ProjectPathsChecked);
-        Assert.Equal("Headroom is healthy.", sut.HeadroomStatusMessage);
-        Assert.Equal(NotificationSeverity.Success, sut.HeadroomStatusSeverity);
+        Assert.True(sut.HeadroomSetup.IsOpen);
+        Assert.False(sut.HeadroomSetup.IsCliInstalled);
+        Assert.True(sut.HeadroomSetup.CanInstallCli);
+        Assert.Equal(sut.HeadroomSetup.SummaryMessage, sut.HeadroomStatusMessage);
+        Assert.Equal(NotificationSeverity.Warning, sut.HeadroomStatusSeverity);
     }
 
     [Fact]
     public async Task CheckHeadroomNowCommand_WritesResultToStore_SoItSurvivesRenavigation()
     {
-        await _localSettingsService.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, "/some/project");
-        _headroomCoordinator.MessageToReturn = "Headroom is healthy.";
-        _headroomCoordinator.SeverityToReturn = NotificationSeverity.Success;
         var sut = CreateSut();
         await sut.CheckHeadroomNowCommand.ExecuteAsync(null);
         sut.OnNavigatedFrom();
@@ -405,18 +404,7 @@ public class SettingsViewModelTests
         reopenedSut.OnNavigatedTo(null!);
         await Task.Yield();
 
-        Assert.Equal("Headroom is healthy.", reopenedSut.HeadroomStatusMessage);
+        Assert.Equal(sut.HeadroomStatusMessage, reopenedSut.HeadroomStatusMessage);
         Assert.Equal(NotificationSeverity.Success, reopenedSut.HeadroomStatusSeverity);
-    }
-
-    [Fact]
-    public async Task CheckHeadroomNowCommand_NoWorkingDirectorySaved_ReturnsWarningWithoutCallingCoordinator()
-    {
-        var sut = CreateSut();
-
-        await sut.CheckHeadroomNowCommand.ExecuteAsync(null);
-
-        Assert.Empty(_headroomCoordinator.ProjectPathsChecked);
-        Assert.Equal(NotificationSeverity.Warning, sut.HeadroomStatusSeverity);
     }
 }

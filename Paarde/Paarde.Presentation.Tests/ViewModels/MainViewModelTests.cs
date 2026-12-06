@@ -1,155 +1,139 @@
-using Paarde.Presentation.Tests.Fakes;
+using Paarde.Core.Flow;
 using Paarde.Core.Models;
 using Paarde.Core.Services;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
 
 namespace Paarde.Presentation.Tests.ViewModels;
 
-// The FlowWizard shell's landing page. Takes a real
-// PromptViewModel (rather than a fake) the same way HistoryViewModelTests' AssistantPanelViewModel
-// does, since OpenRecentRun/OpenRecentProject/SendQuickPrompt need the genuine
-// LoadLaunchRequest/WorkingDirectoryPath wiring, not just a constructor to satisfy.
-public class MainViewModelTests
+// The guided flow's Project step: open or start a project, recent projects, and "Continue →".
+public class MainViewModelTests : IDisposable
 {
     private readonly FakeRunSessionStore _runSessionStore = new();
-    private readonly FakeLocalSettingsService _localSettingsService = new();
-    private readonly FakeNavigationService _navigationService = new();
-    private readonly FakePromptResultStore _promptResultStore = new();
-    private readonly FakeLlmRunner _llmRunner = new();
+    private readonly FakeLocalSettingsService _settings = new();
+    private readonly FakeNavigationService _navigation = new();
+    private readonly FakeWorkingDirectoryContext _workingDirectory = new();
+    private readonly FakeFolderPickerService _folderPicker = new();
+    private readonly FakeGitService _git = new();
+    private readonly string _temp = Path.Combine(Path.GetTempPath(), "paarde-main-" + Guid.NewGuid().ToString("N"));
 
-    private PromptViewModel CreatePromptViewModel() =>
-        new(_llmRunner, _localSettingsService, new FakeFolderPickerService(), new FakeFilePickerService(), _promptResultStore, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), new FakeWorkingDirectoryContext(), new FakeUiDispatcher());
+    public MainViewModelTests() => Directory.CreateDirectory(_temp);
 
-    private MainViewModel CreateSut(PromptViewModel? promptViewModel = null) =>
-        new(_runSessionStore, _localSettingsService, _navigationService, promptViewModel ?? CreatePromptViewModel());
+    public void Dispose()
+    {
+        if (Directory.Exists(_temp))
+        {
+            Directory.Delete(_temp, recursive: true);
+        }
+    }
 
-    private static RunSession CreateSession(string userPromptText, string workingDirectoryPath, DateTimeOffset startedAt) => new(
+    private (MainViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut()
+    {
+        var prompt = new PromptViewModel(new FakeLlmRunner(), _settings, new FakeFolderPickerService(), new FakeFilePickerService(), new FakePromptResultStore(), new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
+        var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
+        return (new MainViewModel(_runSessionStore, _settings, prompt, coordinator, _folderPicker, _git), coordinator, prompt);
+    }
+
+    private static RunSession CreateSession(string workingDirectoryPath) => new(
         Guid.NewGuid().ToString("N"),
-        startedAt,
+        DateTimeOffset.UtcNow,
         workingDirectoryPath,
         "composed prompt",
         "raw output",
         "tutorial text",
         Array.Empty<RunSessionFile>(),
         Array.Empty<ApplyHistoryEntry>(),
-        userPromptText);
+        "prompt");
 
     [Fact]
-    public void OnNavigatedTo_NoSessions_HasNeitherRecentRunsNorProjects()
+    public void WithoutAProject_PrimaryOpensAProject()
     {
-        var sut = CreateSut();
+        var (sut, _, _) = CreateSut();
 
         sut.OnNavigatedTo(null!);
 
-        Assert.False(sut.HasRecentRuns);
-        Assert.False(sut.HasRecentProjects);
+        Assert.False(sut.HasProject);
+        Assert.Equal("Open a project…", sut.FlowPrimaryLabel);
+        Assert.Same(sut.OpenExistingCommand, sut.FlowPrimaryCommand);
+        Assert.False(sut.FlowPrimaryPulse);
     }
 
     [Fact]
-    public void OnNavigatedTo_PopulatesRecentRunsFromListSessions()
+    public async Task OpenExisting_SetsTheProjectAndPulsesContinue()
     {
-        _runSessionStore.SessionsToList = new[]
-        {
-            CreateSession("second prompt", "/working/dir", DateTimeOffset.UtcNow),
-            CreateSession("first prompt", "/working/dir", DateTimeOffset.UtcNow.AddMinutes(-1)),
-        };
-        var sut = CreateSut();
+        var (sut, coordinator, _) = CreateSut();
+        _folderPicker.FolderToReturn = _temp;
 
-        sut.OnNavigatedTo(null!);
+        await sut.OpenExistingCommand.ExecuteAsync(null);
 
-        Assert.Equal(2, sut.RecentRuns.Count);
-        Assert.True(sut.HasRecentRuns);
+        Assert.True(sut.HasProject);
+        Assert.Equal(_temp, coordinator.WorkingDirectoryPath);
+        Assert.Equal(Path.GetFileName(_temp), sut.ProjectName);
+        Assert.Equal("Continue →", sut.FlowPrimaryLabel);
+        Assert.True(sut.FlowPrimaryPulse);
+        Assert.Equal(_temp, await _settings.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory));
     }
 
     [Fact]
-    public void OnNavigatedTo_PopulatesDistinctRecentProjects()
+    public async Task Continue_GoesToTheSpecStep()
+    {
+        var (sut, coordinator, _) = CreateSut();
+        await sut.OpenRecentProjectCommand.ExecuteAsync(_temp);
+
+        sut.ContinueCommand.Execute(null);
+
+        Assert.Equal(FlowStep.Spec, coordinator.CurrentStep);
+    }
+
+    [Fact]
+    public void RecentProjects_ListsExistingSessionFoldersOnlyOnce()
     {
         _runSessionStore.SessionsToList = new[]
         {
-            CreateSession("a", "/working/one", DateTimeOffset.UtcNow),
-            CreateSession("b", "/working/one", DateTimeOffset.UtcNow.AddMinutes(-1)),
-            CreateSession("c", "/working/two", DateTimeOffset.UtcNow.AddMinutes(-2)),
+            CreateSession(_temp),
+            CreateSession(_temp),
+            CreateSession(Path.Combine(_temp, "does-not-exist")),
         };
-        var sut = CreateSut();
+        var (sut, _, _) = CreateSut();
 
         sut.OnNavigatedTo(null!);
 
-        Assert.Equal(new[] { "/working/one", "/working/two" }, sut.RecentProjects);
+        Assert.Equal(new[] { _temp }, sut.RecentProjects);
         Assert.True(sut.HasRecentProjects);
     }
 
     [Fact]
-    public void OpenRecentRunCommand_CanExecute_OnlyWhenASessionIsSelected()
+    public async Task CreateProject_MakesTheFolderSpecsAndGitThenOpensIt()
     {
-        _runSessionStore.SessionsToList = new[] { CreateSession("prompt", "/working/dir", DateTimeOffset.UtcNow) };
-        var sut = CreateSut();
-        sut.OnNavigatedTo(null!);
+        var (sut, coordinator, _) = CreateSut();
+        sut.ToggleNewProjectCommand.Execute(null);
+        Assert.Equal("Create project", sut.FlowPrimaryLabel);
 
-        Assert.False(sut.OpenRecentRunCommand.CanExecute(null));
+        sut.NewProjectParent = _temp;
+        sut.NewProjectName = "demo";
+        await sut.CreateProjectCommand.ExecuteAsync(null);
 
-        sut.SelectedRecentRun = sut.RecentRuns[0];
-
-        Assert.True(sut.OpenRecentRunCommand.CanExecute(null));
+        var path = Path.Combine(_temp, "demo");
+        Assert.True(Directory.Exists(Path.Combine(path, "specs")));
+        Assert.Contains("init", _git.Calls);
+        Assert.Equal(path, coordinator.WorkingDirectoryPath);
+        Assert.False(sut.ShowNewProjectForm);
+        Assert.Equal(string.Empty, sut.ErrorMessage);
     }
 
     [Fact]
-    public void OpenRecentRunCommand_LoadsTheRunOntoComposeWithoutAutoRunningAndNavigates()
+    public async Task CreateProject_RefusesANonEmptyFolder()
     {
-        _runSessionStore.SessionsToList = new[] { CreateSession("fork this prompt", "/working/dir", DateTimeOffset.UtcNow) };
-        var promptViewModel = CreatePromptViewModel();
-        var sut = CreateSut(promptViewModel);
-        sut.OnNavigatedTo(null!);
-        sut.SelectedRecentRun = sut.RecentRuns[0];
+        var (sut, coordinator, _) = CreateSut();
+        Directory.CreateDirectory(Path.Combine(_temp, "taken"));
+        File.WriteAllText(Path.Combine(_temp, "taken", "x.txt"), "x");
+        sut.NewProjectParent = _temp;
+        sut.NewProjectName = "taken";
 
-        sut.OpenRecentRunCommand.Execute(null);
+        await sut.CreateProjectCommand.ExecuteAsync(null);
 
-        Assert.Equal("fork this prompt", promptViewModel.PromptText);
-        Assert.Equal("/working/dir", promptViewModel.WorkingDirectoryPath);
-        Assert.Equal(1, _navigationService.NavigateToCallCount);
-        Assert.Equal(typeof(PromptViewModel).FullName, _navigationService.LastPageKey);
-    }
-
-    [Fact]
-    public async Task OpenRecentProjectCommand_SavesAndSetsTheWorkingDirectoryThenNavigates()
-    {
-        _runSessionStore.SessionsToList = new[] { CreateSession("prompt", "/working/dir", DateTimeOffset.UtcNow) };
-        var promptViewModel = CreatePromptViewModel();
-        var sut = CreateSut(promptViewModel);
-        sut.OnNavigatedTo(null!);
-        sut.SelectedRecentProject = sut.RecentProjects[0];
-
-        await sut.OpenRecentProjectCommand.ExecuteAsync(null);
-
-        Assert.Equal("/working/dir", promptViewModel.WorkingDirectoryPath);
-        Assert.Equal("/working/dir", await _localSettingsService.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory));
-        Assert.Equal(typeof(PromptViewModel).FullName, _navigationService.LastPageKey);
-    }
-
-    [Fact]
-    public void SendQuickPromptCommand_CanExecute_OnlyWhenTextIsNotBlank()
-    {
-        var sut = CreateSut();
-
-        Assert.False(sut.SendQuickPromptCommand.CanExecute(null));
-
-        sut.QuickPromptText = "Build something.";
-
-        Assert.True(sut.SendQuickPromptCommand.CanExecute(null));
-    }
-
-    [Fact]
-    public async Task SendQuickPromptCommand_LoadsComposeWithTheSavedWorkingDirectoryAndNavigates()
-    {
-        await _localSettingsService.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, "/saved/dir");
-        var promptViewModel = CreatePromptViewModel();
-        var sut = CreateSut(promptViewModel);
-        sut.QuickPromptText = "Build something.";
-
-        await sut.SendQuickPromptCommand.ExecuteAsync(null);
-
-        Assert.Equal("Build something.", promptViewModel.PromptText);
-        Assert.Equal("/saved/dir", promptViewModel.WorkingDirectoryPath);
-        Assert.Equal(typeof(PromptViewModel).FullName, _navigationService.LastPageKey);
+        Assert.Contains("isn't empty", sut.ErrorMessage);
+        Assert.Equal(string.Empty, coordinator.WorkingDirectoryPath);
     }
 }

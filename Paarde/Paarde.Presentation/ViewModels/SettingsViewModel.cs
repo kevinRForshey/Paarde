@@ -26,7 +26,6 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
     private readonly ISecureStorageService _secureStorageService;
     private readonly LanguageServerOptionsProvider _languageServerOptionsProvider;
     private readonly RunConfigurationsProvider _runConfigurationsProvider;
-    private readonly IHeadroomCoordinator _headroomCoordinator;
     private readonly IHeadroomStatusStore _headroomStatusStore;
     private readonly IWindowAppearanceService _windowAppearanceService;
     private readonly ILogger<SettingsViewModel> _logger;
@@ -119,13 +118,16 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
     [ObservableProperty]
     private bool isHeadroomIntegrationEnabled;
 
-    // Reflects the most recent IHeadroomCoordinator result, whether that came from the automatic
-    // startup check (via IHeadroomStatusStore) or from CheckHeadroomNowCommand below.
+    // Reflects the most recent Headroom result, whether that came from the automatic startup check
+    // (IHeadroomCoordinator, via IHeadroomStatusStore) or from the setup panel below.
     [ObservableProperty]
     private string headroomStatusMessage = string.Empty;
 
     [ObservableProperty]
     private NotificationSeverity headroomStatusSeverity = NotificationSeverity.Informational;
+
+    // specs/headroom-setup-flow R1: the inline setup panel "Check Headroom status now" opens.
+    public HeadroomSetupViewModel HeadroomSetup { get; }
 
     public IReadOnlyList<InterfaceMode> AvailableInterfaceModes { get; } = Enum.GetValues<InterfaceMode>();
 
@@ -164,7 +166,7 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
         get;
     }
 
-    public SettingsViewModel(IThemeSelectorService themeSelectorService, ILocalSettingsService localSettingsService, ISecureStorageService secureStorageService, IPromptTemplateProvider promptTemplateProvider, LanguageServerOptionsProvider languageServerOptionsProvider, RunConfigurationsProvider runConfigurationsProvider, IHeadroomCoordinator headroomCoordinator, IHeadroomStatusStore headroomStatusStore, IWindowAppearanceService windowAppearanceService, ILogger<SettingsViewModel>? logger = null)
+    public SettingsViewModel(IThemeSelectorService themeSelectorService, ILocalSettingsService localSettingsService, ISecureStorageService secureStorageService, IPromptTemplateProvider promptTemplateProvider, LanguageServerOptionsProvider languageServerOptionsProvider, RunConfigurationsProvider runConfigurationsProvider, HeadroomSetupViewModel headroomSetup, IHeadroomStatusStore headroomStatusStore, IWindowAppearanceService windowAppearanceService, ILogger<SettingsViewModel>? logger = null)
     {
         _themeSelectorService = themeSelectorService;
         _windowAppearanceService = windowAppearanceService;
@@ -172,7 +174,7 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
         _secureStorageService = secureStorageService;
         _languageServerOptionsProvider = languageServerOptionsProvider;
         _runConfigurationsProvider = runConfigurationsProvider;
-        _headroomCoordinator = headroomCoordinator;
+        HeadroomSetup = headroomSetup;
         _headroomStatusStore = headroomStatusStore;
         _logger = logger ?? NullLogger<SettingsViewModel>.Instance;
         _theme = _themeSelectorService.Theme;
@@ -301,24 +303,15 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
 
     partial void OnIsHeadroomIntegrationEnabledChanged(bool value) => _localSettingsService.SaveSettingAsync(HeadroomSettingsKeys.IntegrationEnabled, value);
 
+    // specs/headroom-setup-flow R1: opens the setup panel and refreshes every step. The panel
+    // writes its summary to IHeadroomStatusStore, so the result survives navigating away and back;
+    // it's also copied here directly in case the page isn't subscribed (not navigated to yet).
     [RelayCommand]
     private async Task CheckHeadroomNowAsync()
     {
-        var workingDirectoryPath = await _localSettingsService.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory);
-        if (string.IsNullOrWhiteSpace(workingDirectoryPath))
-        {
-            HeadroomStatusMessage = "Open a project before checking Headroom status.";
-            HeadroomStatusSeverity = NotificationSeverity.Warning;
-            return;
-        }
-
-        var (message, severity) = await _headroomCoordinator.CheckAndOfferFixesAsync(workingDirectoryPath, isAutomaticCheck: false);
-        HeadroomStatusMessage = message;
-        HeadroomStatusSeverity = severity;
-
-        // Also written back to the store so a manual check's result survives navigating away and
-        // back too, not just the automatic startup check's (see IHeadroomStatusStore).
-        _headroomStatusStore.SetResult(message, severity);
+        await HeadroomSetup.OpenAsync();
+        HeadroomStatusMessage = HeadroomSetup.SummaryMessage;
+        HeadroomStatusSeverity = HeadroomSetup.SummarySeverity;
     }
 
     partial void OnBuildCommandChanged(string value) => _localSettingsService.SaveSettingAsync(BuildTestSettingsKeys.BuildCommand, value);

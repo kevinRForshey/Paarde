@@ -1,0 +1,143 @@
+using Paarde.Core.Services;
+using Paarde.Core.Flow;
+using Paarde.Core.Models;
+using Paarde.Core.ViewModels;
+using Paarde.Presentation.Services;
+using Paarde.Presentation.Tests.Fakes;
+using Paarde.Presentation.ViewModels;
+
+namespace Paarde.Presentation.Tests.Flow;
+
+// The guided flow's Build step: Ready → Running → Review / NoChanges → Applied, one big button.
+public class BuildStepViewModelTests
+{
+    private readonly FakeLlmRunner _llm = new() { ResultToReturn = new() { Success = true, Output = "Here's what I did." } };
+    private readonly FakePromptResultStore _results = new();
+    private readonly FakeLocalSettingsService _settings = new();
+    private readonly FakeNavigationService _navigation = new();
+    private readonly FakeWorkingDirectoryContext _workingDirectory = new();
+    private readonly FakeApplyOrchestrationService _apply = new();
+    private readonly FakeDialogService _dialog = new() { ConfirmResultToReturn = true };
+    private readonly FakeFlowSpecSource _spec = new();
+
+    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut()
+    {
+        var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
+        var tutorial = new TutorialViewModel(_results, _apply, new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner());
+        var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
+        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results);
+        _workingDirectory.SetCurrent("/repo");
+        return (sut, coordinator, prompt);
+    }
+
+    [Fact]
+    public void WithNothingToBuild_AsksForARequest()
+    {
+        _spec.OpenSpecPath = null;
+        var (sut, _, _) = CreateSut();
+
+        sut.OnNavigatedTo(null!);
+
+        Assert.True(sut.IsReady);
+        Assert.True(sut.IsEditingRequest);
+        Assert.False(sut.HasSummary);
+        Assert.Equal("Your request", sut.SummaryTitle);
+        Assert.Equal("Run agent", sut.FlowPrimaryLabel);
+        Assert.Equal("Tell the agent what to build.", sut.FlowInstruction);
+        Assert.False(sut.RunAgentCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void PrepareFromSpec_SummarisesTheOpenItems()
+    {
+        _spec.Open.AddRange(["Parse the CSV", "Write the JSON"]);
+        var (sut, _, prompt) = CreateSut();
+
+        sut.PrepareFromSpec();
+
+        Assert.True(sut.IsReady);
+        Assert.False(sut.IsEditingRequest);
+        Assert.True(sut.HasSummary);
+        Assert.Equal("Build 2 items from demo", sut.SummaryTitle);
+        Assert.Contains("Parse the CSV", prompt.PromptText);
+        Assert.Equal("Ready to build.", sut.FlowInstruction);
+        Assert.Same(sut.RunAgentCommand, sut.FlowPrimaryCommand);
+        Assert.True(sut.RunAgentCommand.CanExecute(null));
+
+        sut.EditRequestCommand.Execute(null);
+        Assert.True(sut.IsEditingRequest);
+        sut.EditRequestCommand.Execute(null);
+        Assert.False(sut.IsEditingRequest);
+    }
+
+    [Fact]
+    public async Task RunWithoutFileChanges_ShowsTheAnswerAndOffersRunAgain()
+    {
+        _spec.Open.Add("Parse the CSV");
+        var (sut, _, _) = CreateSut();
+        sut.PrepareFromSpec();
+
+        await sut.RunAgentCommand.ExecuteAsync(null);
+
+        Assert.True(sut.IsNoChanges);
+        Assert.True(sut.ShowOutput);
+        Assert.False(sut.ShowChanges);
+        Assert.Equal("Run again", sut.FlowPrimaryLabel);
+
+        sut.RunAgainCommand.Execute(null);
+
+        Assert.True(sut.IsReady);
+    }
+
+    [Fact]
+    public async Task ProposedChanges_ReviewThenApplyThenTest()
+    {
+        _spec.Open.Add("Parse the CSV");
+        var (sut, coordinator, _) = CreateSut();
+        sut.PrepareFromSpec();
+        await sut.RunAgentCommand.ExecuteAsync(null);
+
+        _results.SetResult("tutorial", [new ProposedFileChangeViewModel("a.txt", "proposed", "original")], "/repo");
+
+        Assert.True(sut.IsReview);
+        Assert.True(sut.ShowChanges);
+        Assert.Equal("Apply 1 change", sut.FlowPrimaryLabel);
+
+        _apply.PreviewToReturn = new(1, 1);
+        _apply.ApplySelectedResultToReturn = new ApplyBatchResult([new FileApplyResult("a.txt", FileApplyOutcome.Applied)]);
+        await sut.Review.ApplySelectedCommand.ExecuteAsync(null);
+
+        Assert.True(sut.IsApplied);
+        Assert.True(sut.FlowPrimaryPulse);
+        Assert.True(sut.FlowPrimaryIsNavigationOnly);
+        Assert.Equal("Test it →", sut.FlowPrimaryLabel);
+
+        sut.GoToTestCommand.Execute(null);
+
+        Assert.Equal(FlowStep.Test, coordinator.CurrentStep);
+    }
+
+    [Fact]
+    public async Task ANewRound_StartsFromReady()
+    {
+        _spec.Open.Add("Parse the CSV");
+        var (sut, coordinator, _) = CreateSut();
+        sut.PrepareFromSpec();
+        await sut.RunAgentCommand.ExecuteAsync(null);
+        Assert.True(sut.IsNoChanges);
+
+        coordinator.StartNextRun(FlowEntryReason.Fix, "fix it");
+
+        Assert.True(sut.IsReady);
+    }
+
+    [Fact]
+    public void Stop_WhenNothingIsRunning_DoesNothing()
+    {
+        var (sut, _, _) = CreateSut();
+
+        sut.StopCommand.Execute(null);
+
+        Assert.False(sut.IsRunning);
+    }
+}

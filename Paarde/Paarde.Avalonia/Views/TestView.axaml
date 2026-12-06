@@ -1,0 +1,151 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Avalonia.Data.Converters"
+             xmlns:vm="using:Paarde.Presentation.ViewModels"
+             x:Class="Paarde.Avalonia.Views.TestView"
+             x:DataType="vm:TestViewModel">
+
+    <!-- Epic 35 R5: the Test step. One column: checks setup (first time only), the checks, and
+         "Other options". The recommended way forward is the footer's big button. -->
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20" />
+        </Style>
+        <Style Selector="TextBlock.glyph">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Width" Value="20" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.glyph.passed">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.glyph.failed">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer>
+        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860" HorizontalAlignment="Stretch">
+
+            <!-- First time: how to check this project. -->
+            <Border Classes="card" IsVisible="{Binding ShowSetup}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding SetupHint}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Suggestions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SuggestedChecks">
+                                <Button Margin="0,0,8,8"
+                                        Command="{Binding $parent[UserControl].((vm:TestViewModel)DataContext).UseSuggestionCommand}"
+                                        CommandParameter="{Binding}"
+                                        ToolTip.Tip="{Binding Display}">
+                                    <TextBlock Text="{Binding Label, StringFormat='Use {0} commands'}" />
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Build" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SetupBuildCommand}"
+                                 Watermark="e.g. dotnet build" FontFamily="Cascadia Mono,Consolas,monospace" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Test" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SetupTestCommand}"
+                                 Watermark="e.g. dotnet test" FontFamily="Cascadia Mono,Consolas,monospace" />
+                    </Grid>
+                    <TextBlock Text="You can change these later in Settings." Opacity="0.6" FontSize="12" />
+                </StackPanel>
+            </Border>
+
+            <!-- The checks. -->
+            <Border Classes="card" IsVisible="{Binding HasChecks}">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding ChecksSummary}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Stop" Command="{Binding CancelChecksCommand}" IsVisible="{Binding IsRunning}" />
+                    </Grid>
+                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
+                    <ItemsControl ItemsSource="{Binding Checks}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CheckRowViewModel">
+                                <Expander Margin="0,0,0,6" HorizontalAlignment="Stretch" IsExpanded="{Binding IsExpanded}">
+                                    <Expander.Header>
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <TextBlock Grid.Column="0" Classes="glyph"
+                                                       Classes.passed="{Binding IsPassed}"
+                                                       Classes.failed="{Binding IsFailed}"
+                                                       Text="{Binding Glyph}" />
+                                            <StackPanel Grid.Column="1" Margin="8,0" Spacing="2">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Command}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StateText}" Opacity="0.8" />
+                                                <TextBlock Text="{Binding DurationText}" Opacity="0.6" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Expander.Header>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="What went wrong" FontWeight="SemiBold" IsVisible="{Binding HasExcerpt}" />
+                                        <SelectableTextBlock Text="{Binding Excerpt}"
+                                                             IsVisible="{Binding HasExcerpt}"
+                                                             FontFamily="Cascadia Mono,Consolas,monospace"
+                                                             FontSize="12"
+                                                             TextWrapping="Wrap" />
+                                        <Expander Header="Full output"
+                                                  IsVisible="{Binding Output, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
+                                            <ScrollViewer MaxHeight="300">
+                                                <SelectableTextBlock Text="{Binding Output}"
+                                                                     FontFamily="Cascadia Mono,Consolas,monospace"
+                                                                     FontSize="12" />
+                                            </ScrollViewer>
+                                        </Expander>
+                                    </StackPanel>
+                                </Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Still open in the spec. -->
+            <Border Classes="card" IsVisible="{Binding HasOpenItems}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding OpenItemsText}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding OpenItems}" MaxHeight="200">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Text="{Binding StringFormat='☐  {0}'}" TextWrapping="Wrap" Margin="0,2" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Everything other than the recommended button. -->
+            <StackPanel Spacing="8" IsVisible="{Binding HasOtherOptions}">
+                <Button Content="Other options ▾" Command="{Binding ToggleOtherOptionsCommand}" HorizontalAlignment="Left" />
+                <ItemsControl ItemsSource="{Binding OtherOptions}" IsVisible="{Binding ShowOtherOptions}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FlowOption">
+                            <Button Margin="0,0,0,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Padding="14,8" Command="{Binding Command}">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Description}" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

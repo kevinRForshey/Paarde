@@ -45,6 +45,12 @@
     <ProjectReference Include="..\Paarde.Presentation\Paarde.Presentation.csproj" />
   </ItemGroup>
 
+  <!-- specs/spec-working-set R2.1: the nav-icon font lives in Paarde.Presentation (shared with
+       WinUI); linked here so it is embedded as avares://Paarde.Avalonia/Assets/Fonts/. -->
+  <ItemGroup>
+    <AvaloniaResource Include="..\Paarde.Presentation\Assets\Fonts\MaterialSymbolsOutlined-Subset.ttf" Link="Assets\Fonts\MaterialSymbolsOutlined-Subset.ttf" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Paarde.Avalonia.Tests" />
   </ItemGroup>

@@ -401,6 +401,12 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
             {
                 OpenOrActivateTab(filePath);
             }
+
+            // Spec ToDo navigates here with the spec file and the item's line (specs/spec-todo R3.9).
+            else if (parameter is LspLocation location && File.Exists(location.FilePath))
+            {
+                NavigateToLocation(location);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
         {

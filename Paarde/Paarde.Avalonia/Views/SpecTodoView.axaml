@@ -1,0 +1,311 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:conv="using:Avalonia.Data.Converters"
+             xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:controls="using:Paarde.Avalonia.Controls"
+             x:Class="Paarde.Avalonia.Views.SpecTodoView"
+             x:DataType="vm:SpecTodoViewModel">
+
+    <!-- specs/spec-todo T18. No title of its own: the shell's page header says "ToDo". -->
+    <UserControl.Styles>
+        <Style Selector="TreeView#ItemsTree TreeViewItem" x:DataType="vm:SpecTodoItemViewModel">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+        </Style>
+        <Style Selector="TreeView#SpecFilesTree TreeViewItem" x:DataType="vm:SpecFileNodeViewModel">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+        </Style>
+        <Style Selector="Border.pane">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Border.kindBadge">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.kindBadge TextBlock">
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="Grid.done">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="Grid.done controls|MarkdownTextBlock TextBlock">
+            <Setter Property="TextDecorations" Value="Strikethrough" />
+        </Style>
+        <Style Selector="WrapPanel.toolbar > :is(Control)">
+            <Setter Property="Margin" Value="0,0,6,6" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="16" RowDefinitions="Auto,*">
+        <!-- Spec folder (R2): every Markdown file under it, in all subfolders, is listed on the left. -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+            <ToggleButton Grid.Column="0" IsChecked="{Binding ShowSpecFiles}" ToolTip.Tip="Show or hide the spec file list"
+                          AutomationProperties.Name="Spec files">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ui:SymbolIcon Symbol="List" FontSize="14" />
+                    <TextBlock Text="Spec files" />
+                </StackPanel>
+            </ToggleButton>
+            <StackPanel Grid.Column="1" Margin="12,0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <ui:SymbolIcon Symbol="Folder" FontSize="14" Opacity="0.75" />
+                <TextBlock Text="{Binding SpecFolderPath}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip.Tip="{Binding SpecFolderPath}" AutomationProperties.Name="Spec folder" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <Button Content="Choose Folder…" Command="{Binding ChooseSpecFolderCommand}"
+                        ToolTip.Tip="List every Markdown file in a folder and its subfolders" />
+                <Button Content="Use Working Directory" Command="{Binding UseWorkingDirectoryFolderCommand}"
+                        IsVisible="{Binding HasCustomSpecFolder}" />
+                <Button Content="Browse…" Command="{Binding BrowseCommand}"
+                        ToolTip.Tip="Open any Markdown file as a spec" />
+                <Button Content="Open in Explorer" Command="{Binding OpenInExplorerCommand}" />
+                <ToggleButton IsChecked="{Binding ShowDocument}" ToolTip.Tip="Show or hide the spec document beside its checklist"
+                              AutomationProperties.Name="Document">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:SymbolIcon Symbol="Document" FontSize="14" />
+                        <TextBlock Text="Document" />
+                    </StackPanel>
+                </ToggleButton>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" Name="BodyGrid" Margin="0,12,0,0" ColumnDefinitions="280,4,*">
+        <!-- Spec files -->
+        <Border Grid.Column="0" Classes="pane" Name="SpecFilesPane" IsVisible="{Binding ShowSpecFiles}">
+            <Grid RowDefinitions="Auto,Auto,*" Margin="8">
+                <TextBox Grid.Row="0" Watermark="Filter files…" Text="{Binding SpecFileFilter}"
+                         AutomationProperties.Name="Filter spec files" />
+                <Grid Grid.Row="1" Margin="2,6,0,4" ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="{Binding SpecFileCountText}" FontSize="12" Opacity="0.75"
+                               VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Command="{Binding RefreshSpecFilesCommand}" Padding="6,2"
+                            ToolTip.Tip="Look for new or removed files" AutomationProperties.Name="Refresh spec files">
+                        <ui:SymbolIcon Symbol="Refresh" FontSize="12" />
+                    </Button>
+                </Grid>
+                <TreeView Grid.Row="2" Name="SpecFilesTree"
+                          AutomationProperties.Name="Spec files"
+                          ItemsSource="{Binding SpecTree}"
+                          SelectedItem="{Binding SelectedSpecNode}">
+                    <TreeView.ItemTemplate>
+                        <TreeDataTemplate x:DataType="vm:SpecFileNodeViewModel" ItemsSource="{Binding Children}">
+                            <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding ToolTip}">
+                                <ui:SymbolIcon Symbol="Folder" FontSize="14" Opacity="0.8" IsVisible="{Binding IsFolder}" />
+                                <ui:SymbolIcon Symbol="Document" FontSize="14" Opacity="0.8" IsVisible="{Binding IsFile}" />
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </TreeDataTemplate>
+                    </TreeView.ItemTemplate>
+                </TreeView>
+            </Grid>
+        </Border>
+
+        <GridSplitter Grid.Column="1" Name="SpecFilesSplitter" ResizeDirection="Columns" Background="Transparent"
+                      IsVisible="{Binding ShowSpecFiles}" />
+
+        <Grid Grid.Column="2" Margin="8,0,0,0" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+        <!-- Progress (R3.7) -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" IsVisible="{Binding HasDocument}">
+            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
+                         VerticalAlignment="Center" AutomationProperties.Name="Progress" />
+            <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding ProgressText}" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- Toolbar -->
+        <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="0" IsVisible="{Binding HasDocument}">
+            <WrapPanel Classes="toolbar">
+                <Button Command="{Binding SaveCommand}" Classes="accent" ToolTip.Tip="Save (Ctrl+S)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:SymbolIcon Symbol="Save" FontSize="14" />
+                        <TextBlock Text="Save" />
+                    </StackPanel>
+                </Button>
+                <Button Content="Revert" Command="{Binding RevertCommand}" ToolTip.Tip="Discard pending changes" />
+                <Button Content="Undo Save" Command="{Binding UndoSaveCommand}" ToolTip.Tip="Restore the file as it was before the last save" />
+                <Button Content="Reload" Command="{Binding ReloadCommand}" />
+                <CheckBox Content="Auto-save" IsChecked="{Binding AutoSave}" VerticalAlignment="Center" />
+                <Border Width="1" Height="24" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                <Button Content="Add" Command="{Binding AddItemCommand}" ToolTip.Tip="Add an item after the selection" />
+                <Button Content="Add Child" Command="{Binding AddChildCommand}" />
+                <Button Content="Edit" Command="{Binding EditItemCommand}" ToolTip.Tip="Edit (F2)" />
+                <Button Content="Delete" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete (Del)" />
+                <Border Width="1" Height="24" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up" />
+                <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down" />
+                <Button Content="→" Command="{Binding IndentCommand}" ToolTip.Tip="Indent (Tab)" AutomationProperties.Name="Indent" />
+                <Button Content="←" Command="{Binding OutdentCommand}" ToolTip.Tip="Outdent (Shift+Tab)" AutomationProperties.Name="Outdent" />
+                <Button Content="Expand All" Command="{Binding ExpandAllCommand}" />
+                <Button Content="Collapse All" Command="{Binding CollapseAllCommand}" />
+            </WrapPanel>
+            <WrapPanel Classes="toolbar">
+                <RadioButton GroupName="SpecTodoView" Content="Hierarchy" IsChecked="{Binding IsHierarchyView}" />
+                <RadioButton GroupName="SpecTodoView" Content="By Kind" IsChecked="{Binding IsByKindView}" />
+                <Border Width="1" Height="24" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                <RadioButton GroupName="SpecTodoFilter" Content="All" IsChecked="{Binding IsFilterAll}" />
+                <RadioButton GroupName="SpecTodoFilter" Content="Open" IsChecked="{Binding IsFilterOpen}" />
+                <RadioButton GroupName="SpecTodoFilter" Content="Done" IsChecked="{Binding IsFilterDone}" />
+                <TextBox Width="240" Watermark="Search titles and kinds…" Text="{Binding SearchText}"
+                         AutomationProperties.Name="Search" />
+            </WrapPanel>
+        </StackPanel>
+
+        <!-- External change (R7.2) -->
+        <ui:InfoBar Grid.Row="2"
+                    Margin="0,4,0,0"
+                    Severity="Warning"
+                    IsClosable="False"
+                    Title="Changed on disk"
+                    Message="The spec changed on disk while you have unsaved changes."
+                    IsOpen="{Binding ExternalChangePending}">
+            <ui:InfoBar.Content>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                    <Button Content="Reload (discard mine)" Command="{Binding ReloadDiscardMineCommand}" />
+                    <Button Content="Keep mine" Command="{Binding KeepMineCommand}" />
+                </StackPanel>
+            </ui:InfoBar.Content>
+        </ui:InfoBar>
+
+        <ui:InfoBar Grid.Row="3"
+                    Margin="0,4,0,0"
+                    Message="{Binding StatusMessage}"
+                    Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
+                    IsClosable="False"
+                    IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+
+        <Grid Grid.Row="4" Name="ContentGrid" Margin="0,8,0,0" ColumnDefinitions="*,4,*">
+        <!-- Empty state (R2.4) -->
+        <TextBlock Grid.Column="0"
+                   Margin="0,24,0,0"
+                   MaxWidth="560"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Opacity="0.8"
+                   Text="{Binding EmptyStateMessage}"
+                   IsVisible="{Binding HasEmptyState}" />
+
+        <!-- The checklist (R3) -->
+        <TreeView Grid.Column="0"
+                  Name="ItemsTree"
+                  AutomationProperties.Name="Spec items"
+                  ItemsSource="{Binding RootItems}"
+                  SelectedItem="{Binding SelectedItem}"
+                  IsVisible="{Binding HasDocument}"
+                  DoubleTapped="OnItemsTreeDoubleTapped">
+            <TreeView.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Mark Done" Command="{Binding MarkDoneCommand}" />
+                    <MenuItem Header="Mark Not Done" Command="{Binding MarkNotDoneCommand}" />
+                    <Separator />
+                    <MenuItem Header="Add Item" Command="{Binding AddItemCommand}" />
+                    <MenuItem Header="Add Child" Command="{Binding AddChildCommand}" />
+                    <MenuItem Header="Edit" InputGesture="F2" Command="{Binding EditItemCommand}" />
+                    <MenuItem Header="Delete" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+                    <Separator />
+                    <MenuItem Header="Move Up" InputGesture="Alt+Up" Command="{Binding MoveUpCommand}" />
+                    <MenuItem Header="Move Down" InputGesture="Alt+Down" Command="{Binding MoveDownCommand}" />
+                    <MenuItem Header="Indent" InputGesture="Tab" Command="{Binding IndentCommand}" />
+                    <MenuItem Header="Outdent" InputGesture="Shift+Tab" Command="{Binding OutdentCommand}" />
+                    <Separator />
+                    <MenuItem Header="Open in Explorer" InputGesture="Enter" Command="{Binding OpenItemInExplorerCommand}" />
+                </ContextMenu>
+            </TreeView.ContextMenu>
+            <TreeView.ItemTemplate>
+                <TreeDataTemplate x:DataType="vm:SpecTodoItemViewModel" ItemsSource="{Binding Children}">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" Classes.done="{Binding IsDone}"
+                          ToolTip.Tip="{Binding PathText}">
+                        <!-- Display-only three-state; a click always toggles through the view model, so
+                             a click on a partial group means "check all" (R3.4, R4.1). -->
+                        <CheckBox Grid.Column="0"
+                                  IsThreeState="False"
+                                  IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                  IsVisible="{Binding !IsGroupHeader}"
+                                  Focusable="False"
+                                  MinWidth="0"
+                                  AutomationProperties.Name="{Binding Title}" />
+                        <Border Grid.Column="1" Classes="kindBadge" Margin="0,0,8,0" IsVisible="{Binding !IsGroupHeader}">
+                            <TextBlock Text="{Binding KindBadge}" />
+                        </Border>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <controls:MarkdownTextBlock Text="{Binding Title}" />
+                            <TextBlock Text="{Binding PathText}" FontSize="11" Opacity="0.7"
+                                       IsVisible="{Binding HasPathText}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="3" Margin="12,0,0,0" Text="{Binding CounterText}"
+                                   Opacity="0.75" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="4" Margin="8,0,4,0" Text="•" FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                   IsVisible="{Binding IsModified}" VerticalAlignment="Center"
+                                   ToolTip.Tip="Changed, not saved yet" />
+                    </Grid>
+                </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+
+        <GridSplitter Grid.Column="1" Name="DocumentSplitter" ResizeDirection="Columns" Background="Transparent"
+                      IsVisible="{Binding IsDocumentPaneVisible}" />
+
+        <!-- The spec document the checklist comes from, unsaved edits included. Follows the
+             checklist's selection. -->
+        <Border Grid.Column="2" Classes="pane" Margin="4,0,0,0" IsVisible="{Binding IsDocumentPaneVisible}">
+            <Grid RowDefinitions="Auto,*">
+                <Grid Grid.Row="0" Margin="12,8" ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="{Binding SelectedSpec.DisplayPath, FallbackValue=''}" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <RadioButton GroupName="SpecTodoDocument" Content="Rendered" IsChecked="{Binding IsDocumentRenderedMode}" />
+                        <RadioButton GroupName="SpecTodoDocument" Content="Source" IsChecked="{Binding IsDocumentSourceMode}" />
+                    </StackPanel>
+                </Grid>
+                <ScrollViewer Grid.Row="1" Padding="12,0,12,12" IsVisible="{Binding !DocumentAsSource}"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <controls:MarkdownDocumentView Blocks="{Binding DocumentBlocks}"
+                                                   HighlightLine="{Binding SelectedSourceLine}"
+                                                   AutomationProperties.Name="Spec document" />
+                </ScrollViewer>
+                <TextBox Grid.Row="1" Margin="8,0,8,8" IsVisible="{Binding DocumentAsSource}"
+                         IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12"
+                         Text="{Binding DocumentText}"
+                         AutomationProperties.Name="Spec document source" />
+            </Grid>
+        </Border>
+        </Grid>
+
+        <!-- Inline editor (R5.7) -->
+        <Border Grid.Row="5"
+                Margin="0,8,0,0"
+                Padding="12"
+                CornerRadius="6"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                IsVisible="{Binding IsEditorOpen}">
+            <Grid DataContext="{Binding Editor}" x:DataType="vm:SpecTodoItemEditorViewModel"
+                  ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="{Binding Heading}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <TextBox Grid.Column="1" Name="EditorTitleBox" Text="{Binding Title}" Watermark="Title"
+                         AutomationProperties.Name="Item title" KeyDown="OnEditorTitleKeyDown" />
+                <ComboBox Grid.Column="2" Margin="8,0,0,0" MinWidth="120"
+                          AutomationProperties.Name="Item kind"
+                          ItemsSource="{Binding AvailableKinds}" SelectedItem="{Binding Kind}" />
+                <StackPanel Grid.Column="3" Margin="8,0,0,0" Orientation="Horizontal" Spacing="4"
+                            IsVisible="{Binding CanChooseHeading}">
+                    <RadioButton GroupName="SpecTodoEditorShape" Content="Task-list line" IsChecked="{Binding AsTaskListLine}" />
+                    <RadioButton GroupName="SpecTodoEditorShape" Content="Heading" IsChecked="{Binding AsHeading}" />
+                </StackPanel>
+                <Button Grid.Column="4" Margin="8,0,0,0" Classes="accent" Content="{Binding CommitText}" Command="{Binding CommitCommand}" />
+                <Button Grid.Column="5" Margin="8,0,0,0" Content="Cancel" Command="{Binding CancelCommand}" />
+            </Grid>
+        </Border>
+        </Grid>
+        </Grid>
+    </Grid>
+</UserControl>
