@@ -169,7 +169,8 @@ public static class ServiceCollectionExtensions
         // FlowWizard mode's Home page - AddTransient like
         // every other page-scoped view model above, since it isn't reachable from outside
         // navigation the way AssistantPanelViewModel/TutorialViewModel are.
-        services.AddTransient<MainViewModel>();
+        // Singleton: it is the flow's Project step and listens to the coordinator.
+        services.AddSingleton<MainViewModel>();
 
         // Epic 35: the guided flow. The coordinator, rail, footer and the Test/Git pages are
         // singletons so the flow's state (step, run number, check results) survives navigation.
@@ -185,6 +186,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FlowGuideViewModel>();
         services.AddSingleton<TestViewModel>();
         services.AddSingleton<GitViewModel>();
+        services.AddSingleton<SpecStepViewModel>();
+        services.AddSingleton<BuildStepViewModel>();
 
         return services;
     }

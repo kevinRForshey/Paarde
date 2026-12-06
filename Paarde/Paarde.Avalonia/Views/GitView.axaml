@@ -33,11 +33,11 @@
                     Spacing="12">
             <TextBlock Text="✓" FontSize="48" HorizontalAlignment="Center"
                        Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
-            <TextBlock Text="Flow complete" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="All done" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
             <TextBlock Text="{Binding FinishedSummary}" TextWrapping="Wrap" TextAlignment="Center" />
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
-                <Button Classes="accent" Content="Start the next spec →" Command="{Binding StartNextSpecCommand}" />
-                <Button Content="Back to Home" Command="{Binding BackToHomeCommand}" />
+                <Button Classes="accent" Content="Next spec →" Command="{Binding StartNextSpecCommand}" />
+                <Button Content="Done" Command="{Binding BackToHomeCommand}" />
             </StackPanel>
         </StackPanel>
 
@@ -54,9 +54,34 @@
         </StackPanel>
 
         <!-- Repository -->
-        <Grid Margin="16" RowDefinitions="Auto,Auto,*" IsVisible="{Binding ShowRepository}">
+        <Grid Margin="24,16" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding ShowRepository}">
+            <!-- The save card: what changed, a drafted message, and the footer's "Save N files". -->
+            <Border Grid.Row="0" Classes="card" Padding="20" IsVisible="{Binding ShowSaveCard}" MaxWidth="860" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding ChangesSummary}" FontSize="16" TextWrapping="Wrap" />
+                    <TextBlock Text="Describe what changed. We drafted this from the spec; edit it if you like." Opacity="0.75" TextWrapping="Wrap" />
+                    <TextBox Text="{Binding CommitMessage}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             MinHeight="100"
+                             MaxHeight="200"
+                             FontFamily="Cascadia Mono,Consolas,monospace" />
+                    <TextBlock Text="The first line is longer than 72 characters." FontSize="12"
+                               Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                               IsVisible="{Binding SubjectTooLong}" />
+                    <Button Content="{Binding DetailsToggleLabel}" Command="{Binding ToggleDetailsCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+
+            <!-- Nothing to save. -->
+            <StackPanel Grid.Row="0" Spacing="8" Margin="0,24" IsVisible="{Binding ShowNothingToSave}" HorizontalAlignment="Center" MaxWidth="520">
+                <TextBlock Text="✓" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+                <TextBlock Text="Everything is saved." FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="There are no changes left to commit." Opacity="0.75" HorizontalAlignment="Center" />
+            </StackPanel>
+
             <!-- Branch bar -->
-            <Border Grid.Row="0" Classes="card">
+            <Border Grid.Row="2" Classes="card" Margin="0,12,0,0" IsVisible="{Binding ShowDetails}">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <StackPanel Grid.Column="0" Spacing="2">
                         <TextBlock Text="{Binding BranchName}" FontSize="16" FontWeight="SemiBold" />
@@ -88,7 +113,7 @@
                             IsClosable="False" />
             </StackPanel>
 
-            <Grid Grid.Row="2" Margin="0,8,0,0" ColumnDefinitions="320,8,*">
+            <Grid Grid.Row="3" Margin="0,8,0,0" ColumnDefinitions="320,8,*" MinHeight="320" IsVisible="{Binding ShowDetails}">
                 <!-- Changes + commit message -->
                 <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto">
                     <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
@@ -113,23 +138,9 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                     </Border>
-                    <StackPanel Grid.Row="2" Margin="0,8,0,0" Spacing="4">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Commit message" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="Reset to draft" Command="{Binding ResetMessageCommand}" />
-                        </Grid>
-                        <TextBox Text="{Binding CommitMessage}"
-                                 AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 MinHeight="120"
-                                 MaxHeight="220"
-                                 FontFamily="Cascadia Mono,Consolas,monospace" />
-                        <TextBlock Text="{Binding SubjectLengthText}" FontSize="12" Opacity="0.7" />
-                        <TextBlock Text="The subject line is longer than 72 characters." FontSize="12"
-                                   Foreground="{DynamicResource SystemFillColorCautionBrush}"
-                                   IsVisible="{Binding SubjectTooLong}" />
-                        <Button Classes="accent" HorizontalAlignment="Stretch" Content="Commit staged files" Command="{Binding CommitCommand}" />
-                    </StackPanel>
+                    <Button Grid.Row="2" Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                            Content="Save only the ticked files" Command="{Binding CommitCommand}"
+                            ToolTip.Tip="Commits just the ticked (staged) files with the message above." />
                 </Grid>
 
                 <!-- Diff -->

@@ -5,7 +5,8 @@ using Paarde.Core.Flow;
 namespace Paarde.Presentation.Contracts.ViewModels;
 
 // Epic 35 R2: a page that is one step of the guided flow. The shell's flow footer shows
-// FlowPrimaryLabel as the page's one primary ("next") button and FlowStatus beside it. Raise
+// FlowPrimaryLabel as the page's one big button; the page header shows FlowInstruction as a
+// sentence with FlowHelp under it. FlowStatus is a longer status for tests and tooltips. Raise
 // PropertyChanged for these when they change.
 public interface IFlowStepPage : INotifyPropertyChanged
 {
@@ -24,22 +25,15 @@ public interface IFlowStepPage : INotifyPropertyChanged
     // (FlowGuidance.DefaultInstruction).
     string? FlowInstruction => null;
 
-    // The step's own smaller stages (e.g. Implement: Describe → Run → Review & apply), shown under
-    // the instruction; null = none.
-    IReadOnlyList<FlowSubStep>? FlowSubSteps => null;
+    // One short help line under the page header's big sentence; null = none.
+    string? FlowHelp => null;
+
+    // True when the page's work is done and the primary has become "Continue →": the footer
+    // pulses it once to draw the eye, instead of moving on by itself.
+    bool FlowPrimaryPulse => false;
 
     // Optional override for the footer's Back button; null = previous flow step.
     string? FlowBackLabel => null;
 
     ICommand? FlowBackCommand => null;
-}
-
-// One stage inside a flow step, as shown in the guidance band.
-public sealed record FlowSubStep(int Number, string Title, StepState State)
-{
-    public bool IsCurrent => State == StepState.Current;
-
-    public bool IsDone => State == StepState.Done;
-
-    public string Marker => IsDone ? "✓" : Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

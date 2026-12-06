@@ -6,4 +6,12 @@ namespace Paarde.Presentation.Models;
 // (instruction template, preset/depth, context files) applies fresh rather than being doubled up.
 // AutoRun distinguishes "Re-run" (true: load and immediately send) from "Fork" (false: load into the
 // text box for the user to edit before sending).
-public record PromptLaunchRequest(string PromptText, string WorkingDirectoryPath, bool AutoRun);
+//
+// SummaryTitle/SummaryItems are the guided flow's plain-language version of the request ("Build 3
+// items from login-page" plus the items), which the Build step shows instead of the raw prompt.
+public record PromptLaunchRequest(
+    string PromptText,
+    string WorkingDirectoryPath,
+    bool AutoRun,
+    string? SummaryTitle = null,
+    IReadOnlyList<string>? SummaryItems = null);

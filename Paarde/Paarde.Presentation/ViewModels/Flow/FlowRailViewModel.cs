@@ -7,8 +7,9 @@ using Paarde.Presentation.Services;
 
 namespace Paarde.Presentation.ViewModels.Flow;
 
-// Epic 35 R2.1: the step rail above the page: Folder → Spec → Implement → Test → Git, with a
-// "Run N" loop marker, the folder as context, and the auto-advance notice with Undo.
+// Epic 35 R2.1: the step map above the page: Project → Spec → Build → Test → Save, the project
+// name as context, and, after a loop back, a return arrow under the map:
+// "↩ Round 2: fix 2 failed checks".
 public sealed partial class FlowRailViewModel : ObservableObject
 {
     private readonly IFlowCoordinator _coordinator;
@@ -16,20 +17,15 @@ public sealed partial class FlowRailViewModel : ObservableObject
     [ObservableProperty]
     private bool isVisible;
 
+    // "↩ Round 2: fix 2 failed checks"; empty in round 1.
     [ObservableProperty]
-    private string runText = string.Empty;
+    private string loopText = string.Empty;
 
     [ObservableProperty]
-    private bool showRunText;
+    private bool showLoop;
 
     [ObservableProperty]
     private string contextText = string.Empty;
-
-    [ObservableProperty]
-    private string? autoAdvanceNotice;
-
-    [ObservableProperty]
-    private bool hasAutoAdvanceNotice;
 
     [ObservableProperty]
     private bool isFinished;
@@ -49,21 +45,14 @@ public sealed partial class FlowRailViewModel : ObservableObject
         Refresh();
     }
 
-    [RelayCommand]
-    private void UndoAutoAdvance() => _coordinator.UndoAutoAdvance();
-
-    [RelayCommand]
-    private void DismissAutoAdvanceNotice() => _coordinator.DismissAutoAdvanceNotice();
-
     public void Refresh()
     {
         IsVisible = _coordinator.ActivePage != null;
-        RunText = $"Run {_coordinator.RunNumber}";
-        ShowRunText = _coordinator.RunNumber > 1;
+        var round = FlowGuideViewModel.RoundTextFor(_coordinator);
+        ShowLoop = round.Length > 0;
+        LoopText = ShowLoop ? $"↩  {round}" : string.Empty;
         var folder = _coordinator.WorkingDirectoryPath;
-        ContextText = string.IsNullOrWhiteSpace(folder) ? "No folder open" : Path.GetFileName(folder.TrimEnd('/', '\\'));
-        AutoAdvanceNotice = _coordinator.AutoAdvanceNotice;
-        HasAutoAdvanceNotice = !string.IsNullOrEmpty(_coordinator.AutoAdvanceNotice);
+        ContextText = string.IsNullOrWhiteSpace(folder) ? "No project open" : Path.GetFileName(folder.TrimEnd('/', '\\'));
         IsFinished = _coordinator.CurrentStep == FlowStep.Done;
         foreach (var step in Steps)
         {

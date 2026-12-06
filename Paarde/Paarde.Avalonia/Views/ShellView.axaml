@@ -73,36 +73,37 @@
             <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
             <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" />
         </Style>
-        <Style Selector="Border.flow-substep">
-            <Setter Property="Padding" Value="8,4" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-            <Setter Property="CornerRadius" Value="14" />
+        <Style Selector="Border.flow-loop">
+            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="CornerRadius" Value="12" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-            <Setter Property="Opacity" Value="0.6" />
-        </Style>
-        <Style Selector="Border.flow-substep.current">
-            <Setter Property="Opacity" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="2" />
         </Style>
-        <Style Selector="Border.flow-substep.current TextBlock">
+        <Style Selector="Button.flow-primary">
+            <Setter Property="MinWidth" Value="200" />
+            <Setter Property="Padding" Value="20,10" />
+            <Setter Property="FontSize" Value="16" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
-        <Style Selector="Border.flow-substep.done">
-            <Setter Property="Opacity" Value="0.85" />
-        </Style>
-        <Style Selector="Border.flow-substep.current Border.flow-marker, Border.flow-substep.done Border.flow-marker">
-            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-        </Style>
-        <Style Selector="Border.flow-substep.current Border.flow-marker > TextBlock, Border.flow-substep.done Border.flow-marker > TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        </Style>
-        <Style Selector="Border.flow-run-badge">
-            <Setter Property="Padding" Value="8,2" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
+        <!-- No auto-advance: when a step's work is done its big button turns into "Continue →"
+             and pulses a few times to draw the eye. -->
+        <Style Selector="Button.flow-primary.pulse">
+            <Style.Animations>
+                <Animation Duration="0:0:0.9" IterationCount="4" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="ScaleTransform.ScaleX" Value="1" />
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                    <KeyFrame Cue="50%">
+                        <Setter Property="ScaleTransform.ScaleX" Value="1.06" />
+                        <Setter Property="ScaleTransform.ScaleY" Value="1.06" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="ScaleTransform.ScaleX" Value="1" />
+                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
         </Style>
     </UserControl.Styles>
 
@@ -113,7 +114,7 @@
     <Grid RowDefinitions="Auto,*,Auto,Auto">
         <!-- The way into the guided flow from any non-flow page (Explorer, Terminal, History,
              Settings); hidden while you're on a flow step, where the rail and footer take over. -->
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" IsVisible="{Binding FlowGuide.IsNotInFlow}">
         <Button Grid.Column="0"
                 Margin="8,8,0,8"
                 HorizontalAlignment="Left"
@@ -121,7 +122,7 @@
                 DataContext="{Binding FlowGuide}"
                 IsVisible="{Binding ShowStartFlow}"
                 Command="{Binding StartFlowCommand}"
-                ToolTip.Tip="Open the guided flow: Folder → Spec → Implement → Test → Git.">
+                ToolTip.Tip="Open the guided flow: Project → Spec → Build → Test → Save.">
             <StackPanel Orientation="Horizontal" Spacing="6">
                 <ui:SymbolIcon Symbol="Play" FontSize="14" />
                 <TextBlock Text="{Binding StartFlowLabel}" />
@@ -182,6 +183,8 @@
                             SelectedItem="{Binding Selected}"
                             IsSettingsVisible="True"
                             PaneDisplayMode="LeftCompact"
+                            IsPaneVisible="{Binding FlowGuide.IsNotInFlow}"
+                            AlwaysShowHeader="{Binding FlowGuide.IsNotInFlow}"
                             Header="{Binding Selected, Converter={StaticResource SelectedNavigationItemToHeaderConverter}}">
             <ui:NavigationView.MenuItems>
                 <!-- specs/spec-working-set R1/R2: Material Symbols glyphs from NavIcons. Flow/Wizard
@@ -258,57 +261,35 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                <Border Classes="flow-run-badge" IsVisible="{Binding ShowRunText}">
-                                    <TextBlock Text="{Binding RunText}" />
+                                <Border Classes="flow-loop" IsVisible="{Binding ShowLoop}"
+                                        ToolTip.Tip="The flow looped back: test found something to fix, so this is another round.">
+                                    <TextBlock Text="{Binding LoopText}" />
                                 </Border>
                                 <TextBlock Text="{Binding ContextText}" Opacity="0.7" VerticalAlignment="Center" />
                             </StackPanel>
                         </Grid>
-                        <ui:InfoBar Message="{Binding AutoAdvanceNotice}"
-                                    Severity="Informational"
-                                    IsOpen="{Binding HasAutoAdvanceNotice}"
-                                    IsClosable="False">
-                            <ui:InfoBar.ActionButton>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="Undo" Command="{Binding UndoAutoAdvanceCommand}" />
-                                    <Button Content="Dismiss" Command="{Binding DismissAutoAdvanceNoticeCommand}" />
-                                </StackPanel>
-                            </ui:InfoBar.ActionButton>
-                        </ui:InfoBar>
                     </StackPanel>
                 </Border>
 
-                <!-- The guidance band: which step you're on, what to do on this page, and the
-                     step's own sub-stages (Implement: Describe → Run → Review & apply). -->
+                <!-- The page header: "Step 2 of 5 · Spec", one big sentence saying what to do now,
+                     and one help line. Exit flow leaves focus mode for the tools. -->
                 <Border DockPanel.Dock="Top"
                         Classes="flow-guide"
                         DataContext="{Binding FlowGuide}"
                         IsVisible="{Binding IsVisible}">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Instruction}" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding SubSteps}" IsVisible="{Binding HasSubSteps}" Margin="0,4,0,0">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="contracts:FlowSubStep">
-                                    <Border Classes="flow-substep"
-                                            Classes.current="{Binding IsCurrent}"
-                                            Classes.done="{Binding IsDone}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <Border Classes="flow-marker">
-                                                <TextBlock Text="{Binding Marker}" />
-                                            </Border>
-                                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="{Binding StepLabel}" FontSize="12" Opacity="0.7" />
+                            <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding HelpText}" IsVisible="{Binding HasHelpText}" TextWrapping="Wrap" Opacity="0.8" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                VerticalAlignment="Top"
+                                Classes="subtle"
+                                Content="Exit flow"
+                                Command="{Binding ExitFlowCommand}"
+                                ToolTip.Tip="Leave the guided flow for the tools (Explorer, Terminal, History). Continue the flow brings you back." />
+                    </Grid>
                 </Border>
 
                 <Border DockPanel.Dock="Bottom"
@@ -321,20 +302,13 @@
                                 Command="{Binding BackCommand}"
                                 IsVisible="{Binding HasBack}"
                                 ToolTip.Tip="Previous step (Ctrl+Alt+Left)" />
-                        <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Spacing="2">
-                            <TextBlock Text="{Binding Status}"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip.Tip="{Binding Status}"
-                                       IsVisible="{Binding Status, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-                        </StackPanel>
                         <Button Grid.Column="2"
-                                Classes="accent"
-                                MinWidth="180"
-                                Padding="16,8"
+                                Classes="accent flow-primary"
+                                Classes.pulse="{Binding PrimaryPulse}"
                                 Content="{Binding PrimaryLabel}"
                                 Command="{Binding PrimaryCommand}"
                                 IsVisible="{Binding HasPrimary}"
-                                ToolTip.Tip="Next step (Ctrl+Alt+Right)" />
+                                ToolTip.Tip="{Binding Status}" />
                     </Grid>
                 </Border>
 
@@ -448,7 +422,8 @@
              terminal's own natural size is a standard 80x24 grid, so this is what decides how
              many rows are actually usable (~22 at FontSize 14). FontSize is set here rather than
              left to the control's default so legibility is tunable without a recompile. -->
-        <Expander Grid.Row="2"
+        <Panel Grid.Row="2" IsVisible="{Binding FlowGuide.IsNotInFlow}">
+        <Expander
                   Margin="8,0,8,8"
                   Header="Output"
                   MaxHeight="360"
@@ -517,12 +492,13 @@
                 </TabItem>
             </TabControl>
         </Expander>
+        </Panel>
 
         <!-- specs/ide-workbench-shell, R3: a thin status bar anchored below everything else -
              git branch/dirty count, the active run configuration, per-language LSP state, and
              (only when a CodeEditor has focus) the caret's line:column. -->
-        <Border Grid.Row="3"
-                Padding="8,4"
+        <Panel Grid.Row="3" IsVisible="{Binding FlowGuide.IsNotInFlow}">
+        <Border Padding="8,4"
                 BorderThickness="0,1,0,0"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
                 DataContext="{Binding StatusBarViewModel}">
@@ -534,5 +510,6 @@
                 <TextBlock Text="{Binding CaretPositionText}" IsVisible="{Binding CaretPositionText, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
             </StackPanel>
         </Border>
+        </Panel>
     </Grid>
 </UserControl>

@@ -35,7 +35,7 @@ public class GitViewModelTests
         await vm.RefreshAsync();
 
         Assert.True(vm.IsNotRepository);
-        Assert.Equal("Initialize a git repository", vm.FlowPrimaryLabel);
+        Assert.Equal("Set up git", vm.FlowPrimaryLabel);
 
         _git.State = Repo("main");
         await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)vm.FlowPrimaryCommand!).ExecuteAsync(null);
@@ -52,7 +52,7 @@ public class GitViewModelTests
 
         await vm.RefreshAsync();
 
-        Assert.Equal("Stage all changes", vm.FlowPrimaryLabel);
+        Assert.Equal("Save 2 files", vm.FlowPrimaryLabel);
         await vm.StageAllCommand.ExecuteAsync(null);
         Assert.Contains("stage a.cs,b.cs", _git.Calls);
     }
@@ -66,7 +66,7 @@ public class GitViewModelTests
 
         await vm.RefreshAsync();
 
-        Assert.Equal("Commit 1 file", vm.FlowPrimaryLabel);
+        Assert.Equal("Save 1 file", vm.FlowPrimaryLabel);
         Assert.StartsWith("Implement demo", vm.CommitMessage);
         Assert.Contains("Add the widget", vm.CommitMessage);
 
@@ -74,7 +74,7 @@ public class GitViewModelTests
         await vm.CommitCommand.ExecuteAsync(null);
 
         Assert.StartsWith("Implement demo", _git.LastCommitMessage);
-        Assert.Equal("Finish flow ✓", vm.FlowPrimaryLabel);
+        Assert.Equal("Finish ✓", vm.FlowPrimaryLabel);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public class GitViewModelTests
 
         Assert.True(vm.IsFinished);
         Assert.Equal(FlowStep.Done, _coordinator.CurrentStep);
-        Assert.Equal("Start the next spec →", vm.FlowPrimaryLabel);
+        Assert.Equal("Next spec →", vm.FlowPrimaryLabel);
 
         vm.FlowPrimaryCommand!.Execute(null);
 

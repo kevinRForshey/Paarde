@@ -13,9 +13,9 @@ using Paarde.Presentation.Strings;
 
 namespace Paarde.Presentation.ViewModels;
 
-// Epic 35 R6: the last step. Shows the branch and changes, stages/unstages, suggests a branch,
-// drafts the commit message from the spec, commits, optionally pushes (after a confirm, never
-// forced), and finishes the flow.
+// Epic 35 R6: the Save step. Drafts a commit message from the spec and saves everything with one
+// button (stage all + commit). The file list, diff, staging and branch tools stay hidden under
+// "Show details". Finishing offers Next spec or Done.
 public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INavigationAware
 {
     private const int MaxDiffLines = 4000;
@@ -115,6 +115,19 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
     [ObservableProperty]
     private string? flowStatus;
 
+    [ObservableProperty]
+    private string? flowInstruction;
+
+    [ObservableProperty]
+    private string? flowHelp;
+
+    [ObservableProperty]
+    private bool flowPrimaryPulse;
+
+    // The file list, diff, staging and branch tools ("Show details").
+    [ObservableProperty]
+    private bool showDetails;
+
     public ObservableCollection<GitChangeRowViewModel> Changes { get; } = new();
 
     public ObservableCollection<DiffLine> DiffLines { get; } = new();
@@ -122,6 +135,12 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
     public bool IsNotRepository => IsLoaded && !IsRepository && !IsFinished;
 
     public bool ShowRepository => IsRepository && !IsFinished;
+
+    public bool ShowSaveCard => IsRepository && !IsFinished && Changes.Count > 0;
+
+    public bool ShowNothingToSave => IsRepository && !IsFinished && IsLoaded && Changes.Count == 0;
+
+    public string DetailsToggleLabel => ShowDetails ? "Hide details" : $"Show details ({Changes.Count} file{(Changes.Count == 1 ? "" : "s")})";
 
     public bool ShowStatusError => StatusIsError && StatusMessage.Length > 0;
 
@@ -137,6 +156,12 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         _settings = settings;
         _spec = spec;
         coordinator.StateChanged += (_, _) => OnFlowStateChanged();
+        Changes.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(ShowSaveCard));
+            OnPropertyChanged(nameof(ShowNothingToSave));
+            OnPropertyChanged(nameof(DetailsToggleLabel));
+        };
         UpdatePrimary();
     }
 
@@ -242,6 +267,43 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
     }
 
     private bool CanCommit() => StagedCount > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
+
+    // The one big button: stage every change and commit it with the drafted message.
+    [RelayCommand]
+    private async Task SaveWorkAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CommitMessage))
+        {
+            SetStatus("Write a short message saying what changed, then save.", isError: true);
+            return;
+        }
+
+        var unstaged = Changes.Where(c => !c.IsStaged || c.Change.HasUnstagedChanges).Select(c => c.Path).ToList();
+        if (unstaged.Count > 0)
+        {
+            var staged = await RunAsync(() => _git.StageAsync(_coordinator.WorkingDirectoryPath, unstaged), null);
+            if (staged?.Succeeded != true)
+            {
+                return;
+            }
+        }
+
+        var count = StagedCount;
+        var result = await RunAsync(() => _git.CommitAsync(_coordinator.WorkingDirectoryPath, CommitMessage.Trim() + "\n"),
+            $"Saved {count} file{(count == 1 ? "" : "s")}.");
+        if (result?.Succeeded == true)
+        {
+            _committedThisFlow = true;
+            _lastTemplate = string.Empty;
+            CommitMessage = string.Empty;
+            UpdatePrimary();
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleDetails() => ShowDetails = !ShowDetails;
+
+    partial void OnShowDetailsChanged(bool value) => OnPropertyChanged(nameof(DetailsToggleLabel));
 
     [RelayCommand]
     private async Task PushAsync()
@@ -420,6 +482,20 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         StatusIsError = isError;
     }
 
+    partial void OnIsLoadedChanged(bool value) => OnPropertyChanged(nameof(ShowNothingToSave));
+
+    partial void OnIsRepositoryChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowSaveCard));
+        OnPropertyChanged(nameof(ShowNothingToSave));
+    }
+
+    partial void OnIsFinishedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowSaveCard));
+        OnPropertyChanged(nameof(ShowNothingToSave));
+    }
+
     private void OnFlowStateChanged()
     {
         var finished = _coordinator.CurrentStep == FlowStep.Done;
@@ -433,33 +509,44 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
     private void UpdatePrimary()
     {
         FlowPrimaryIsNavigationOnly = false;
+        FlowPrimaryPulse = false;
         if (IsFinished)
         {
-            (FlowPrimaryLabel, FlowPrimaryCommand, FlowStatus) = ("Start the next spec →", StartNextSpecCommand, FinishedSummary);
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Next spec →", StartNextSpecCommand);
             FlowPrimaryIsNavigationOnly = true;
+            FlowInstruction = "All done.";
+            FlowHelp = FinishedSummary.Length > 0 ? FinishedSummary : "Start the next spec when you're ready.";
         }
         else if (!IsLoaded)
         {
-            (FlowPrimaryLabel, FlowPrimaryCommand, FlowStatus) = ("Refresh", RefreshCommand, "Reading the repository…");
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Refresh", RefreshCommand);
+            FlowInstruction = "Save your work.";
+            FlowHelp = "Reading the project…";
         }
         else if (!IsRepository)
         {
-            (FlowPrimaryLabel, FlowPrimaryCommand, FlowStatus) = ("Initialize a git repository", InitRepositoryCommand, "This folder isn't a git repository yet.");
-        }
-        else if (StagedCount > 0)
-        {
-            (FlowPrimaryLabel, FlowPrimaryCommand, FlowStatus) = ($"Commit {StagedCount} file{(StagedCount == 1 ? "" : "s")}", CommitCommand,
-                string.IsNullOrWhiteSpace(CommitMessage) ? "Write a commit message." : $"On {BranchName}.");
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Set up git", InitRepositoryCommand);
+            FlowInstruction = "This project isn't using git yet.";
+            FlowHelp = "Git keeps a history of your work, so you can always go back to an earlier version.";
         }
         else if (Changes.Count > 0)
         {
-            (FlowPrimaryLabel, FlowPrimaryCommand, FlowStatus) = ("Stage all changes", StageAllCommand, $"{Changes.Count} changed file(s), none staged yet.");
+            var count = Changes.Count;
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ($"Save {count} file{(count == 1 ? "" : "s")}", SaveWorkCommand);
+            FlowInstruction = "Save your work.";
+            FlowHelp = "We wrote a message describing the change from your spec. Edit it if you like, then save.";
         }
         else
         {
-            (FlowPrimaryLabel, FlowPrimaryCommand, FlowStatus) = ("Finish flow ✓", FinishFlowCommand,
-                _committedThisFlow ? (CanPush ? "Committed. Push now, or finish and push later." : "Committed.") : "Nothing to commit.");
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Finish ✓", FinishFlowCommand);
+            FlowPrimaryPulse = _committedThisFlow;
+            FlowInstruction = _committedThisFlow ? "Your work is saved." : "There's nothing new to save.";
+            FlowHelp = _committedThisFlow
+                ? (CanPush ? "You can push it to share it, or finish now and push later." : "Finish to wrap up this spec.")
+                : "Finish to wrap up this spec.";
         }
+
+        FlowStatus = FlowHelp;
     }
 }
 

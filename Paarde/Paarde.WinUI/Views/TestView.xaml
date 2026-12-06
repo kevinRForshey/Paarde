@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Epic 35 R5: the flow's Test step - port of Paarde.Avalonia's TestView. Checks on the left, the
-     recommended way forward on the right. The recommendation is also the shell footer's primary
-     button. -->
+<!-- Epic 35 R5: the flow's Test step - port of Paarde.Avalonia's TestView. One column: checks setup
+     (first time only), the checks, what's still open, and "Other options". The recommended way
+     forward is the shell footer's big button. -->
 <Page
     x:Class="Paarde.WinUI.Views.TestView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -15,48 +15,76 @@
             <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20" />
         </Style>
     </Page.Resources>
 
     <ScrollViewer>
-        <Grid Margin="16" ColumnSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="3*" />
-                <ColumnDefinition Width="2*" />
-            </Grid.ColumnDefinitions>
+        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860">
 
-            <!-- Checks -->
-            <Border Grid.Column="0" Style="{StaticResource FlowCardStyle}" VerticalAlignment="Top">
+            <!-- First time: how to check this project. -->
+            <Border Style="{StaticResource FlowCardStyle}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowSetup), Mode=OneWay}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{x:Bind ViewModel.SetupHint, Mode=OneWay}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Suggestions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="pvm:SuggestedChecks">
+                                <Button Click="OnUseSuggestionClick" Tag="{x:Bind}" ToolTipService.ToolTip="{x:Bind Display}">
+                                    <TextBlock>
+                                        <Run Text="Use " /><Run Text="{x:Bind Label}" /><Run Text=" commands" />
+                                    </TextBlock>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnSpacing="12" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Build" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="0" Grid.Column="1"
+                                 Text="{x:Bind ViewModel.SetupBuildCommand, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 PlaceholderText="e.g. dotnet build"
+                                 FontFamily="{StaticResource MonospaceFontFamily}" />
+                        <TextBlock Grid.Row="1" Text="Test" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="1" Grid.Column="1"
+                                 Text="{x:Bind ViewModel.SetupTestCommand, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 PlaceholderText="e.g. dotnet test"
+                                 FontFamily="{StaticResource MonospaceFontFamily}" />
+                    </Grid>
+                    <TextBlock Text="You can change these later in Settings." Opacity="0.6" FontSize="12" />
+                </StackPanel>
+            </Border>
+
+            <!-- The checks. -->
+            <Border Style="{StaticResource FlowCardStyle}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasChecks), Mode=OneWay}">
                 <StackPanel Spacing="12">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Checks" FontSize="18" FontWeight="SemiBold" />
-                            <TextBlock Text="{x:Bind ViewModel.ChecksSummary, Mode=OneWay}" Opacity="0.75" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <Button Grid.Column="1" VerticalAlignment="Top"
-                                Content="Run checks"
-                                Command="{x:Bind ViewModel.RunChecksCommand}"
-                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasChecks), Mode=OneWay}" />
-                        <Button Grid.Column="2" VerticalAlignment="Top"
-                                Content="Cancel"
+                        <TextBlock Text="{x:Bind ViewModel.ChecksSummary, Mode=OneWay}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Content="Stop"
                                 Command="{x:Bind ViewModel.CancelChecksCommand}"
                                 Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsRunning), Mode=OneWay}" />
                     </Grid>
 
                     <ProgressBar IsIndeterminate="True" Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsRunning), Mode=OneWay}" />
-
-                    <StackPanel Spacing="8" Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.HasChecks), Mode=OneWay}">
-                        <TextBlock TextWrapping="Wrap"
-                                   Text="Tell Paarde how to build and test this project, and every run will be checked here before you commit." />
-                        <Button Content="Configure checks in Settings" Command="{x:Bind ViewModel.ConfigureChecksCommand}" HorizontalAlignment="Left" />
-                    </StackPanel>
 
                     <ItemsControl ItemsSource="{x:Bind ViewModel.Checks}">
                         <ItemsControl.ItemTemplate>
@@ -89,7 +117,7 @@
                                         </Grid>
                                     </Expander.Header>
                                     <StackPanel Spacing="8">
-                                        <TextBlock Text="What failed" FontWeight="SemiBold"
+                                        <TextBlock Text="What went wrong" FontWeight="SemiBold"
                                                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(HasExcerpt), Mode=OneWay}" />
                                         <TextBlock Text="{x:Bind Excerpt, Mode=OneWay}"
                                                    IsTextSelectionEnabled="True"
@@ -116,70 +144,46 @@
                 </StackPanel>
             </Border>
 
-            <!-- Outcome -->
-            <StackPanel Grid.Column="1" Spacing="16">
-                <Border Style="{StaticResource FlowCardStyle}">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="What's next" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="Run the checks to get a recommendation."
-                                   Opacity="0.75"
-                                   TextWrapping="Wrap"
-                                   Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.HasOutcome), Mode=OneWay}" />
-                        <StackPanel Spacing="6" Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasOutcome), Mode=OneWay}">
-                            <TextBlock Text="{x:Bind ViewModel.OutcomeTitle, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" />
-                            <TextBlock Text="{x:Bind ViewModel.OutcomeReason, Mode=OneWay}" TextWrapping="Wrap" />
-                            <TextBlock Text="Use the button at the bottom right to go ahead, or pick another way:"
-                                       Opacity="0.7" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
-                        </StackPanel>
-                        <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                            <Button Content="Fix &amp; re-implement" Command="{x:Bind ViewModel.FixAndReimplementCommand}" />
-                            <Button Content="Another run" Command="{x:Bind ViewModel.NextRunCommand}" />
-                            <Button Content="Rework the spec" Command="{x:Bind ViewModel.ReworkSpecCommand}" />
-                            <Button Content="Continue to Git" Command="{x:Bind ViewModel.ContinueToGitCommand}" />
-                        </toolkit:WrapPanel>
-                        <CheckBox IsChecked="{x:Bind ViewModel.SpecNeedsRework, Mode=TwoWay}"
-                                  Content="The spec itself is wrong or missing something" />
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource FlowCardStyle}">
-                    <StackPanel Spacing="8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Spec" FontSize="18" FontWeight="SemiBold" />
-                            <Button Grid.Column="1" Content="Open spec" Command="{x:Bind ViewModel.OpenSpecCommand}" />
-                        </Grid>
-                        <TextBlock Text="{x:Bind ViewModel.OpenItemsText, Mode=OneWay}" TextWrapping="Wrap" />
-                        <ScrollViewer MaxHeight="240" Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasOpenItems), Mode=OneWay}">
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.OpenItems}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="x:String">
-                                        <TextBlock TextWrapping="Wrap" Margin="0,2">
-                                            <Run Text="○  " /><Run Text="{x:Bind}" />
-                                        </TextBlock>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource FlowCardStyle}">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="This flow" FontSize="18" FontWeight="SemiBold" />
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.Timeline}">
+            <!-- Still open in the spec. -->
+            <Border Style="{StaticResource FlowCardStyle}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasOpenItems), Mode=OneWay}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{x:Bind ViewModel.OpenItemsText, Mode=OneWay}" TextWrapping="Wrap" />
+                    <ScrollViewer MaxHeight="200">
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.OpenItems}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="x:String">
-                                    <TextBlock Text="{x:Bind}" Opacity="0.8" TextWrapping="Wrap" Margin="0,2" />
+                                    <TextBlock TextWrapping="Wrap" Margin="0,2">
+                                        <Run Text="☐  " /><Run Text="{x:Bind}" />
+                                    </TextBlock>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
-                </Border>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+
+            <!-- Everything other than the recommended button. -->
+            <StackPanel Spacing="8" Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasOtherOptions), Mode=OneWay}">
+                <Button Content="Other options ▾" Command="{x:Bind ViewModel.ToggleOtherOptionsCommand}" />
+                <ItemsControl ItemsSource="{x:Bind ViewModel.OtherOptions}"
+                              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowOtherOptions), Mode=OneWay}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="pvm:FlowOption">
+                            <Button Margin="0,0,0,6"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Left"
+                                    Padding="14,8"
+                                    Command="{x:Bind Command}">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{x:Bind Label}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{x:Bind Description}" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
-        </Grid>
+        </StackPanel>
     </ScrollViewer>
 </Page>

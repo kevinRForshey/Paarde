@@ -26,7 +26,7 @@ public class FlowCoordinatorTests
         var coordinator = Create();
 
         Assert.Equal(StepState.Blocked, coordinator.GetStepState(FlowStep.Spec));
-        Assert.Equal("Open a folder first.", coordinator.GetBlockedReason(FlowStep.Test));
+        Assert.Equal("Open a project first.", coordinator.GetBlockedReason(FlowStep.Test));
         Assert.False(coordinator.GoTo(FlowStep.Spec));
         Assert.Equal(0, _navigation.NavigateToCallCount);
     }
@@ -52,7 +52,7 @@ public class FlowCoordinatorTests
 
         Assert.True(coordinator.GoNext());
 
-        Assert.Equal(typeof(PromptViewModel).FullName, _navigation.LastPageKey);
+        Assert.Equal(typeof(BuildStepViewModel).FullName, _navigation.LastPageKey);
         Assert.Equal(FlowStep.Implement, coordinator.CurrentStep);
         Assert.True(coordinator.IsStepDone(FlowStep.Spec));
         Assert.Equal(FlowEntryReason.Next, coordinator.LastEntryReason);
@@ -69,7 +69,7 @@ public class FlowCoordinatorTests
 
         Assert.Equal(FlowStep.Implement, coordinator.CurrentStep);
         Assert.False(coordinator.IsStepDone(FlowStep.Test));
-        Assert.Equal(typeof(PromptViewModel).FullName, _navigation.LastPageKey);
+        Assert.Equal(typeof(BuildStepViewModel).FullName, _navigation.LastPageKey);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class FlowCoordinatorTests
         Assert.Equal(FlowStep.Spec, coordinator.CurrentStep);
         Assert.False(coordinator.IsStepDone(FlowStep.Spec));
         Assert.Equal(FlowEntryReason.Rework, coordinator.LastEntryReason);
-        Assert.Equal(typeof(SpecTodoViewModel).FullName, _navigation.LastPageKey);
+        Assert.Equal(typeof(SpecStepViewModel).FullName, _navigation.LastPageKey);
     }
 
     [Fact]
@@ -121,52 +121,6 @@ public class FlowCoordinatorTests
         Assert.Equal(FlowStep.Spec, coordinator.CurrentStep);
         Assert.True(coordinator.IsStepDone(FlowStep.Folder));
         Assert.False(coordinator.IsStepDone(FlowStep.Implement));
-    }
-
-    [Fact]
-    public async Task AutoAdvance_IsOffByDefaultOutsideFlowWizardMode()
-    {
-        _workingDirectory.SetCurrent("/repo");
-        var coordinator = Create();
-
-        Assert.False(await coordinator.AutoAdvanceAsync(FlowStep.Test, FlowEntryReason.AfterApply, "moved"));
-        Assert.Equal(0, _navigation.NavigateToCallCount);
-    }
-
-    [Fact]
-    public async Task AutoAdvance_NavigatesShowsANoticeAndUndoGoesBack()
-    {
-        _workingDirectory.SetCurrent("/repo");
-        await _settings.SaveSettingAsync(FlowSettingsKeys.AutoAdvance, true);
-        var coordinator = Create();
-        var review = new object();
-        _adapters.Pages[review] = new StubPage(FlowStep.Implement);
-        coordinator.SetActivePage(review);
-
-        Assert.True(await coordinator.AutoAdvanceAsync(FlowStep.Test, FlowEntryReason.AfterApply, "Moved to Test."));
-
-        Assert.Equal(FlowStep.Test, coordinator.CurrentStep);
-        Assert.Equal("Moved to Test.", coordinator.AutoAdvanceNotice);
-        Assert.Equal(typeof(TestViewModel).FullName, _navigation.LastPageKey);
-
-        coordinator.UndoAutoAdvance();
-
-        Assert.Null(coordinator.AutoAdvanceNotice);
-        Assert.Equal(typeof(object).FullName, _navigation.LastPageKey);
-        Assert.Equal(FlowStep.Implement, coordinator.CurrentStep);
-    }
-
-    [Fact]
-    public async Task AutoAdvanceNotice_ClearsWhenItsTimerTicks()
-    {
-        _workingDirectory.SetCurrent("/repo");
-        await _settings.SaveSettingAsync(FlowSettingsKeys.AutoAdvance, true);
-        var coordinator = Create();
-        await coordinator.AutoAdvanceAsync(FlowStep.Test, FlowEntryReason.AfterApply, "Moved.");
-
-        _dispatcher.CreatedTimers.Single().Tick();
-
-        Assert.Null(coordinator.AutoAdvanceNotice);
     }
 
     [Fact]
@@ -218,8 +172,7 @@ public class FlowCoordinatorTests
 
         Assert.True(footer.IsVisible);
         Assert.Equal("Run checks", footer.PrimaryLabel);
-        Assert.Equal("← Back: Implement", footer.BackLabel);
-        Assert.Equal("Step 4 of 5 · Test", footer.StepText);
+        Assert.Equal("← Build", footer.BackLabel);
 
         page.FlowPrimaryLabel = "Next: Commit in Git →";
 
@@ -227,57 +180,67 @@ public class FlowCoordinatorTests
     }
 
     [Fact]
-    public void Guide_ShowsStepTitleAndDefaultInstruction_HiddenWithoutAFlowPage()
+    public void Guide_ShowsStepLabelAndDefaultHeadline_HiddenWithoutAFlowPage()
     {
         _workingDirectory.SetCurrent("/repo");
         var coordinator = Create();
-        var guide = new FlowGuideViewModel(coordinator);
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
         Assert.False(guide.IsVisible);
+        Assert.True(guide.IsNotInFlow);
 
         var vm = new object();
         _adapters.Pages[vm] = new StubPage(FlowStep.Test);
         coordinator.SetActivePage(vm);
 
         Assert.True(guide.IsVisible);
-        Assert.Equal("Step 4 of 5 · Test", guide.Title);
-        Assert.Equal(FlowGuidance.DefaultInstruction(FlowStep.Test), guide.Instruction);
-        Assert.False(guide.HasSubSteps);
+        Assert.False(guide.IsNotInFlow);
+        Assert.Equal("Step 4 of 5 · Test", guide.StepLabel);
+        Assert.Equal(FlowGuidance.DefaultInstruction(FlowStep.Test), guide.Headline);
+        Assert.False(guide.HasHelpText);
 
         coordinator.SetActivePage(new object());
         Assert.False(guide.IsVisible);
     }
 
     [Fact]
-    public void Guide_FollowsThePagesInstructionAndSubSteps()
+    public void Guide_FollowsThePagesInstructionAndHelp()
     {
         _workingDirectory.SetCurrent("/repo");
         var coordinator = Create();
-        var guide = new FlowGuideViewModel(coordinator);
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
         var vm = new object();
-        var page = new StubPage(FlowStep.Implement) { FlowInstruction = "Type it.", FlowSubSteps = FlowGuidance.ImplementSubSteps(0) };
+        var page = new StubPage(FlowStep.Implement) { FlowInstruction = "Type it.", FlowHelp = "Then run it." };
         _adapters.Pages[vm] = page;
         coordinator.SetActivePage(vm);
 
-        Assert.Equal("Type it.", guide.Instruction);
-        Assert.True(guide.HasSubSteps);
-        Assert.Equal(3, guide.SubSteps.Count);
-        Assert.True(guide.SubSteps[0].IsCurrent);
+        Assert.Equal("Type it.", guide.Headline);
+        Assert.Equal("Then run it.", guide.HelpText);
+        Assert.True(guide.HasHelpText);
 
         page.FlowInstruction = "Click Run agent.";
-        page.FlowSubSteps = FlowGuidance.ImplementSubSteps(1);
 
-        Assert.Equal("Click Run agent.", guide.Instruction);
-        Assert.True(guide.SubSteps[0].IsDone);
-        Assert.Equal("✓", guide.SubSteps[0].Marker);
-        Assert.True(guide.SubSteps[1].IsCurrent);
-        Assert.Equal("3", guide.SubSteps[2].Marker);
+        Assert.Equal("Click Run agent.", guide.Headline);
+    }
+
+    [Fact]
+    public void Guide_ShowsTheRoundAfterALoopBack()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
+        Assert.False(guide.HasRoundText);
+
+        coordinator.StartNextRun(FlowEntryReason.Fix, "fixing 2 failed checks");
+
+        Assert.True(guide.HasRoundText);
+        Assert.Equal("Round 2: fixing 2 failed checks", guide.RoundText);
     }
 
     [Fact]
     public void StartFlow_ShownOnToolsPages_GoesToFolderWhenNoneIsOpen()
     {
         var coordinator = Create();
-        var guide = new FlowGuideViewModel(coordinator);
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
 
         Assert.True(guide.ShowStartFlow);
         Assert.Equal("Start the flow", guide.StartFlowLabel);
@@ -289,16 +252,6 @@ public class FlowCoordinatorTests
         _adapters.Pages[vm] = new StubPage(FlowStep.Folder);
         coordinator.SetActivePage(vm);
         Assert.False(guide.ShowStartFlow);
-    }
-
-    [Theory]
-    [InlineData(0, "Current,Upcoming,Upcoming")]
-    [InlineData(2, "Done,Done,Current")]
-    [InlineData(3, "Done,Done,Done")]
-    public void ImplementSubSteps_MarkStagesBeforeCurrentAsDone(int current, string expected)
-    {
-        var states = string.Join(",", FlowGuidance.ImplementSubSteps(current).Select(s => s.State));
-        Assert.Equal(expected, states);
     }
 
     [Fact]
@@ -349,7 +302,7 @@ public class FlowCoordinatorTests
         public FlowStep FlowStep { get; } = step;
 
         private string? _instruction;
-        private IReadOnlyList<FlowSubStep>? _subSteps;
+        private string? _help;
 
         public string? FlowInstruction
         {
@@ -361,13 +314,13 @@ public class FlowCoordinatorTests
             }
         }
 
-        public IReadOnlyList<FlowSubStep>? FlowSubSteps
+        public string? FlowHelp
         {
-            get => _subSteps;
+            get => _help;
             set
             {
-                _subSteps = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowSubSteps)));
+                _help = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowHelp)));
             }
         }
 

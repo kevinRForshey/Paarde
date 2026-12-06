@@ -9,8 +9,8 @@ using Paarde.Presentation.Services;
 
 namespace Paarde.Presentation.ViewModels.Flow;
 
-// Epic 35 R2.3: the footer under every flow page: Back on the left, the page's one primary
-// ("next") button on the right, and a status line between them.
+// Epic 35 R2.3: the footer under every flow page: Back on the left and the page's one big
+// button on the right. PrimaryPulse is set when that button has just become "Continue →".
 public sealed partial class FlowFooterViewModel : ObservableObject
 {
     private readonly IFlowCoordinator _coordinator;
@@ -30,6 +30,10 @@ public sealed partial class FlowFooterViewModel : ObservableObject
     private bool hasPrimary;
 
     [ObservableProperty]
+    private bool primaryPulse;
+
+    // A longer description of the page's state, shown as the big button's tooltip.
+    [ObservableProperty]
     private string? status;
 
     [ObservableProperty]
@@ -40,9 +44,6 @@ public sealed partial class FlowFooterViewModel : ObservableObject
 
     [ObservableProperty]
     private bool hasBack;
-
-    [ObservableProperty]
-    private string stepText = string.Empty;
 
     public FlowFooterViewModel(IFlowCoordinator coordinator)
     {
@@ -118,9 +119,7 @@ public sealed partial class FlowFooterViewModel : ObservableObject
         PrimaryCommand = _page.FlowPrimaryCommand;
         HasPrimary = !string.IsNullOrEmpty(_page.FlowPrimaryLabel);
         Status = _page.FlowStatus;
-        StepText = _coordinator.CurrentStep == FlowStep.Done
-            ? "Flow complete"
-            : $"Step {(int)_page.FlowStep + 1} of 5 · {FlowCoordinator.DisplayName(_page.FlowStep)}";
+        PrimaryPulse = _page.FlowPrimaryPulse;
 
         if (_page.FlowBackLabel != null)
         {
@@ -129,7 +128,7 @@ public sealed partial class FlowFooterViewModel : ObservableObject
         }
         else if (_page.FlowStep > FlowStep.Folder)
         {
-            BackLabel = $"← Back: {FlowCoordinator.DisplayName(_page.FlowStep - 1)}";
+            BackLabel = $"← {FlowCoordinator.DisplayName(_page.FlowStep - 1)}";
             BackCommand = _defaultBack;
         }
         else

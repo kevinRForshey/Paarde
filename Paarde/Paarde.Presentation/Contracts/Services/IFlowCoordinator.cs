@@ -4,8 +4,9 @@ using Paarde.Presentation.Contracts.ViewModels;
 
 namespace Paarde.Presentation.Contracts.Services;
 
-// Epic 35 R2: owns where the user is in Folder → Spec → Implement → Test → Git, which steps are
-// done or blocked, the run number of the implement/test loop, and moving between step pages.
+// Epic 35 R2: owns where the user is in Project → Spec → Build → Test → Save (FlowStep Folder,
+// Spec, Implement, Test, Git), which steps are done or blocked, the round number of the
+// build/test loop and why it looped, and moving between step pages.
 public interface IFlowCoordinator : INotifyPropertyChanged
 {
     FlowStep CurrentStep { get; }
@@ -20,8 +21,8 @@ public interface IFlowCoordinator : INotifyPropertyChanged
     // The visible page as a flow step (adapted for existing pages), or null for a tools page.
     IFlowStepPage? ActivePage { get; }
 
-    // Shown by the rail after an automatic move, with Undo.
-    string? AutoAdvanceNotice { get; }
+    // Why the flow looped back for the current round ("fix 2 failed checks"); null in round 1.
+    string? RoundGoal { get; }
 
     // Raised whenever step states / run number change, so the rail can redraw.
     event EventHandler? StateChanged;
@@ -46,24 +47,17 @@ public interface IFlowCoordinator : INotifyPropertyChanged
 
     void CompleteStep(FlowStep step);
 
-    // Loops back to Implement for another run (after Test's Fix & re-implement / Next run).
-    void StartNextRun(FlowEntryReason reason);
+    // Loops back to Build for another round (after Test's Fix / Next round); goal says why.
+    void StartNextRun(FlowEntryReason reason, string? goal = null);
 
-    // Back to the Spec step to change the spec; later steps are no longer done.
-    void ReworkSpec();
+    // Back to the Spec step to change the spec (a new round); later steps are no longer done.
+    void ReworkSpec(string? goal = null);
 
     // Git's Finish flow: every step done, CurrentStep = Done.
     void FinishFlow();
 
     // Starts a fresh flow on the same folder (Spec is the next step).
     void StartNewFlow();
-
-    // Moves to a step automatically when Settings ▸ Flow ▸ Auto-advance is on, with an Undo notice.
-    Task<bool> AutoAdvanceAsync(FlowStep step, FlowEntryReason reason, string notice);
-
-    void UndoAutoAdvance();
-
-    void DismissAutoAdvanceNotice();
 
     // Called by the shell after every frame navigation.
     void SetActivePage(object? pageViewModel);

@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Animation;
 
 using VirtualKey = Windows.System.VirtualKey;
 
@@ -72,6 +73,13 @@ public sealed partial class ShellView : UserControl
 
         NavigationViewControl.Loaded += OnNavigationViewLoaded;
         InsertFlowWizardMenuItemsIfNeededAsync();
+        ViewModel.FlowFooter.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ViewModel.FlowFooter.PrimaryPulse) && ViewModel.FlowFooter.PrimaryPulse)
+            {
+                PulseFlowPrimary();
+            }
+        };
     }
 
     // NavigationView.SelectedItem is the raw NavigationViewItem; the header shows that item's label.
@@ -351,5 +359,26 @@ public sealed partial class ShellView : UserControl
         {
             settingsItem.Icon = NavIconFactory.Create(NavIcons.Settings);
         }
+    }
+
+    // No auto-advance: when a step's work is done its big button turns into "Continue →" and grows
+    // and shrinks a few times to draw the eye (Avalonia: the Button.flow-primary.pulse style).
+    private void PulseFlowPrimary()
+    {
+        var storyboard = new Storyboard { RepeatBehavior = new RepeatBehavior(4), AutoReverse = true };
+        foreach (var property in new[] { "ScaleX", "ScaleY" })
+        {
+            var animation = new DoubleAnimation
+            {
+                To = 1.06,
+                Duration = TimeSpan.FromMilliseconds(450),
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            };
+            Storyboard.SetTarget(animation, FlowPrimaryScale);
+            Storyboard.SetTargetProperty(animation, property);
+            storyboard.Children.Add(animation);
+        }
+
+        storyboard.Begin();
     }
 }

@@ -155,8 +155,6 @@ public static class Resources
         ["SpecTodo_DeleteMessageWithChildren"] = "Delete \"{0}\" and its {1} sub-items?",
         ["SpecTodo_Delete"] = "Delete",
         ["Flow_ChecksDeferredToTestPage"] = "Build and test checks run on the Test page.",
-        ["Flow_AutoAdvancedToTest"] = "Changes applied. Moved on to Test to check them.",
-        ["Flow_AutoAdvancedToSpec"] = "Folder opened. Moved on to the Spec step.",
         ["Flow_CommitAnywayTitle"] = "Commit anyway?",
         ["Flow_CommitAnywayMessage"] = "Some checks failed or spec items are still open. Continue to Git anyway?",
         ["Flow_CommitAnywayConfirm"] = "Continue to Git",

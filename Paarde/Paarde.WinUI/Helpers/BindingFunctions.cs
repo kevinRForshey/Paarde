@@ -84,6 +84,13 @@ public static class BindingFunctions
     public static Brush CheckGlyphForeground(bool passed, bool failed) =>
         ThemeBrush(passed ? "SystemFillColorSuccessBrush" : failed ? "SystemFillColorCriticalBrush" : "TextFillColorPrimaryBrush");
 
+    // Spec step: an open task is highlighted while the spec is reworked after a failed test.
+    public static Brush HighlightIf(bool value) =>
+        value ? ThemeBrush("SystemFillColorCautionBackgroundBrush") : UnchangedLineBrush;
+
+    // Spec step: headings in the checklist get a little space above them.
+    public static Thickness HeadingMargin(bool heading) => new(0, heading ? 6 : 0, 0, 0);
+
     private static Brush ThemeBrush(string key) =>
         Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush ? brush : UnchangedLineBrush;
 }

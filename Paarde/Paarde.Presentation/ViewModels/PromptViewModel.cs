@@ -317,6 +317,7 @@ public partial class PromptViewModel : ObservableRecipient
     {
         PromptText = request.PromptText;
         WorkingDirectoryPath = request.WorkingDirectoryPath;
+        SetRequestSummary(request.SummaryTitle, request.SummaryItems);
 
         if (request.AutoRun && RunPromptCommand.CanExecute(null))
         {

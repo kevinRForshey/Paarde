@@ -28,6 +28,8 @@ public class PageService : IPageService
         Configure<TutorialViewModel, ReviewView>();
         // Epic 35: the guided flow's Test and Git steps.
         Configure<TestViewModel, TestView>();
+        Configure<SpecStepViewModel, SpecStepView>();
+        Configure<BuildStepViewModel, BuildStepView>();
         Configure<GitViewModel, GitView>();
     }
 

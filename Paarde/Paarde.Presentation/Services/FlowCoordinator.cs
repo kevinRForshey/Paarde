@@ -8,30 +8,24 @@ using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.Services;
 
-// Epic 35 R2 (specs/guided-flow design.md "Coordinator"). Until Epics 33/34 add the Specs and
-// Implement pages, the steps map onto today's pages: Folder = Home, Spec = ToDo,
-// Implement = Compose (+ Review), Test = Test, Git = Git.
+// Epic 35 R2 (specs/guided-flow design.md "Coordinator"). The steps are shown to the user as
+// Project → Spec → Build → Test → Save; each has one page (Home, Spec, Build, Test, Save/Git).
+// Moving between steps only ever happens when the user clicks: there is no auto-advance.
 public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
 {
-    public static readonly TimeSpan AutoAdvanceNoticeDuration = TimeSpan.FromSeconds(10);
-
     private static readonly Dictionary<FlowStep, string> StepPageKeys = new()
     {
         [FlowStep.Folder] = typeof(MainViewModel).FullName!,
-        [FlowStep.Spec] = typeof(SpecTodoViewModel).FullName!,
-        [FlowStep.Implement] = typeof(PromptViewModel).FullName!,
+        [FlowStep.Spec] = typeof(SpecStepViewModel).FullName!,
+        [FlowStep.Implement] = typeof(BuildStepViewModel).FullName!,
         [FlowStep.Test] = typeof(TestViewModel).FullName!,
         [FlowStep.Git] = typeof(GitViewModel).FullName!,
     };
 
     private readonly INavigationService _navigationService;
     private readonly ILocalSettingsService _localSettingsService;
-    private readonly IUiDispatcher _uiDispatcher;
     private readonly IFlowPageAdapterFactory _adapterFactory;
     private readonly HashSet<FlowStep> _done = [];
-    private IUiTimer? _noticeTimer;
-    private string? _activePageKey;
-    private (string PageKey, FlowStep Step)? _undoTarget;
     private (string PageKey, FlowEntryReason Reason)? _pendingEntry;
 
     [ObservableProperty]
@@ -49,8 +43,9 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
     [ObservableProperty]
     private IFlowStepPage? activePage;
 
+    // Why the flow looped back for this round ("fix 2 failed checks"); null in round 1.
     [ObservableProperty]
-    private string? autoAdvanceNotice;
+    private string? roundGoal;
 
     public event EventHandler? StateChanged;
 
@@ -63,7 +58,6 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
     {
         _navigationService = navigationService;
         _localSettingsService = localSettingsService;
-        _uiDispatcher = uiDispatcher;
         _adapterFactory = adapterFactory;
 
         workingDirectoryContext.Changed += OnWorkingDirectoryChanged;
@@ -83,11 +77,11 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
 
     public static string DisplayName(FlowStep step) => step switch
     {
-        FlowStep.Folder => "Folder",
+        FlowStep.Folder => "Project",
         FlowStep.Spec => "Spec",
-        FlowStep.Implement => "Implement",
+        FlowStep.Implement => "Build",
         FlowStep.Test => "Test",
-        FlowStep.Git => "Git",
+        FlowStep.Git => "Save",
         _ => "Done",
     };
 
@@ -109,7 +103,7 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
     public string? GetBlockedReason(FlowStep step) =>
         step is FlowStep.Folder or FlowStep.Done || !string.IsNullOrWhiteSpace(WorkingDirectoryPath)
             ? null
-            : "Open a folder first.";
+            : "Open a project first.";
 
     public bool IsStepDone(FlowStep step) => _done.Contains(step);
 
@@ -138,10 +132,6 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
 
         LastEntryReason = reason;
         CurrentStep = step;
-        if (reason != FlowEntryReason.User)
-        {
-            DismissAutoAdvanceNotice();
-        }
 
         _pendingEntry = (pageKey, reason);
         _navigationService.NavigateTo(pageKey);
@@ -167,9 +157,10 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         }
     }
 
-    public void StartNextRun(FlowEntryReason reason)
+    public void StartNextRun(FlowEntryReason reason, string? goal = null)
     {
         RunNumber++;
+        RoundGoal = string.IsNullOrWhiteSpace(goal) ? "build the remaining items" : goal;
         _done.Remove(FlowStep.Implement);
         _done.Remove(FlowStep.Test);
         _done.Remove(FlowStep.Git);
@@ -177,8 +168,10 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         GoTo(FlowStep.Implement, reason);
     }
 
-    public void ReworkSpec()
+    public void ReworkSpec(string? goal = null)
     {
+        RunNumber++;
+        RoundGoal = string.IsNullOrWhiteSpace(goal) ? "update the spec" : goal;
         _done.Remove(FlowStep.Spec);
         _done.Remove(FlowStep.Implement);
         _done.Remove(FlowStep.Test);
@@ -207,50 +200,12 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         }
 
         RunNumber = 1;
+        RoundGoal = null;
         GoTo(FlowStep.Spec, FlowEntryReason.Next);
-    }
-
-    public async Task<bool> AutoAdvanceAsync(FlowStep step, FlowEntryReason reason, string notice)
-    {
-        if (!await IsAutoAdvanceEnabledAsync())
-        {
-            return false;
-        }
-
-        var undo = _activePageKey != null ? (_activePageKey, CurrentStep) : ((string, FlowStep)?)null;
-        if (!GoTo(step, reason))
-        {
-            return false;
-        }
-
-        _undoTarget = undo;
-        AutoAdvanceNotice = notice;
-        _noticeTimer?.Stop();
-        _noticeTimer = _uiDispatcher.CreateTimer(AutoAdvanceNoticeDuration, DismissAutoAdvanceNotice);
-        _noticeTimer.Start();
-        return true;
-    }
-
-    public void UndoAutoAdvance()
-    {
-        if (_undoTarget is { } target)
-        {
-            DismissAutoAdvanceNotice();
-            GoToPage(target.PageKey, target.Step, FlowEntryReason.Back);
-        }
-    }
-
-    public void DismissAutoAdvanceNotice()
-    {
-        _noticeTimer?.Stop();
-        _noticeTimer = null;
-        _undoTarget = null;
-        AutoAdvanceNotice = null;
     }
 
     public void SetActivePage(object? pageViewModel)
     {
-        _activePageKey = pageViewModel?.GetType().FullName;
         _pendingEntry = null;
         var page = pageViewModel as IFlowStepPage ?? (pageViewModel is null ? null : _adapterFactory.Create(pageViewModel, this));
         ActivePage = page;
@@ -261,18 +216,6 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         }
 
         RaiseStateChanged();
-    }
-
-    private async Task<bool> IsAutoAdvanceEnabledAsync()
-    {
-        var saved = await _localSettingsService.ReadSettingAsync<bool?>(FlowSettingsKeys.AutoAdvance);
-        if (saved.HasValue)
-        {
-            return saved.Value;
-        }
-
-        var mode = await _localSettingsService.ReadSettingAsync<InterfaceMode?>(InterfaceModeSettingsKeys.Mode) ?? InterfaceMode.EditorFocused;
-        return mode == InterfaceMode.FlowWizard;
     }
 
     private async Task LoadSavedWorkingDirectoryAsync()
@@ -302,6 +245,7 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         WorkingDirectoryPath = path;
         _done.Clear();
         RunNumber = 1;
+        RoundGoal = null;
         if (!string.IsNullOrWhiteSpace(path))
         {
             _done.Add(FlowStep.Folder);

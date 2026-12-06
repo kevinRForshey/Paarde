@@ -25,6 +25,8 @@ public class PageService : IPageService
         Configure<MainViewModel, MainView>();
         Configure<TutorialViewModel, ReviewView>();
         Configure<TestViewModel, TestView>();
+        Configure<SpecStepViewModel, SpecStepView>();
+        Configure<BuildStepViewModel, BuildStepView>();
         Configure<GitViewModel, GitView>();
     }
 

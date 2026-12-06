@@ -55,7 +55,7 @@ public class TestViewModelTests
         Assert.Equal(["dotnet build", "dotnet test"], _runner.CommandsRun);
         Assert.All(vm.Checks, c => Assert.Equal(CheckState.Passed, c.State));
         Assert.Equal(FlowOutcome.ContinueToGit, vm.Outcome);
-        Assert.Equal("Next: Commit in Git →", vm.FlowPrimaryLabel);
+        Assert.Equal("Save my work →", vm.FlowPrimaryLabel);
         Assert.True(vm.FlowPrimaryIsNavigationOnly);
         Assert.Single(vm.Timeline);
     }
@@ -119,7 +119,7 @@ public class TestViewModelTests
         await vm.ArriveAsync();
 
         Assert.Equal(FlowOutcome.NextRun, vm.Outcome);
-        Assert.Equal("Next: Start run 2 →", vm.FlowPrimaryLabel);
+        Assert.Equal("Build what's left →", vm.FlowPrimaryLabel);
         Assert.True(vm.HasOpenItems);
 
         vm.FlowPrimaryCommand!.Execute(null);

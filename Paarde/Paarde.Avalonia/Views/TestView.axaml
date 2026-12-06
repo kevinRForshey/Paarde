@@ -1,20 +1,19 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:conv="using:Avalonia.Data.Converters"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              x:Class="Paarde.Avalonia.Views.TestView"
              x:DataType="vm:TestViewModel">
 
-    <!-- Epic 35 R5: the Test step. Checks on the left, the recommended way forward on the right.
-         The recommendation is also the shell footer's primary button. -->
+    <!-- Epic 35 R5: the Test step. One column: checks setup (first time only), the checks, and
+         "Other options". The recommended way forward is the footer's big button. -->
     <UserControl.Styles>
         <Style Selector="Border.card">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20" />
         </Style>
         <Style Selector="TextBlock.glyph">
             <Setter Property="FontSize" Value="16" />
@@ -30,29 +29,49 @@
     </UserControl.Styles>
 
     <ScrollViewer>
-        <Grid Margin="16" ColumnDefinitions="3*,16,2*" RowDefinitions="Auto">
-            <!-- Checks -->
-            <Border Grid.Column="0" Classes="card" VerticalAlignment="Top">
+        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860" HorizontalAlignment="Stretch">
+
+            <!-- First time: how to check this project. -->
+            <Border Classes="card" IsVisible="{Binding ShowSetup}">
                 <StackPanel Spacing="12">
-                    <Grid ColumnDefinitions="*,Auto,Auto">
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Checks" FontSize="18" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding ChecksSummary}" Opacity="0.75" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <Button Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top"
-                                Content="Run checks" Command="{Binding RunChecksCommand}" IsVisible="{Binding HasChecks}" />
-                        <Button Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Top"
-                                Content="Cancel" Command="{Binding CancelChecksCommand}" IsVisible="{Binding IsRunning}" />
+                    <TextBlock Text="{Binding SetupHint}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Suggestions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SuggestedChecks">
+                                <Button Margin="0,0,8,8"
+                                        Command="{Binding $parent[UserControl].((vm:TestViewModel)DataContext).UseSuggestionCommand}"
+                                        CommandParameter="{Binding}"
+                                        ToolTip.Tip="{Binding Display}">
+                                    <TextBlock Text="{Binding Label, StringFormat='Use {0} commands'}" />
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Build" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SetupBuildCommand}"
+                                 Watermark="e.g. dotnet build" FontFamily="Cascadia Mono,Consolas,monospace" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Test" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SetupTestCommand}"
+                                 Watermark="e.g. dotnet test" FontFamily="Cascadia Mono,Consolas,monospace" />
                     </Grid>
+                    <TextBlock Text="You can change these later in Settings." Opacity="0.6" FontSize="12" />
+                </StackPanel>
+            </Border>
 
+            <!-- The checks. -->
+            <Border Classes="card" IsVisible="{Binding HasChecks}">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding ChecksSummary}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Stop" Command="{Binding CancelChecksCommand}" IsVisible="{Binding IsRunning}" />
+                    </Grid>
                     <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
-
-                    <StackPanel Spacing="8" IsVisible="{Binding !HasChecks}">
-                        <TextBlock TextWrapping="Wrap"
-                                   Text="Tell Paarde how to build and test this project, and every run will be checked here before you commit." />
-                        <Button Content="Configure checks in Settings" Command="{Binding ConfigureChecksCommand}" HorizontalAlignment="Left" />
-                    </StackPanel>
-
                     <ItemsControl ItemsSource="{Binding Checks}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:CheckRowViewModel">
@@ -74,7 +93,7 @@
                                         </Grid>
                                     </Expander.Header>
                                     <StackPanel Spacing="8">
-                                        <TextBlock Text="What failed" FontWeight="SemiBold" IsVisible="{Binding HasExcerpt}" />
+                                        <TextBlock Text="What went wrong" FontWeight="SemiBold" IsVisible="{Binding HasExcerpt}" />
                                         <SelectableTextBlock Text="{Binding Excerpt}"
                                                              IsVisible="{Binding HasExcerpt}"
                                                              FontFamily="Cascadia Mono,Consolas,monospace"
@@ -96,62 +115,37 @@
                 </StackPanel>
             </Border>
 
-            <!-- Outcome -->
-            <StackPanel Grid.Column="2" Spacing="16">
-                <Border Classes="card">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="What's next" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="Run the checks to get a recommendation."
-                                   Opacity="0.75"
-                                   TextWrapping="Wrap"
-                                   IsVisible="{Binding !HasOutcome}" />
-                        <StackPanel Spacing="6" IsVisible="{Binding HasOutcome}">
-                            <TextBlock Text="{Binding OutcomeTitle}" FontSize="16" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding OutcomeReason}" TextWrapping="Wrap" />
-                            <TextBlock Text="Use the button at the bottom right to go ahead, or pick another way:"
-                                       Opacity="0.7" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
-                        </StackPanel>
-                        <WrapPanel>
-                            <Button Margin="0,0,8,8" Content="Fix &amp; re-implement" Command="{Binding FixAndReimplementCommand}" />
-                            <Button Margin="0,0,8,8" Content="Another run" Command="{Binding NextRunCommand}" />
-                            <Button Margin="0,0,8,8" Content="Rework the spec" Command="{Binding ReworkSpecCommand}" />
-                            <Button Margin="0,0,8,8" Content="Continue to Git" Command="{Binding ContinueToGitCommand}" />
-                        </WrapPanel>
-                        <CheckBox IsChecked="{Binding SpecNeedsRework}"
-                                  Content="The spec itself is wrong or missing something" />
-                    </StackPanel>
-                </Border>
+            <!-- Still open in the spec. -->
+            <Border Classes="card" IsVisible="{Binding HasOpenItems}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding OpenItemsText}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding OpenItems}" MaxHeight="200">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Text="{Binding StringFormat='☐  {0}'}" TextWrapping="Wrap" Margin="0,2" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
 
-                <Border Classes="card">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Spec" FontSize="18" FontWeight="SemiBold" />
-                            <Button Grid.Column="1" Content="Open spec" Command="{Binding OpenSpecCommand}" />
-                        </Grid>
-                        <TextBlock Text="{Binding OpenItemsText}" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding OpenItems}" IsVisible="{Binding HasOpenItems}" MaxHeight="240">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Text="{Binding StringFormat='○  {0}'}" TextWrapping="Wrap" Margin="0,2" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
-
-                <Border Classes="card">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="This flow" FontSize="18" FontWeight="SemiBold" />
-                        <ItemsControl ItemsSource="{Binding Timeline}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Text="{Binding}" Opacity="0.8" TextWrapping="Wrap" Margin="0,2" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
+            <!-- Everything other than the recommended button. -->
+            <StackPanel Spacing="8" IsVisible="{Binding HasOtherOptions}">
+                <Button Content="Other options ▾" Command="{Binding ToggleOtherOptionsCommand}" HorizontalAlignment="Left" />
+                <ItemsControl ItemsSource="{Binding OtherOptions}" IsVisible="{Binding ShowOtherOptions}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FlowOption">
+                            <Button Margin="0,0,0,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Padding="14,8" Command="{Binding Command}">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Description}" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
-        </Grid>
+        </StackPanel>
     </ScrollViewer>
 </UserControl>
