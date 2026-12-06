@@ -229,6 +229,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     {
         DraftError = string.Empty;
         ShowDescribe = true;
+        UpdatePrimary();
     }
 
     [RelayCommand]

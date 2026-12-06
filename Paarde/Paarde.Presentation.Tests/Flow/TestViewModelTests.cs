@@ -197,4 +197,128 @@ public class TestViewModelTests
 
         Assert.Equal([new FlowCheck("Lint", "npm run lint"), new FlowCheck("make check", "make check")], checks);
     }
+
+    [Fact]
+    public async Task InlineSetup_SavesTheCommandsAndRunsThem()
+    {
+        var vm = await CreateAsync(build: null, test: null);
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.User);
+        await vm.ArriveAsync();
+
+        Assert.True(vm.ShowSetup);
+        Assert.Contains("Type the commands", vm.SetupHint);
+        Assert.False(vm.SaveChecksCommand.CanExecute(null));
+
+        vm.UseSuggestionCommand.Execute(null);
+        vm.UseSuggestionCommand.Execute(new SuggestedChecks("Go", "go build ./...", "go test ./..."));
+        Assert.Equal("go build ./...", vm.SetupBuildCommand);
+        Assert.True(vm.SaveChecksCommand.CanExecute(null));
+
+        _runner.ResultsToReturn.Enqueue(Ok());
+        _runner.ResultsToReturn.Enqueue(Ok());
+        await vm.SaveChecksCommand.ExecuteAsync(null);
+
+        Assert.Equal("go build ./...", await _settings.ReadSettingAsync<string>(BuildTestSettingsKeys.BuildCommand));
+        Assert.True(vm.HasChecks);
+        Assert.False(vm.ShowSetup);
+        Assert.Equal(["go build ./...", "go test ./..."], _runner.CommandsRun);
+    }
+
+    [Fact]
+    public async Task OtherOptions_ToggleAndConfigure()
+    {
+        var vm = await CreateAsync();
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.Next);
+        _runner.ResultsToReturn.Enqueue(Fail("error CS1002: ; expected"));
+        await vm.ArriveAsync();
+
+        Assert.True(vm.HasOtherOptions);
+        Assert.Contains(vm.OtherOptions, o => o.Label == "The spec is wrong");
+        Assert.Contains(vm.OtherOptions, o => o.Label == "Save my work anyway");
+        Assert.False(vm.CancelChecksCommand.CanExecute(null));
+
+        vm.ToggleOtherOptionsCommand.Execute(null);
+        Assert.True(vm.ShowOtherOptions);
+
+        vm.ConfigureChecksCommand.Execute(null);
+        Assert.Equal(typeof(SettingsViewModel).FullName, _navigation.LastPageKey);
+
+        vm.OpenSpecCommand.Execute(null);
+        Assert.Equal(FlowStep.Spec, _coordinator.CurrentStep);
+        vm.OnNavigatedFrom();
+    }
+
+    [Theory]
+    [InlineData("App.slnx", ".NET")]
+    [InlineData("package.json", "Node")]
+    [InlineData("Cargo.toml", "Rust")]
+    [InlineData("go.mod", "Go")]
+    [InlineData("requirements.txt", "Python")]
+    [InlineData("pom.xml", "Maven")]
+    [InlineData("build.gradle.kts", "Gradle")]
+    public void SuggestedChecks_RecogniseTheProject(string marker, string label)
+    {
+        var folder = Directory.CreateTempSubdirectory("PaardeChecks_").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, marker), string.Empty);
+
+            var found = SuggestedChecks.Detect(folder);
+
+            Assert.Equal(label, Assert.Single(found).Label);
+            Assert.Contains(found[0].TestCommand, found[0].Display);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SuggestedChecks_NothingForAMissingFolder()
+    {
+        Assert.Empty(SuggestedChecks.Detect(null));
+        Assert.Empty(SuggestedChecks.Detect("/no/such/folder/here"));
+    }
+
+    [Theory]
+    [InlineData(CheckState.Passed, "✓", "Passed")]
+    [InlineData(CheckState.Failed, "✗", "Failed")]
+    [InlineData(CheckState.TimedOut, "✗", "Timed out")]
+    [InlineData(CheckState.Cancelled, "⊘", "Cancelled")]
+    [InlineData(CheckState.Running, "…", "Running")]
+    [InlineData(CheckState.Skipped, "–", "Skipped")]
+    [InlineData(CheckState.Pending, "○", "Pending")]
+    public void CheckRow_ShowsItsState(CheckState state, string glyph, string text)
+    {
+        var row = new CheckRowViewModel(new FlowCheck("Build", "dotnet build"));
+
+        row.SetState(state);
+
+        Assert.Equal(glyph, row.Glyph);
+        Assert.Equal(text, row.StateText);
+        Assert.Equal(state == CheckState.Running, row.IsActive);
+        Assert.Equal("Build", row.Name);
+        Assert.Equal("dotnet build", row.Command);
+    }
+
+    [Fact]
+    public void CheckRow_FailureWithoutOutput_ExplainsTheExitCode()
+    {
+        var row = new CheckRowViewModel(new FlowCheck("Test", "dotnet test"));
+
+        row.SetResult(new CommandResult(3, string.Empty, string.Empty, TimeSpan.FromMilliseconds(200)));
+
+        Assert.True(row.IsFailed);
+        Assert.True(row.IsExpanded);
+        Assert.Equal("<1s", row.DurationText);
+        Assert.Equal("Exited with code 3 and no output.", row.Excerpt);
+        Assert.True(row.HasExcerpt);
+
+        row.Reset();
+
+        Assert.Equal(CheckState.Pending, row.State);
+        Assert.False(row.HasExcerpt);
+        Assert.False(row.IsExpanded);
+    }
 }

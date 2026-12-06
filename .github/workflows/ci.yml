@@ -38,21 +38,22 @@ jobs:
         run: >
           dotnet test Paarde.Core.Tests/Paarde.Core.Tests.csproj --no-build --configuration Release
           --collect:"XPlat Code Coverage"
+          --settings coverage.runsettings
           --results-directory ./coverage/Paarde.Core.Tests
 
       - name: Test Paarde.Presentation.Tests with coverage
         run: >
           dotnet test Paarde.Presentation.Tests/Paarde.Presentation.Tests.csproj --no-build --configuration Release
           --collect:"XPlat Code Coverage"
+          --settings coverage.runsettings
           --results-directory ./coverage/Paarde.Presentation.Tests
 
       - name: Test Paarde.Avalonia.Tests
         run: dotnet test Paarde.Avalonia.Tests/Paarde.Avalonia.Tests.csproj --no-build --configuration Release
 
       # Each floor is checked against the line coverage of the project's own assembly, not the
-      # report's total (which also counts referenced assemblies). Floors sit a few points below
-      # the 2026-11-10 baseline (Core ~86%, Presentation ~81%) so the gate catches real
-      # regressions; raise them as coverage improves rather than loosening them. Paarde.Avalonia
+      # report's total (which also counts referenced assemblies). Both floors are 90%, measured
+      # without generated code (see coverage.runsettings); never loosen them. Paarde.Avalonia
       # has no floor: since Epic 30 moved its logic into Paarde.Presentation, it is views and
       # code-behind, which these unit tests aren't meant to cover.
       - name: Enforce coverage floor
@@ -60,7 +61,7 @@ jobs:
         run: |
           import glob, re, sys
 
-          floors = {"Paarde.Core": 83, "Paarde.Presentation": 77}
+          floors = {"Paarde.Core": 90, "Paarde.Presentation": 90}
           failed = False
 
           for assembly, floor in floors.items():
