@@ -29,6 +29,15 @@ public partial class ComposePanelControl : UserControl
     private void OnRootScrollViewerSizeChanged(object? sender, SizeChangedEventArgs e) =>
         RootGrid.MinHeight = Math.Max(0, e.NewSize.Height - RootGrid.Margin.Top - RootGrid.Margin.Bottom);
 
+    // Keeps the live agent output pinned to its newest text as it streams in.
+    private void OnAgentOutputTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (sender is TextBox box && box.Text is { } text)
+        {
+            box.CaretIndex = text.Length;
+        }
+    }
+
     private void OnPromptTextBoxTextChanged(object? sender, TextChangedEventArgs e)
     {
         // Bug fix: switching away from the Compose tab tears down this control (TabControl

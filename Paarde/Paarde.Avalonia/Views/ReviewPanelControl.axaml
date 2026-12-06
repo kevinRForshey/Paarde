@@ -29,6 +29,7 @@
                           ToolTip.Tip="Run `git add` on the files Apply Selected just wrote, so they already show as staged in your next git status." />
                 <Button Command="{Binding ApplySelectedCommand}" HorizontalAlignment="Stretch"
                          Classes="accent"
+                         IsVisible="{Binding $parent[views:ReviewPanelControl].ShowApplyButton}"
                          ToolTip.Tip="Write every selected change, across every file, to disk.">
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <ui:SymbolIcon Symbol="Checkmark" FontSize="14" />

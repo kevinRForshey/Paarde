@@ -5,6 +5,6 @@
              x:Class="Paarde.Avalonia.Views.ReviewView"
              x:DataType="vm:TutorialViewModel">
 
-    <views:ReviewPanelControl DataContext="{Binding}" />
+    <views:ReviewPanelControl DataContext="{Binding}" ShowApplyButton="False" />
 
 </UserControl>

@@ -9,5 +9,8 @@ public interface IWorkingDirectoryContext
 {
     event Action<string>? Changed;
 
+    // The last path passed to SetCurrent (empty until then).
+    string CurrentPath { get; }
+
     void SetCurrent(string workingDirectoryPath);
 }

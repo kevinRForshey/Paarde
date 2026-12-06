@@ -339,7 +339,16 @@ public partial class TutorialViewModel : ObservableRecipient
         // never run for a batch with nothing selected.
         if (result.AppliedCount > 0)
         {
-            await RunConfiguredBuildAndTestAsync(messageParts);
+            // Epic 35 R5.3: inside the guided flow the Test page runs the checks instead, so they
+            // never run twice for one apply.
+            if (DeferPostApplyChecksToFlow)
+            {
+                messageParts.Add("Flow_ChecksDeferredToTestPage".Resolve());
+            }
+            else
+            {
+                await RunConfiguredBuildAndTestAsync(messageParts);
+            }
         }
 
         ApplyStatusMessage = string.Join(" ", messageParts);
@@ -349,7 +358,18 @@ public partial class TutorialViewModel : ObservableRecipient
             "Tutorial_ApplySelectedResultTitle".Resolve(),
             ApplyStatusMessage,
             "Tutorial_ApplySelectedResultClose".Resolve());
+
+        if (result.AppliedCount > 0)
+        {
+            Applied?.Invoke(this, EventArgs.Empty);
+        }
     }
+
+    // Epic 35: raised after an apply that wrote at least one file (after the results dialog closes).
+    public event EventHandler? Applied;
+
+    // Set by the guided flow (FlowPageAdapterFactory); false keeps the Epic 12 post-apply checks.
+    public bool DeferPostApplyChecksToFlow { get; set; }
 
     // A hung build/test command must not hang the whole apply flow - mirrors the safety
     // property (not the UI) of Prompt_RunTimedOut's CLI-run timeout, but fixed rather than a second

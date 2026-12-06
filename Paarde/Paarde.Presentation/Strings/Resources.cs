@@ -154,6 +154,19 @@ public static class Resources
         ["SpecTodo_DeleteMessage"] = "Delete \"{0}\"?",
         ["SpecTodo_DeleteMessageWithChildren"] = "Delete \"{0}\" and its {1} sub-items?",
         ["SpecTodo_Delete"] = "Delete",
+        ["Flow_ChecksDeferredToTestPage"] = "Build and test checks run on the Test page.",
+        ["Flow_AutoAdvancedToTest"] = "Changes applied. Moved on to Test to check them.",
+        ["Flow_AutoAdvancedToSpec"] = "Folder opened. Moved on to the Spec step.",
+        ["Flow_CommitAnywayTitle"] = "Commit anyway?",
+        ["Flow_CommitAnywayMessage"] = "Some checks failed or spec items are still open. Continue to Git anyway?",
+        ["Flow_CommitAnywayConfirm"] = "Continue to Git",
+        ["Flow_Cancel"] = "Cancel",
+        ["Flow_PushTitle"] = "Push to the remote?",
+        ["Flow_PushMessage"] = "Push {0} to {1}? This publishes your commits. It is never a force push.",
+        ["Flow_PushConfirm"] = "Push",
+        ["Flow_DetectTitle"] = "Use detected checks?",
+        ["Flow_DetectMessage"] = "Paarde found these commands:\n\n{0}\n\nSave them as the build and test checks?",
+        ["Flow_DetectConfirm"] = "Use them",
     };
 
     public static string Resolve(this string resourceKey) =>

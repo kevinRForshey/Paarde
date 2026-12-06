@@ -93,14 +93,12 @@ public partial class ShellView : UserControl
         InsertFlowWizardMenuItemsIfNeededAsync();
     }
 
-    // FlowWizard mode adds Home (at the top) and Compose/Review (after ToDo) to
-    // EditorFocused mode's items - inserted here (rather than in XAML) since
-    // which set applies is a runtime setting, not something the Avalonia XAML compiler can branch
-    // on. Fire-and-forget async, same shape every other constructor-kickoff read in this codebase
-    // uses (e.g. PromptViewModel.LoadSavedStateAsync) rather than blocking the constructor on the
-    // read - NavigationViewService.GetSelectedItem re-reads NavigationViewControl.MenuItems live on
-    // every navigation, so the only effect of this resolving slightly after the first navigation is
-    // that navigation's selected-item highlight, which self-corrects on the next one.
+    // FlowWizard mode: the step rail is the one way to move between flow steps, so the nav pane
+    // doesn't list them again under different names (ToDo, Compose, Review, Test, Git). It shows a
+    // single "Guided flow" entry that returns to whichever flow page you were last on, plus the
+    // tools pages (Explorer, Terminal, History, Settings). Inserted here (rather than in XAML)
+    // since the mode is a runtime setting. Fire-and-forget async, same shape as the other
+    // constructor-kickoff reads in this codebase.
     private async void InsertFlowWizardMenuItemsIfNeededAsync()
     {
         var localSettingsService = App.GetService<ILocalSettingsService>();
@@ -110,22 +108,49 @@ public partial class ShellView : UserControl
             return;
         }
 
-        var homeItem = new NavigationViewItem { Content = "Home", IconSource = NavIconSources.Create(NavIcons.Home) };
-        NavigationHelper.SetNavigateTo(homeItem, typeof(MainViewModel).FullName);
-
-        var composeItem = new NavigationViewItem { Content = "Compose", IconSource = NavIconSources.Create(NavIcons.Compose) };
-        NavigationHelper.SetNavigateTo(composeItem, typeof(PromptViewModel).FullName);
-
-        var reviewItem = new NavigationViewItem { Content = "Review", IconSource = NavIconSources.Create(NavIcons.Review) };
-        NavigationHelper.SetNavigateTo(reviewItem, typeof(TutorialViewModel).FullName);
-
-        // specs/spec-working-set R1.2a: Home first, Compose and Review right after ToDo.
         var menuItems = NavigationViewControl.MenuItems;
-        var todoIndex = IndexOfNavItem(menuItems, typeof(SpecTodoViewModel).FullName);
-        var insertAt = todoIndex >= 0 ? todoIndex + 1 : menuItems.Count;
-        menuItems.Insert(insertAt, reviewItem);
-        menuItems.Insert(insertAt, composeItem);
-        menuItems.Insert(0, homeItem);
+        foreach (var stepPage in new[] { typeof(SpecTodoViewModel), typeof(TestViewModel), typeof(GitViewModel) })
+        {
+            var index = IndexOfNavItem(menuItems, stepPage.FullName);
+            if (index >= 0)
+            {
+                menuItems.RemoveAt(index);
+            }
+        }
+
+        _flowNavItem = new NavigationViewItem { Content = "Guided flow", IconSource = NavIconSources.Create(NavIcons.Home) };
+        UpdateFlowNavTarget();
+        menuItems.Insert(0, _flowNavItem);
+        ViewModel.FlowCoordinator.PropertyChanged += (_, _) => UpdateFlowNavTarget();
+        ViewModel.FlowCoordinator.StateChanged += (_, _) => UpdateFlowNavTarget();
+
+        // Highlight it right away if a flow page is already showing.
+        if (ViewModel.FlowCoordinator.ActivePage != null)
+        {
+            ViewModel.Selected = _flowNavItem;
+        }
+    }
+
+    private NavigationViewItem? _flowNavItem;
+    private string? _lastFlowPageKey;
+
+    // Points the "Guided flow" nav entry at the flow page last shown (e.g. Review, mid-Implement),
+    // or the current step's page before any flow page has been visited. Runs before the shell picks
+    // the selected nav item for a navigation, so the entry stays highlighted on every flow page.
+    private void UpdateFlowNavTarget()
+    {
+        if (_flowNavItem is null)
+        {
+            return;
+        }
+
+        if (ViewModel.FlowCoordinator.ActivePage != null && ViewModel.NavigationService.Frame?.GetPageViewModel() is { } pageViewModel)
+        {
+            _lastFlowPageKey = pageViewModel.GetType().FullName;
+        }
+
+        var step = ViewModel.FlowCoordinator.CurrentStep;
+        NavigationHelper.SetNavigateTo(_flowNavItem, _lastFlowPageKey ?? FlowCoordinator.PageKeyFor(step == Core.Flow.FlowStep.Done ? Core.Flow.FlowStep.Git : step));
     }
 
     private static int IndexOfNavItem(IList<object> menuItems, string? navigateTo)
@@ -188,6 +213,20 @@ public partial class ShellView : UserControl
         {
             Gesture = new KeyGesture(Key.O, KeyModifiers.Control | KeyModifiers.Shift),
             Command = ViewModel.SymbolQuickPickViewModel.OpenCommand,
+        });
+
+        // Epic 35 R2.4: Flow: Next Step / Previous Step. Next only fires a primary that just
+        // navigates (FlowFooterViewModel.NextStep), never one that applies, commits or pushes.
+        window.KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.Right, KeyModifiers.Control | KeyModifiers.Alt),
+            Command = ViewModel.FlowFooter.NextStepCommand,
+        });
+
+        window.KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.Left, KeyModifiers.Control | KeyModifiers.Alt),
+            Command = ViewModel.FlowFooter.PreviousStepCommand,
         });
     }
 

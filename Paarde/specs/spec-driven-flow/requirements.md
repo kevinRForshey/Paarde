@@ -17,6 +17,25 @@ Implement (only what's still open) ─▶ … ─▶ every item done
 Each page stays a separate tab. The loop connects them: each page hands the next one what it
 needs and has one obvious button for the next step.
 
+## Amended by Epic 35 (2026-12-05)
+
+`specs/guided-flow/` (Epic 35) extends this loop into Folder → Spec → Implement → **Test** →
+**Git**. Where the two specs disagree, Epic 35 wins:
+
+| Here | Changed by Epic 35 |
+| --- | --- |
+| R1.1 nav order | Flow / Tools nav groups in both modes, with Test and Git pages added (35 R1.2). |
+| R2 flow bar | Replaced by the flow rail and flow footer (35 R2). Primary buttons (R3.4, R4.6) move to the footer. |
+| R4.4 Build & test after apply | Replaced by the Test page's checks and Run checks on arrival (35 R5.1–R5.3). |
+| R4.6 "Verify in ToDo" | The next step after Apply is **Test** (35 R5). |
+| R5.1 verify banner | The verify list and banner live on the Test page; ToDo keeps the badges and This run filter (35 R5.4). |
+| R6.1 completion banner | Moved to the Git page's completion view (35 R6.9). |
+| R7.1 session-only state | Flow sessions are saved per working directory (35 R7). |
+| Non-goal "committing to git" | Covered by the Git page (35 R6). |
+| Open question 1 | Answered by 35 R1.4: both modes share one nav; the mode picks the startup page and the auto-advance default. |
+
+Tasks affected: see "Sequencing across Epics 33–35" in `specs/guided-flow/tasks.md`.
+
 ## Context and current state
 
 Confirmed by direct inspection, 2026-12-04:

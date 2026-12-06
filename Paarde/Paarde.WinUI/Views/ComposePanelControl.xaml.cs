@@ -40,6 +40,15 @@ public sealed partial class ComposePanelControl : UserControl
     private void OnRootScrollViewerSizeChanged(object sender, SizeChangedEventArgs e) =>
         RootGrid.MinHeight = Math.Max(0, e.NewSize.Height - RootGrid.Margin.Top - RootGrid.Margin.Bottom);
 
+    // Keeps the live agent output pinned to its newest text as it streams in.
+    private void OnAgentOutputTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is TextBox box)
+        {
+            box.SelectionStart = box.Text.Length;
+        }
+    }
+
     private void OnPromptTextBoxTextChanged(object sender, TextChangedEventArgs e)
     {
         // Avalonia's bug fix carried over: the host can clear DataContext before the TextBox's

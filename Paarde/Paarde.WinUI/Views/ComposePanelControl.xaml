@@ -8,8 +8,8 @@
 
     <!-- Port of Paarde.Avalonia's ComposePanelControl (Epic 25, T9). DataContext is a
          PromptViewModel supplied by the host (PromptView now, the Assistant panel in F31.7);
-         code-behind mirrors it into ViewModel for x:Bind. Avalonia's PromptView duplicates this
-         body - here PromptView just hosts this control instead. -->
+         code-behind mirrors it into ViewModel for x:Bind. The guided flow's Compose page
+         (PromptView) has its own simplified layout, as in Avalonia. -->
     <!-- Scrolls when the panel is too short for everything (Explorer's Assistant panel); otherwise
          the prompt box's * row was squeezed to nothing. Code-behind keeps RootGrid at least the
          viewport's height, so on a tall page the prompt box still fills the spare space. -->
@@ -20,6 +20,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -260,7 +261,28 @@
             </ScrollViewer>
         </Expander>
 
-        <Grid Grid.Row="7" Margin="0,4,0,0">
+        <!-- The agent's live output: streams in as soon as a run starts and keeps the final
+             output (or error) afterwards. Shows only the response's tutorial/answer
+             text, never the raw JSON. -->
+        <Expander Grid.Row="7"
+                  Margin="0,8,0,0"
+                  Header="Agent output"
+                  IsExpanded="True"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch"
+                  Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowAgentOutput), Mode=OneWay}">
+            <TextBox Text="{x:Bind ViewModel.AgentOutputText, Mode=OneWay}"
+                     PlaceholderText="Waiting for the agent's explanation…"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MinHeight="120"
+                     MaxHeight="280"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     TextChanged="OnAgentOutputTextChanged" />
+        </Expander>
+
+        <Grid Grid.Row="8" Margin="0,4,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />

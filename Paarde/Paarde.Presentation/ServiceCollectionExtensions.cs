@@ -3,11 +3,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Paarde.Core.Contracts.Services;
+using Paarde.Core.Git;
 using Paarde.Core.Services;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation;
 
@@ -168,6 +170,21 @@ public static class ServiceCollectionExtensions
         // every other page-scoped view model above, since it isn't reachable from outside
         // navigation the way AssistantPanelViewModel/TutorialViewModel are.
         services.AddTransient<MainViewModel>();
+
+        // Epic 35: the guided flow. The coordinator, rail, footer and the Test/Git pages are
+        // singletons so the flow's state (step, run number, check results) survives navigation.
+        services.AddSingleton<IGitCli, GitCli>();
+        services.AddSingleton<IGitService, GitService>();
+        services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
+        services.AddSingleton<IPromptLauncher>(sp => sp.GetRequiredService<PromptViewModel>());
+        services.AddSingleton<IFlowPageAdapterFactory, FlowPageAdapterFactory>();
+        services.AddSingleton<FlowCoordinator>();
+        services.AddSingleton<IFlowCoordinator>(sp => sp.GetRequiredService<FlowCoordinator>());
+        services.AddSingleton<FlowRailViewModel>();
+        services.AddSingleton<FlowFooterViewModel>();
+        services.AddSingleton<FlowGuideViewModel>();
+        services.AddSingleton<TestViewModel>();
+        services.AddSingleton<GitViewModel>();
 
         return services;
     }

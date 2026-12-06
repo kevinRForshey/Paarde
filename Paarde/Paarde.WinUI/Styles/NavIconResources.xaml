@@ -18,4 +18,6 @@
     <x:String x:Key="NavIcon.Terminal">&#xEB8E;</x:String>
     <x:String x:Key="NavIcon.History">&#xE8B3;</x:String>
     <x:String x:Key="NavIcon.Settings">&#xE8B8;</x:String>
+    <x:String x:Key="NavIcon.Test">&#xF0C5;</x:String>
+    <x:String x:Key="NavIcon.Git">&#xEAF5;</x:String>
 </ResourceDictionary>

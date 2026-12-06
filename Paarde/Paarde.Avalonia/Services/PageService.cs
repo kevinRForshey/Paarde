@@ -24,6 +24,8 @@ public class PageService : IPageService
         // FlowWizard mode's Home/Review pages.
         Configure<MainViewModel, MainView>();
         Configure<TutorialViewModel, ReviewView>();
+        Configure<TestViewModel, TestView>();
+        Configure<GitViewModel, GitView>();
     }
 
     public Type GetPageType(string key)

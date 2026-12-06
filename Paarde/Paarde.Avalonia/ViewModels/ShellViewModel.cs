@@ -4,7 +4,10 @@ using Paarde.Avalonia.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using FluentAvalonia.UI.Navigation;
+using Paarde.Avalonia.Helpers;
+using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Avalonia.ViewModels;
 
@@ -70,6 +73,27 @@ public partial class ShellViewModel : ObservableRecipient
         get;
     }
 
+    // Epic 35: the guided flow's step rail (above the page) and Back/Next footer (below it).
+    public FlowRailViewModel FlowRail
+    {
+        get;
+    }
+
+    public FlowFooterViewModel FlowFooter
+    {
+        get;
+    }
+
+    // The guidance band under the rail: step title, what to do here, sub-stage progress.
+    public FlowGuideViewModel FlowGuide
+    {
+        get;
+    }
+
+    public IFlowCoordinator FlowCoordinator => _flowCoordinator;
+
+    private readonly IFlowCoordinator _flowCoordinator;
+
     public ShellViewModel(
         IFrameNavigationService navigationService,
         INavigationViewService navigationViewService,
@@ -78,8 +102,16 @@ public partial class ShellViewModel : ObservableRecipient
         WorkbenchDockViewModel workbenchDockViewModel,
         QuickOpenViewModel quickOpenViewModel,
         CommandPaletteViewModel commandPaletteViewModel,
-        SymbolQuickPickViewModel symbolQuickPickViewModel)
+        SymbolQuickPickViewModel symbolQuickPickViewModel,
+        IFlowCoordinator flowCoordinator,
+        FlowRailViewModel flowRail,
+        FlowFooterViewModel flowFooter,
+        FlowGuideViewModel flowGuide)
     {
+        FlowGuide = flowGuide;
+        _flowCoordinator = flowCoordinator;
+        FlowRail = flowRail;
+        FlowFooter = flowFooter;
         NavigationService = navigationService;
         NavigationService.Navigated += OnNavigated;
         NavigationViewService = navigationViewService;
@@ -99,6 +131,10 @@ public partial class ShellViewModel : ObservableRecipient
     private void OnNavigated(object sender, NavigationEventArgs e)
     {
         IsBackEnabled = NavigationService.CanGoBack;
+
+        // Epic 35: tell the flow which page is showing, so the rail, footer and current step follow
+        // navigation from anywhere (nav pane, palette, Back) - not just the flow's own buttons.
+        _flowCoordinator.SetActivePage(NavigationService.Frame?.GetPageViewModel());
 
         if (e.SourcePageType == typeof(SettingsView))
         {

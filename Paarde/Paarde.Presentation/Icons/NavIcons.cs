@@ -21,6 +21,8 @@ public static class NavIcons
     public const string Terminal = "";    // terminal
     public const string History = "";     // history
     public const string Settings = "";    // settings
+    public const string Test = "";        // fact_check
+    public const string Git = "";         // commit
 
     // Ligature name for each constant above, used by NavIconsTests to look the codepoint up.
     public static IReadOnlyDictionary<string, string> SymbolNames { get; } = new Dictionary<string, string>
@@ -34,5 +36,7 @@ public static class NavIcons
         [nameof(Terminal)] = "terminal",
         [nameof(History)] = "history",
         [nameof(Settings)] = "settings",
+        [nameof(Test)] = "fact_check",
+        [nameof(Git)] = "commit",
     };
 }

@@ -3341,6 +3341,19 @@ adds a note for the next run, and the loop repeats until the spec is finished. F
 
 ---
 
+### EPIC 35 — Guided flow: Folder → Spec → Implement → Test → Git *(P1)*
+
+*Why: even with Epic 34's loop, the pages still feel separate, testing is split between a
+post-apply toggle and ToDo's verify banner, and the work ends with uncommitted files. This epic
+turns the app into one guided flow: a flow rail and footer on every flow page, with one primary
+next action and auto-advance; Home as the "open folder / resume" step; a **Test** page that runs
+the project's checks, verifies the agent's claimed items, and recommends what to do next (fix and
+re-implement, rework the spec, or continue); agent-assisted spec drafting and revision fed by test
+findings; and a new **Git** page (branch, stage, commit, push, optional PR; never destructive).
+Flow sessions are saved per folder so a flow can be resumed. Full spec: `specs/guided-flow/`.*
+
+---
+
 ## 4. Suggested execution order
 
 1. **Epic 1** — one codebase, or everything after this costs double.
@@ -3463,3 +3476,6 @@ adds a note for the next run, and the loop repeats until the spec is finished. F
 34. **Epic 34** — Spec-driven flow: Implement tab and the Specs → ToDo → Implement → Verify loop,
     with agent-claimed items verified by the user. Builds on Epic 33. Full spec:
     `specs/spec-driven-flow/`. Not started.
+35. **Epic 35** — Guided flow: flow rail and footer, Test page (checks + verify + outcome), rework
+    loop with agent spec revision, and a Git page to finish. Amends Epic 34; build order across
+    Epics 33–35 is in `specs/guided-flow/tasks.md`. Full spec: `specs/guided-flow/`. Not started.

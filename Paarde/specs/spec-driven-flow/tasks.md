@@ -2,6 +2,12 @@
 
 Depends on Epic 33 (`specs/spec-working-set/tasks.md`) being done through T15.
 
+> **Amended by Epic 35 (2026-12-05):** don't build T8's "Build & test after apply" toggle, T9's
+> `FlowBarViewModel`, or the verify / completion banners in T7, T11 and T12. Epic 35
+> (`specs/guided-flow/`) replaces them with the flow rail and footer, the Test page and the Git
+> page's completion view. Build order: `specs/guided-flow/tasks.md`, "Sequencing across Epics
+> 33–35".
+
 ## Epic: Core
 
 - [ ] T1 `ImplementationRequest` / `ImplementationItem`; `SpecItemIdAssigner` with claim lookup

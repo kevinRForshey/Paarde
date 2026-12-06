@@ -9,6 +9,8 @@ checklist
 terminal
 history
 settings
+fact_check
+commit
 # Reserve: Epic 34's Implement tab, and common in-page actions
 construction
 folder

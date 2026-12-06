@@ -1,0 +1,163 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:conv="using:Avalonia.Data.Converters"
+             xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:models="using:Paarde.Core.Models"
+             x:Class="Paarde.Avalonia.Views.GitView"
+             x:DataType="vm:GitViewModel">
+
+    <!-- Epic 35 R6: the last step - branch, changes, diff, commit message, push, finish. -->
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+        <Style Selector="TextBlock.status-letter">
+            <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,monospace" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <!-- Finished -->
+        <StackPanel IsVisible="{Binding IsFinished}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MaxWidth="520"
+                    Spacing="12">
+            <TextBlock Text="✓" FontSize="48" HorizontalAlignment="Center"
+                       Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+            <TextBlock Text="Flow complete" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding FinishedSummary}" TextWrapping="Wrap" TextAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
+                <Button Classes="accent" Content="Start the next spec →" Command="{Binding StartNextSpecCommand}" />
+                <Button Content="Back to Home" Command="{Binding BackToHomeCommand}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Not a repository -->
+        <StackPanel IsVisible="{Binding IsNotRepository}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MaxWidth="520"
+                    Spacing="12">
+            <TextBlock Text="This folder isn't a git repository" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock TextWrapping="Wrap"
+                       Text="Initialize one to track the changes this flow made. Nothing is committed until you say so." />
+            <Button Classes="accent" HorizontalAlignment="Left" Content="Initialize a git repository" Command="{Binding InitRepositoryCommand}" />
+        </StackPanel>
+
+        <!-- Repository -->
+        <Grid Margin="16" RowDefinitions="Auto,Auto,*" IsVisible="{Binding ShowRepository}">
+            <!-- Branch bar -->
+            <Border Grid.Row="0" Classes="card">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Text="{Binding BranchName}" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding UpstreamText}" Opacity="0.7" FontSize="12" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                                IsVisible="{Binding CanSuggestBranch}">
+                        <TextBlock Text="New branch:" VerticalAlignment="Center" Opacity="0.75" />
+                        <TextBox Text="{Binding BranchSuggestion}" MinWidth="200" FontFamily="Cascadia Mono,Consolas,monospace" />
+                        <Button Content="Create &amp; switch" Command="{Binding CreateBranchCommand}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <Button Content="Push…" Command="{Binding PushCommand}" IsVisible="{Binding CanPush}" />
+                        <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Row="1">
+                <ui:InfoBar Margin="0,8,0,0"
+                            Message="{Binding StatusMessage}"
+                            Severity="Error"
+                            IsOpen="{Binding ShowStatusError}"
+                            IsClosable="False" />
+                <ui:InfoBar Margin="0,8,0,0"
+                            Message="{Binding StatusMessage}"
+                            Severity="Success"
+                            IsOpen="{Binding ShowStatusSuccess}"
+                            IsClosable="False" />
+            </StackPanel>
+
+            <Grid Grid.Row="2" Margin="0,8,0,0" ColumnDefinitions="320,8,*">
+                <!-- Changes + commit message -->
+                <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding ChangesSummary}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="1" Margin="6,0,0,0" Content="Stage all" Command="{Binding StageAllCommand}" />
+                        <Button Grid.Column="2" Margin="6,0,0,0" Content="Unstage all" Command="{Binding UnstageAllCommand}" />
+                    </Grid>
+                    <Border Grid.Row="1" Classes="card" Padding="4">
+                        <ListBox ItemsSource="{Binding Changes}" SelectedItem="{Binding SelectedChange}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GitChangeRowViewModel">
+                                    <Grid ColumnDefinitions="Auto,Auto,*" ToolTip.Tip="{Binding Path}">
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsStaged}" MinWidth="0" Padding="0"
+                                                  ToolTip.Tip="Staged for commit" />
+                                        <TextBlock Grid.Column="1" Classes="status-letter" Margin="6,0" Text="{Binding StatusLetter}" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FileName}" />
+                                            <TextBlock Text="{Binding Directory}" Opacity="0.6" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                    <StackPanel Grid.Row="2" Margin="0,8,0,0" Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Commit message" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Reset to draft" Command="{Binding ResetMessageCommand}" />
+                        </Grid>
+                        <TextBox Text="{Binding CommitMessage}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MinHeight="120"
+                                 MaxHeight="220"
+                                 FontFamily="Cascadia Mono,Consolas,monospace" />
+                        <TextBlock Text="{Binding SubjectLengthText}" FontSize="12" Opacity="0.7" />
+                        <TextBlock Text="The subject line is longer than 72 characters." FontSize="12"
+                                   Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                   IsVisible="{Binding SubjectTooLong}" />
+                        <Button Classes="accent" HorizontalAlignment="Stretch" Content="Commit staged files" Command="{Binding CommitCommand}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Diff -->
+                <Border Grid.Column="2" Classes="card">
+                    <Grid RowDefinitions="Auto,*">
+                        <TextBlock Text="{Binding DiffHeader}" FontWeight="SemiBold" Margin="4,0,0,8" />
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding DiffLines}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:DiffLine">
+                                        <Border Background="{Binding Kind, Converter={StaticResource DiffLineKindToBackgroundConverter}}">
+                                            <TextBlock FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12">
+                                                <Run Text="{Binding Prefix}" />
+                                                <Run Text="{Binding Text}" />
+                                            </TextBlock>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>
