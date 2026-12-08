@@ -184,14 +184,15 @@ IsDrafting)`:
 
 | State | Headline | Primary |
 |---|---|---|
-| No specs | "What do you want to build?" | Draft requirements with agent |
-| Drafting | "The agent is writing the {phase}…" | Cancel |
+| No specs / New spec | "Describe the feature you want to build." | Draft requirements with agent → (secondary in the panel: Write it myself, Quick spec) |
+| Drafting | "The agent is writing the {phase}…" | Stop |
+| Proposal to review | "Check the agent's changes to the {phase} for {name}." | Accept the changes ✓ (the card also has Discard) |
 | Editing a phase | "Editing the {phase} for {name}." | Save the {phase} |
 | Phase locked | (phase headline) | Approve the {phase} ✓, disabled; `FlowHelp` = `LockedReason` |
-| Phase Missing, unlocked | "Write the {phase} for {name}." | Draft {phase} with agent (Phase B: **Write the {phase} →**, which starts from the template and opens the editor) |
+| Phase Missing, unlocked | "Write the {phase} for {name}." | Draft the {phase} with agent → (Try again after a failed draft, with the error in `FlowHelp`; without a project folder, Write the {phase} →, which starts from the template) |
 | Phase Draft / Changed | "Review the {phase} for {name}." | Approve {phase} ✓ |
 | Phase Approved, needs review | "Review the {phase} for {name}." | Approve {phase} again ✓ |
-| Phase Approved, next phase exists | "{Phase} approved." | {Next phase} → (selects it; drafts if Missing) |
+| Phase Approved, next phase exists | "{Phase} approved." | Draft the {next} with agent → when it's Missing (selects it and drafts, R3.6); otherwise {Next phase} → |
 | Tasks Approved (or Changed), open items | "Ready to build {name}." | Build N tasks → (Changed tasks still build; `FlowHelp` warns) |
 | Tasks all done | "Every task in {name} is done." | Test it → |
 | Tasks can't build | (phase headline) | Build, disabled; `FlowHelp` = `BuildBlockedReason` |
@@ -206,18 +207,22 @@ remembered in `FlowSettingsKeys.LastSpecByFolder`.
 
 ### Drafting (`SpecPrompts`, R4)
 
-`SpecPrompts.Requirements(name, description)`, `.Design(name, requirementsText)`,
-`.Tasks(name, requirementsText, designText)` and `.Revise(phase, currentText, instruction,
-upstreamTexts)`. Each asks for **one file** at a given relative path, and each embeds the template
+`SpecPrompts.Requirements(name, description, path)`, `.Design(name, requirementsText, path)`,
+`.Tasks(name, requirementsText?, designText?, path)`, `.QuickTasks(description, path)` (Quick spec)
+and `.Revise(phase, name, currentText, instruction, upstream, path)`. Each asks for **one file** at a given relative path, and each embeds the template
 skeleton from R9.5 (`SpecTemplates`), so drafts and hand-written specs share a shape. Upstream
 documents are included in full up to 60 KB each, and truncated with a marker beyond that.
 
 The draft path reuses `SpecStepViewModel.DraftSpecAsync`'s mechanism: a `PromptLaunchRequest` with
 `AutoRun: false`, run, take the first `.md` proposal from `IPromptResultStore`, then clear the
-store and prompt (R4.4). It's extracted into `SpecDraftRunner.RunAsync(prompt, folder, ct) →
-(string? content, string? error)` so all three phases and Revise share it. A run whose proposal
-targets an existing file returns that file's *proposed full content*: `edits` are applied in
-memory through the existing `ProposedFileChange` content, never written by the runner.
+store and prompt (R4.4). It's extracted into `SpecDraftRunner.RunAsync(prompt, folder, targetPath) → SpecDraftResult(Content,
+Error, Cancelled)` so all three phases, Revise and Quick spec share it. It prefers the proposal for
+the target path and falls back to the first `.md` one. A run whose proposal targets an existing
+file returns that file's *proposed full content*: `edits` are applied in memory through the
+existing `ProposedFileChange` content, never written by the runner. `SpecWorkspaceViewModel.DraftAsync`
+runs one draft at a time (`DraftingPhase`); while it runs the phase bar is disabled. Stop cancels
+without an error; a failed draft shows its reason with Try again (R4.5). A revision that comes back
+unchanged says so instead of showing an empty diff.
 
 - File missing → write it and show it as Draft.
 - File exists (a re-draft) or Revise → show a diff (the existing `DiffBuilder` with the inline diff

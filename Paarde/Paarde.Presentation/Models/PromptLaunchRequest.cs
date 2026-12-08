@@ -1,3 +1,5 @@
+using Paarde.Core.Models;
+
 namespace Paarde.Presentation.Models;
 
 // Navigation parameter from the History page to the Prompt page, to re-run or fork a past
@@ -9,9 +11,11 @@ namespace Paarde.Presentation.Models;
 //
 // SummaryTitle/SummaryItems are the guided flow's plain-language version of the request ("Build 3
 // items from login-page" plus the items), which the Build step shows instead of the raw prompt.
+// Kind is recorded on the RunSession, so spec drafts (R4.4) are labelled in History.
 public record PromptLaunchRequest(
     string PromptText,
     string WorkingDirectoryPath,
     bool AutoRun,
     string? SummaryTitle = null,
-    IReadOnlyList<string>? SummaryItems = null);
+    IReadOnlyList<string>? SummaryItems = null,
+    RunKind Kind = RunKind.Build);

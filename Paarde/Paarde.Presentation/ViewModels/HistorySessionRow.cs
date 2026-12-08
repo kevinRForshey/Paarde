@@ -14,7 +14,10 @@ public record HistorySessionRow(RunSession Session, string DisplayText)
     public static HistorySessionRow From(RunSession session)
     {
         var timestamp = session.StartedAt.ToLocalTime().ToString("g");
-        var displayText = string.Format("History_SessionRow".Resolve(), timestamp, Excerpt(session.UserPromptText), session.FileCount);
+        // specs/sdd-workflow R4.4: a spec draft isn't a code change, so it's labelled as one.
+        var displayText = session.Kind == RunKind.SpecDraft
+            ? string.Format("History_SpecDraftRow".Resolve(), timestamp, Excerpt(session.UserPromptText))
+            : string.Format("History_SessionRow".Resolve(), timestamp, Excerpt(session.UserPromptText), session.FileCount);
 
         return new HistorySessionRow(session, displayText);
     }

@@ -195,6 +195,41 @@ public class RunSessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void RecordRun_PersistsTheKind_BuildByDefault()
+    {
+        _store.RecordRun("prompt", "raw output", "user prompt");
+        Assert.Equal(RunKind.Build, ReadOnlySessionFile().Kind);
+
+        File.Delete(Assert.Single(SessionFiles()));
+        _store.RecordRun("draft", "raw output", "user prompt", RunKind.SpecDraft);
+        Assert.Equal(RunKind.SpecDraft, ReadOnlySessionFile().Kind);
+    }
+
+    // specs/sdd-workflow R4.4: a spec draft is never restored as the run to review.
+    [Fact]
+    public void RestoreLastSession_SkipsSpecDraftRuns()
+    {
+        _promptResultStore.SetResult("build tutorial", Array.Empty<ProposedFileChangeViewModel>(), "/build");
+        _store.RecordRun("build prompt", "out", "build");
+        _promptResultStore.SetResult("draft tutorial", Array.Empty<ProposedFileChangeViewModel>(), "/draft");
+        _store.RecordRun("draft prompt", "out", "draft", RunKind.SpecDraft);
+
+        var fresh = new PromptResultStore();
+        var restored = new RunSessionStore(new FileService(), fresh, new ApplyHistoryLog(), _sessionsFolder).RestoreLastSession();
+
+        Assert.Equal("build prompt", restored!.Prompt);
+        Assert.Equal("/build", fresh.WorkingDirectoryPath);
+    }
+
+    [Fact]
+    public void RestoreLastSession_OnlySpecDrafts_ReturnsNull()
+    {
+        _store.RecordRun("draft prompt", "out", "draft", RunKind.SpecDraft);
+
+        Assert.Null(new RunSessionStore(new FileService(), new PromptResultStore(), new ApplyHistoryLog(), _sessionsFolder).RestoreLastSession());
+    }
+
+    [Fact]
     public void RestoreLastSession_RestoresFileContentAndHunkSelection()
     {
         var file = new ProposedFileChangeViewModel("a.cs", "proposed", "original")

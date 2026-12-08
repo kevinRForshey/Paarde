@@ -19,6 +19,14 @@ public record RunSessionFile(
     bool WholeFileSelected,
     IReadOnlyList<RunSessionHunk> Hunks);
 
+// What a run was for. specs/sdd-workflow R4.4: a spec draft isn't a code change, so History labels
+// it and startup doesn't restore it into Review. Sessions saved before this existed are Build.
+public enum RunKind
+{
+    Build,
+    SpecDraft,
+}
+
 // A durable, on-disk snapshot of one prompt run: the exact prompt sent, the CLI's raw
 // output, the parsed tutorial/files (with their current selections), and the apply-history entries
 // recorded against this run so far. Written by IRunSessionStore.RecordRun right after a run
@@ -43,7 +51,8 @@ public record RunSession(
     string Tutorial,
     IReadOnlyList<RunSessionFile> Files,
     IReadOnlyList<ApplyHistoryEntry> ApplyLog,
-    string UserPromptText = "")
+    string UserPromptText = "",
+    RunKind Kind = RunKind.Build)
 {
     // Derived, not persisted-for-a-reason data - mirrors ApplyHistoryEntry.FileCount - for the
     // History page's master list to show without the view having to know Files is a list.

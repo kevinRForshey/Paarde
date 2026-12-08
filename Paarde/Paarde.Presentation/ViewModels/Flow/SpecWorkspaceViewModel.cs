@@ -3,12 +3,15 @@ using Paarde.Core.Contracts.Services;
 using Paarde.Core.Specs;
 using Paarde.Core.SpecTodo;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Services;
 
 namespace Paarde.Presentation.ViewModels.Flow;
 
 // specs/sdd-workflow T9, T11: the spec open in the Spec step. Holds its spec.json status and gate
 // result, one SpecPhaseViewModel per phase, and a folder watcher so edits made outside Paarde show
 // up (as Changed) without reopening. Approve / Unapprove / ConvertToFull write spec.json.
+// T16: drafts and revisions run through Drafter, one at a time; while one runs the phase bar is
+// disabled (R3.8).
 public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposable
 {
     private readonly IDialogService _dialogs;
@@ -18,6 +21,13 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
 
     [ObservableProperty]
     private SpecPhaseViewModel selectedPhase;
+
+    // The phase the agent is drafting or revising right now, if any.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDrafting), nameof(CanSelectPhase), nameof(DraftingText))]
+    private SpecPhase? draftingPhase;
+
+    private bool _draftingIsRevision;
 
     public SpecWorkspaceViewModel(
         SpecFolder spec,
@@ -34,10 +44,12 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
         selectedPhase = Phases[^1];
         foreach (var phase in Phases)
         {
-            // Entering or leaving edit mode changes what the Spec step's big button does.
+            // Entering or leaving edit mode, a proposal to review, or a failed draft changes what the
+            // Spec step's big button does.
             phase.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(SpecPhaseViewModel.IsEditing))
+                if (e.PropertyName is nameof(SpecPhaseViewModel.IsEditing) or nameof(SpecPhaseViewModel.ProposedText)
+                    or nameof(SpecPhaseViewModel.DraftError))
                 {
                     Changed?.Invoke(this, EventArgs.Empty);
                 }
@@ -89,8 +101,40 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
 
     public SpecPhaseViewModel this[SpecPhase phase] => Phases[(int)phase];
 
+    // Runs drafts and revisions; null where there's no agent (then only Write it myself is offered).
+    public SpecDraftRunner? Drafter { get; init; }
+
+    // The project folder the agent runs in.
+    public string? ProjectFolder { get; init; }
+
+    // What the user said the feature is, for drafting a new spec's requirements (or a quick spec's
+    // tasks).
+    public string Description { get; set; } = string.Empty;
+
+    public bool IsDrafting => DraftingPhase is not null;
+
+    // R3.8: the phase bar is disabled while the agent works.
+    public bool CanSelectPhase => !IsDrafting;
+
+    public bool CanDraft => Drafter is not null && ProjectFolder is not null && Spec.FolderPath is not null && Kind != SpecKind.SingleDocument;
+
+    // "The agent is writing the design…" / "The agent is revising the requirements…".
+    public string? DraftingText => DraftingPhase is { } phase
+        ? $"The agent is {(_draftingIsRevision ? "revising" : "writing")} the {SpecPhaseViewModel.PhaseTitle(phase).ToLowerInvariant()}…"
+        : null;
+
     // The phase bar hides phases a quick spec or single document doesn't have (R2.9).
     public IEnumerable<SpecPhaseViewModel> VisiblePhases => Phases.Where(p => !p.IsSkipped);
+
+    partial void OnDraftingPhaseChanged(SpecPhase? value)
+    {
+        foreach (var phase in Phases)
+        {
+            phase.OnDraftingChanged();
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     partial void OnSelectedPhaseChanged(SpecPhaseViewModel? oldValue, SpecPhaseViewModel newValue)
     {
@@ -148,6 +192,89 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
         return null;
     }
 
+    // R4.1–R4.3, R4.5: has the agent draft the phase (instruction null) or revise it. A new file is
+    // written and shows as Draft; a document that already exists is never overwritten here: the
+    // result is shown as a diff to accept or discard. Errors land on the phase. Returns whether the
+    // agent produced a document.
+    internal async Task<bool> DraftAsync(SpecPhaseViewModel target, string? instruction)
+    {
+        var phase = target.Phase;
+        if (IsDrafting || !CanDraft || Spec.PathFor(phase) is not { } path)
+        {
+            return false;
+        }
+
+        var current = SpecGate.ReadFileOrNull(path);
+        if (instruction is not null && current is null)
+        {
+            return false;
+        }
+
+        var prompt = BuildPrompt(phase, path, current, instruction);
+        target.DraftError = null;
+        _draftingIsRevision = instruction is not null;
+        DraftingPhase = phase;
+        SpecDraftResult result;
+        try
+        {
+            result = await Drafter!.RunAsync(prompt, ProjectFolder!, path);
+        }
+        finally
+        {
+            DraftingPhase = null;
+        }
+
+        if (!result.Succeeded)
+        {
+            // Stopping is the user's choice, not an error: the phase goes back to how it was.
+            target.DraftError = result.Cancelled ? null : result.Error;
+            return false;
+        }
+
+        current = SpecGate.ReadFileOrNull(path);
+        if (current is null)
+        {
+            if (WritePhase(phase, result.Content!) is { } error)
+            {
+                target.DraftError = error;
+                return false;
+            }
+
+            return true;
+        }
+
+        if (current.ReplaceLineEndings() == result.Content!.ReplaceLineEndings())
+        {
+            target.DraftError = "The agent's version is the same as the current one.";
+            return false;
+        }
+
+        target.ShowProposal(current, result.Content!);
+        return true;
+    }
+
+    public void CancelDraft() => Drafter?.Cancel();
+
+    private string BuildPrompt(SpecPhase phase, string path, string? current, string? instruction)
+    {
+        var relative = Path.GetRelativePath(ProjectFolder!, path).Replace('\\', '/');
+        var requirements = Spec.PathFor(SpecPhase.Requirements) is { } r ? SpecGate.ReadFileOrNull(r) : null;
+        var design = Spec.PathFor(SpecPhase.Design) is { } d ? SpecGate.ReadFileOrNull(d) : null;
+        if (instruction is not null)
+        {
+            return SpecPrompts.Revise(phase, Spec.Name, current!, instruction, SpecPrompts.UpstreamFor(phase, requirements, design), relative);
+        }
+
+        return phase switch
+        {
+            SpecPhase.Requirements => SpecPrompts.Requirements(Spec.Name, Description, relative),
+            SpecPhase.Design => SpecPrompts.Design(Spec.Name, requirements ?? string.Empty, relative),
+            _ when Kind == SpecKind.Quick && !string.IsNullOrWhiteSpace(Description) => SpecPrompts.QuickTasks(Description, relative),
+            _ when Kind == SpecKind.Quick => SpecPrompts.Tasks(Spec.Name, null, null, relative),
+            _ => SpecPrompts.Tasks(Spec.Name, requirements, design, relative),
+        };
+    }
+
     // R2.2, R2.5, R5.3: records the phase's current content hash in spec.json. Asks first when an
     // earlier phase changed after approval, or when Tasks leave requirements uncovered. Returns
     // whether the phase was approved.
@@ -155,7 +282,7 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
     {
         Reload();
         var state = Gate[phase];
-        if (Kind == SpecKind.SingleDocument || Spec.FolderPath is not { } folder || state.IsLocked ||
+        if (IsDrafting || Kind == SpecKind.SingleDocument || Spec.FolderPath is not { } folder || state.IsLocked ||
             !SpecPhaseViewModel.IsApprovable(state) ||
             Spec.PathFor(phase) is not { } path || SpecGate.ReadFileOrNull(path) is not { } text)
         {

@@ -5,6 +5,7 @@
              xmlns:models="using:Paarde.Presentation.Models"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:Paarde.Avalonia.Controls"
+             xmlns:core="using:Paarde.Core.Models"
              x:Class="Paarde.Avalonia.Views.SpecStepView"
              x:DataType="vm:SpecStepViewModel">
 
@@ -54,12 +55,16 @@
     <ScrollViewer>
         <StackPanel Margin="24,16" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
 
-            <!-- Describe a feature: the agent drafts a task list, or start with requirements. -->
+            <!-- New spec (R3.7): the footer's Draft requirements with agent is the main way in; Write it
+                 myself starts from the requirements template, and Quick spec goes straight to tasks. -->
             <Border Classes="card" IsVisible="{Binding ShowDescribe}">
                 <StackPanel Spacing="12">
                     <TextBlock Text="What do you want to build?" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock Classes="muted"
-                               Text="Describe it in a few sentences, the way you'd explain it to a colleague. The agent turns it into a list of small tasks you can read and change before anything is built. For something bigger, write it yourself: you start with the requirements, then the design, then the tasks." />
+                               Text="Describe it in a few sentences, the way you'd explain it to a colleague. The agent writes the requirements for you to check, then the design, then the tasks. You approve each one before the next." />
+                    <TextBox Text="{Binding SpecName}"
+                             AutomationProperties.Name="Spec name"
+                             Watermark="Name (optional), e.g. csv-to-json" />
                     <TextBox Text="{Binding FeatureDescription}"
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
@@ -67,7 +72,10 @@
                              AutomationProperties.Name="Feature description"
                              Watermark="e.g. A command-line tool that converts CSV files to JSON, with an option to pick the columns." />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="Write it myself (requirements first)" Command="{Binding WriteSpecMyselfCommand}" />
+                        <Button Content="Write it myself" Command="{Binding WriteSpecMyselfCommand}"
+                                ToolTip.Tip="Start from the requirements template and write it yourself." />
+                        <Button Content="Quick spec (just tasks)" Command="{Binding DraftSpecCommand}"
+                                ToolTip.Tip="For something small: the agent writes a task list straight away, with no requirements or design." />
                         <Button Content="Cancel" Command="{Binding CancelNewSpecCommand}" IsVisible="{Binding HasSpecs}" />
                     </StackPanel>
                     <TextBlock Text="{Binding DraftError}" TextWrapping="Wrap"
@@ -80,7 +88,14 @@
             <Border Classes="card" IsVisible="{Binding IsDrafting}">
                 <StackPanel Spacing="10">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="The agent is writing your spec…" FontSize="16" VerticalAlignment="Center" />
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="The agent is writing your task list…" FontSize="16" />
+                            <TextBlock Classes="muted" FontSize="12">
+                                <Run Text="{Binding Prompt.ElapsedTimeDisplay}" />
+                                <Run Text="  " />
+                                <Run Text="{Binding Prompt.StreamProgressDisplay}" />
+                            </TextBlock>
+                        </StackPanel>
                         <Button Grid.Column="1" Content="Stop" Command="{Binding CancelDraftCommand}" />
                     </Grid>
                     <ProgressBar IsIndeterminate="True" />
@@ -125,6 +140,7 @@
                             <Button Classes="phase"
                                     Classes.selected="{Binding IsSelected}"
                                     Command="{Binding SelectCommand}"
+                                    IsEnabled="{Binding CanSelect}"
                                     AutomationProperties.Name="{Binding AccessibleName}"
                                     ToolTip.Tip="{Binding StatusText}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -184,16 +200,76 @@
                                                 Title="Needs review"
                                                 Message="An earlier phase changed after you approved this one. Check it still fits, then approve it again." />
 
-                                    <!-- Not written yet. -->
+                                    <!-- The agent is drafting or revising this phase (R3.8): progress and Stop. -->
+                                    <Border Classes="card" IsVisible="{Binding IsBusy}" Padding="14">
+                                        <StackPanel Spacing="8">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Workspace.DraftingText}" FontWeight="SemiBold" />
+                                                    <TextBlock Classes="muted" FontSize="12">
+                                                        <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.ElapsedTimeDisplay}" />
+                                                        <Run Text="  " />
+                                                        <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.StreamProgressDisplay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="Stop" VerticalAlignment="Top"
+                                                        Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).CancelDraftCommand}" />
+                                            </Grid>
+                                            <ProgressBar IsIndeterminate="True" />
+                                            <TextBox Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.AgentOutputText, Mode=OneWay}"
+                                                     IsReadOnly="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="240"
+                                                     AutomationProperties.Name="Agent output" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- A draft that failed (R4.5): say why, and offer Try again or writing it by hand. -->
+                                    <ui:InfoBar Severity="Error" IsClosable="False" IsOpen="{Binding HasDraftError}"
+                                                Title="The agent didn't finish" Message="{Binding DraftError}">
+                                        <ui:InfoBar.ActionButton>
+                                            <Button Content="Try again" Command="{Binding TryAgainCommand}" />
+                                        </ui:InfoBar.ActionButton>
+                                    </ui:InfoBar>
+
+                                    <!-- Not written yet: the agent drafts it, or start from the template. -->
                                     <StackPanel Spacing="8">
                                         <StackPanel.IsVisible>
                                             <MultiBinding Converter="{x:Static BoolConverters.And}">
                                                 <Binding Path="IsMissing" />
                                                 <Binding Path="!IsLocked" />
+                                                <Binding Path="!IsBusy" />
                                             </MultiBinding>
                                         </StackPanel.IsVisible>
-                                        <TextBlock Text="This hasn't been written yet. Start from a template with headings and hints, then fill it in." Classes="muted" />
-                                        <Button Content="Start from the template" Command="{Binding WriteFromTemplateCommand}" />
+                                        <TextBlock Text="This hasn't been written yet. The agent can draft it from what's already approved, or you can start from a template with headings and hints." Classes="muted" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Content="Draft with agent" Classes="accent" Command="{Binding DraftCommand}" IsVisible="{Binding CanDraft}" />
+                                            <Button Content="Write it myself" Command="{Binding WriteFromTemplateCommand}" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <!-- The agent's changes to an existing document (R4.2, R4.3): accept or discard. -->
+                                    <StackPanel Spacing="8" IsVisible="{Binding HasProposal}">
+                                        <TextBlock Text="The agent's changes" FontWeight="SemiBold" />
+                                        <TextBlock Text="Lines marked + are added and lines marked - are removed. Nothing is saved until you accept." Classes="muted" />
+                                        <Border BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="4">
+                                            <ScrollViewer MaxHeight="480" HorizontalScrollBarVisibility="Auto">
+                                                <ItemsControl ItemsSource="{Binding ProposalDiff}" AutomationProperties.Name="Proposed changes">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="core:DiffLine">
+                                                            <Border Background="{Binding Kind, Converter={StaticResource DiffLineKindToBackgroundConverter}}">
+                                                                <TextBlock FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextWrapping="Wrap">
+                                                                    <Run Text="{Binding Prefix}" />
+                                                                    <Run Text="{Binding Text}" />
+                                                                </TextBlock>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Content="Accept the changes" Classes="accent" Command="{Binding AcceptProposalCommand}" />
+                                            <Button Content="Discard" Command="{Binding DiscardProposalCommand}" />
+                                        </StackPanel>
                                     </StackPanel>
 
                                     <!-- Requirements / Design: rendered Markdown (R3.3). -->
@@ -272,6 +348,17 @@
                                             <Button Content="Cancel" Command="{Binding CancelEditCommand}" />
                                         </StackPanel>
                                     </StackPanel>
+
+                                    <!-- R4.3: ask the agent to change the document; the result is shown as a diff. -->
+                                    <Expander Header="Ask the agent to change this" HorizontalAlignment="Stretch" IsVisible="{Binding CanRevise}">
+                                        <StackPanel Spacing="8">
+                                            <TextBox Text="{Binding ReviseInstruction}"
+                                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"
+                                                     AutomationProperties.Name="What to change"
+                                                     Watermark="e.g. Add a requirement for exporting to CSV, and drop R3.2." />
+                                            <Button Content="Revise" Command="{Binding ReviseCommand}" IsEnabled="{Binding CanSendRevision}" />
+                                        </StackPanel>
+                                    </Expander>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

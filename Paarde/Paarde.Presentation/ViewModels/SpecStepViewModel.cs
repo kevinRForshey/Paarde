@@ -31,6 +31,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private readonly IUiDispatcher _dispatcher;
     private readonly Func<ISpecFolderWatcher> _watcherFactory;
     private readonly ILocalSettingsService _settings;
+    private readonly SpecDraftRunner _drafter;
     private bool _syncingSelection;
     private bool _justDrafted;
 
@@ -47,12 +48,16 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private bool showDescribe;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(DraftSpecCommand), nameof(WriteSpecMyselfCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DraftSpecCommand), nameof(WriteSpecMyselfCommand), nameof(DraftRequirementsCommand))]
     private string featureDescription = string.Empty;
+
+    // R3.7: the new spec's name (its folder under specs/); taken from the description when empty.
+    [ObservableProperty]
+    private string specName = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPicker), nameof(ShowChecklist), nameof(ShowWorkspace))]
-    [NotifyCanExecuteChangedFor(nameof(DraftSpecCommand), nameof(WriteSpecMyselfCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DraftSpecCommand), nameof(WriteSpecMyselfCommand), nameof(DraftRequirementsCommand))]
     private bool isDrafting;
 
     [ObservableProperty]
@@ -103,6 +108,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         _dispatcher = dispatcher;
         _watcherFactory = watcherFactory;
         _settings = settings;
+        _drafter = new SpecDraftRunner(prompt, results);
         _spec.PropertyChanged += OnSpecPropertyChanged;
         _coordinator.StateChanged += (_, _) => OnCoordinatorStateChanged();
         UpdatePrimary();
@@ -243,7 +249,13 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     {
         _justDrafted = false;
         CloseWorkspace();
-        var workspace = new SpecWorkspaceViewModel(spec, _dialogs, _dispatcher, _watcherFactory()) { HighlightOpenTasks = IsReworking };
+        var project = _coordinator.WorkingDirectoryPath;
+        var workspace = new SpecWorkspaceViewModel(spec, _dialogs, _dispatcher, _watcherFactory())
+        {
+            HighlightOpenTasks = IsReworking,
+            Drafter = _drafter,
+            ProjectFolder = string.IsNullOrWhiteSpace(project) ? null : project,
+        };
         workspace.Changed += OnWorkspaceChanged;
         Workspace = workspace;
         SyncSelection();
@@ -366,6 +378,17 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         }
     }
 
+    // R3.6: after approving a phase, the next one is drafted straight away.
+    [RelayCommand]
+    private async Task DraftNextPhaseAsync()
+    {
+        if (Workspace is { } ws && ws.VisiblePhases.FirstOrDefault(p => p.Phase > ws.SelectedPhase.Phase) is { } next)
+        {
+            ws.SelectedPhase = next;
+            await next.DraftCommand.ExecuteAsync(null);
+        }
+    }
+
     [RelayCommand]
     private async Task BuildAsync()
     {
@@ -378,13 +401,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private void GoToTest() => _coordinator.GoTo(FlowStep.Test, FlowEntryReason.Next);
 
     [RelayCommand]
-    private void CancelDraft()
-    {
-        if (_prompt.CancelPromptCommand.CanExecute(null))
-        {
-            _prompt.CancelPromptCommand.Execute(null);
-        }
-    }
+    private void CancelDraft() => _drafter.Cancel();
 
     private bool CanDraft() => !IsDrafting && !_prompt.IsRunning && !string.IsNullOrWhiteSpace(FeatureDescription)
         && !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath);
@@ -394,7 +411,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private async Task DraftSpecAsync()
     {
         var folder = _coordinator.WorkingDirectoryPath;
-        var target = NewSpecPath(folder, FeatureDescription);
+        var target = NewSpecPath(folder, NewSpecNameSource);
         var relative = Path.GetRelativePath(folder, target).Replace('\\', '/');
 
         DraftError = string.Empty;
@@ -402,23 +419,23 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         UpdatePrimary();
         try
         {
-            _prompt.LoadLaunchRequest(new PromptLaunchRequest(DraftPrompt(FeatureDescription, relative), folder, AutoRun: false));
-            await _prompt.RunPromptCommand.ExecuteAsync(null);
-
-            var file = _results.Files.FirstOrDefault(f => f.FilePath.EndsWith(".md", StringComparison.OrdinalIgnoreCase));
-            if (file is null || string.IsNullOrWhiteSpace(file.ProposedContent))
+            var result = await _drafter.RunAsync(DraftPrompt(FeatureDescription, relative), folder, target);
+            if (!result.Succeeded)
             {
-                DraftError = string.IsNullOrWhiteSpace(_prompt.StatusMessage) || _prompt.StatusSeverity != NotificationSeverity.Error
-                    ? "The agent didn't write a spec. Try describing the feature again, or click Write it myself."
-                    : _prompt.StatusMessage;
+                DraftError = result.Cancelled ? string.Empty : result.Error ?? string.Empty;
                 return;
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            await File.WriteAllTextAsync(target, file.ProposedContent);
-            FeatureDescription = string.Empty;
-            ShowDescribe = false;
+            await File.WriteAllTextAsync(target, result.Content);
+            var description = FeatureDescription;
+            ClearNewSpecForm();
             await OpenNewSpecAsync(Path.GetDirectoryName(target)!);
+            if (Workspace is { } ws)
+            {
+                ws.Description = description;
+            }
+
             _justDrafted = true;
         }
         catch (Exception ex)
@@ -427,12 +444,54 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         }
         finally
         {
-            // The draft isn't something to review or build: clear it so the Build step starts fresh.
-            _prompt.LoadLaunchRequest(new PromptLaunchRequest(string.Empty, folder, AutoRun: false));
-            _results.SetResult(string.Empty, [], folder);
             IsDrafting = false;
             UpdatePrimary();
         }
+    }
+
+    private bool CanDraftRequirements() => CanDraft();
+
+    // R3.7: the primary way to start: a full spec whose requirements the agent drafts from the
+    // description. The spec opens straight away on its Requirements phase, which shows the
+    // progress, and any failure with Try again / Write it myself (R4.5).
+    [RelayCommand(CanExecute = nameof(CanDraftRequirements))]
+    private async Task DraftRequirementsAsync()
+    {
+        var specFolder = Path.GetDirectoryName(NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
+        var description = FeatureDescription;
+        try
+        {
+            Directory.CreateDirectory(specFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DraftError = $"Couldn't create the spec folder: {ex.Message}";
+            return;
+        }
+
+        ClearNewSpecForm();
+        await OpenNewSpecAsync(specFolder);
+        if (Workspace is not { } ws)
+        {
+            return;
+        }
+
+        ws.Description = description;
+        ws.SelectedPhase = ws[SpecPhase.Requirements];
+        _justDrafted = true;
+        await ws.SelectedPhase.DraftCommand.ExecuteAsync(null);
+        UpdatePrimary();
+    }
+
+    // The folder name comes from the name if one was given, otherwise from the description.
+    private string NewSpecNameSource => string.IsNullOrWhiteSpace(SpecName) ? FeatureDescription : SpecName;
+
+    private void ClearNewSpecForm()
+    {
+        FeatureDescription = string.Empty;
+        SpecName = string.Empty;
+        DraftError = string.Empty;
+        ShowDescribe = false;
     }
 
     // A new full spec: requirements.md from the template, with the description as its context,
@@ -440,15 +499,20 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     [RelayCommand(CanExecute = nameof(CanWriteMyself))]
     private async Task WriteSpecMyselfAsync()
     {
-        var specFolder = Path.GetDirectoryName(NewSpecPath(_coordinator.WorkingDirectoryPath, FeatureDescription))!;
+        var specFolder = Path.GetDirectoryName(NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
         try
         {
             var spec = SpecFolder.ForFolder(specFolder);
+            var description = FeatureDescription;
             Directory.CreateDirectory(specFolder);
-            await File.WriteAllTextAsync(spec.RequirementsPath, RequirementsStarter(spec.Name, FeatureDescription));
-            FeatureDescription = string.Empty;
-            ShowDescribe = false;
+            await File.WriteAllTextAsync(spec.RequirementsPath, RequirementsStarter(spec.Name, description));
+            ClearNewSpecForm();
             await OpenNewSpecAsync(specFolder);
+            if (Workspace is { } opened)
+            {
+                opened.Description = description;
+            }
+
             if (Workspace is { } ws)
             {
                 ws.SelectedPhase = ws[SpecPhase.Requirements];
@@ -526,37 +590,24 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         return words.Count == 0 ? "new-feature" : string.Join('-', words);
     }
 
-    public static string DraftPrompt(string description, string relativePath) =>
-        $"""
-        Write a spec for the feature described below, as one new Markdown file at {relativePath}.
-        Don't change any other file.
-
-        Format:
-        - Start with "# " and a short feature name, then one paragraph saying what the feature does and why.
-        - Then a "## Tasks" section: 4 to 12 small, testable checklist items written as "- [ ] ...".
-          Put sub-items under an item, indented two spaces, only where they help.
-        - Each item should be something an agent can build and a test can check.
-
-        Feature:
-        {description.Trim()}
-        """;
+    public static string DraftPrompt(string description, string relativePath) => SpecPrompts.QuickTasks(description, relativePath);
 
     private void UpdatePrimary()
     {
         FlowPrimaryPulse = false;
         if (IsDrafting)
         {
-            Set("Writing the spec…", null, false);
-            FlowInstruction = "The agent is writing your spec.";
+            Set("Stop", CancelDraftCommand, false);
+            FlowInstruction = "The agent is writing your task list.";
             FlowHelp = "This usually takes a minute or two. You'll see the tasks here when it's done.";
             return;
         }
 
         if (ShowDescribe)
         {
-            Set("Draft spec with the agent", DraftSpecCommand, false);
+            Set("Draft requirements with agent →", DraftRequirementsCommand, false);
             FlowInstruction = HasSpecs ? "Describe the new feature." : "Describe the feature you want to build.";
-            FlowHelp = "A few sentences is enough. The agent turns it into tasks you can check and change, or click Write it myself to start with requirements.";
+            FlowHelp = "A few sentences is enough. The agent writes the requirements for you to check, then the design, then the tasks.";
             return;
         }
 
@@ -572,6 +623,22 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         var phase = ws.SelectedPhase;
         var title = phase.Title.ToLowerInvariant();
         var state = ws.Gate[phase.Phase];
+
+        if (ws.IsDrafting)
+        {
+            Set("Stop", CancelDraftCommand, false);
+            FlowInstruction = ws.DraftingText;
+            FlowHelp = "This usually takes a minute or two. Nothing changes until it's done.";
+            return;
+        }
+
+        if (phase.HasProposal)
+        {
+            Set("Accept the changes ✓", phase.AcceptProposalCommand, false);
+            FlowInstruction = $"Check the agent's changes to the {title} for {name}.";
+            FlowHelp = $"Added lines are marked +, removed lines -. Discard keeps the {title} as it is.";
+            return;
+        }
 
         if (phase.IsEditing)
         {
@@ -598,6 +665,13 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
         switch (state.Status)
         {
+            case PhaseStatus.Missing when phase.CanDraft:
+                Set(phase.HasDraftError ? "Try again" : $"Draft the {title} with agent →",
+                    phase.HasDraftError ? phase.TryAgainCommand : phase.DraftCommand, false);
+                FlowInstruction = $"Write the {title} for {name}.";
+                FlowHelp = phase.DraftError ?? phase.Purpose;
+                return;
+
             case PhaseStatus.Missing:
                 Set($"Write the {title} →", phase.WriteFromTemplateCommand, false);
                 FlowInstruction = $"Write the {title} for {name}.";
@@ -629,6 +703,14 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
         if (ws.VisiblePhases.FirstOrDefault(p => p.Phase > phase.Phase) is { } next)
         {
+            if (next.IsMissing && next.CanDraft)
+            {
+                Set($"Draft the {next.Title.ToLowerInvariant()} with agent →", DraftNextPhaseCommand, false);
+                FlowInstruction = $"{phase.Title} approved.";
+                FlowHelp = $"Next, the agent drafts the {next.Title.ToLowerInvariant()} from the approved {title}.";
+                return;
+            }
+
             Set($"{next.Title} →", NextPhaseCommand, true);
             FlowInstruction = $"{phase.Title} approved.";
             FlowHelp = next.IsMissing ? $"Next, write the {next.Title.ToLowerInvariant()}." : $"Next, review the {next.Title.ToLowerInvariant()}.";

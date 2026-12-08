@@ -36,16 +36,16 @@ covers. Each phase leaves the app building, tested and usable, and can ship on i
 
 ## Phase C — Agent drafting per phase
 
-- [ ] T14 Extract `SpecDraftRunner` from `SpecStepViewModel.DraftSpecAsync` (run, take the first
+- [x] T14 Extract `SpecDraftRunner` from `SpecStepViewModel.DraftSpecAsync` (run, take the first
       `.md` proposal's full content, clear the store and prompt); tests with `FakeLlmRunner`. _(R4.2, R4.4, R4.5)_
-- [ ] T15 `SpecPrompts.Requirements/Design/Tasks/Revise` with upstream documents (60 KB cap) and the
+- [x] T15 `SpecPrompts.Requirements/Design/Tasks/Revise` with upstream documents (60 KB cap) and the
       template shape; tests for contents and truncation. _(R4.1, R4.3)_
-- [ ] T16 Draft and Revise commands on `SpecPhaseViewModel`: a new file is written as Draft, while
+- [x] T16 Draft and Revise commands on `SpecPhaseViewModel`: a new file is written as Draft, while
       an existing file or a revision shows a diff with Accept / Discard. New spec panel: name,
       description, Draft requirements / Write it myself / Quick spec. _(R3.7, R4.2, R4.3, R2.9)_
-- [ ] T17 `RunSession.Kind` (`Build` | `SpecDraft`, default `Build` on old data); History labels
+- [x] T17 `RunSession.Kind` (`Build` | `SpecDraft`, default `Build` on old data); History labels
       draft runs. _(R4.4)_
-- [ ] T18 Avalonia: drafting overlay (progress, elapsed, characters, Cancel), Revise box, diff
+- [x] T18 Avalonia: drafting overlay (progress, elapsed, characters, Cancel), Revise box, diff
       accept view, New spec panel. _(R3.7, R3.8, R4.3)_
 
 ## Phase D — Build reports, Test confirms

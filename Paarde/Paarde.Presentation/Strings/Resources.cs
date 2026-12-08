@@ -78,6 +78,7 @@ public static class Resources
         ["Tutorial_HistoryEntryUndoLastApply"] = "{0} — Undid last apply ({1} file(s)).",
         ["Tutorial_HistoryEntryRevertAllApplied"] = "{0} — Reverted all applied changes ({1} file(s)).",
         ["History_SessionRow"] = "{0} — {1} ({2} file(s))",
+        ["History_SpecDraftRow"] = "{0} — Spec draft: {1}",
         ["History_NoSessions"] = "No past runs yet. Run a prompt first, then come back here to review or re-run it.",
         ["Tutorial_ExplainFurtherFailed"] = "Failed to get a further explanation: {0}",
         ["Tutorial_AskQuestionFailed"] = "Failed to get an answer: {0}",

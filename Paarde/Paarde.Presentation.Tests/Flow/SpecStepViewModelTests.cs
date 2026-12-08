@@ -83,13 +83,16 @@ public class SpecStepViewModelTests : IDisposable
         Assert.True(h.Sut.ShowDescribe);
         Assert.False(h.Sut.ShowPicker);
         Assert.False(h.Sut.ShowChecklist);
-        Assert.Equal("Draft spec with the agent", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Draft requirements with agent →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.DraftRequirementsCommand, h.Sut.FlowPrimaryCommand);
         Assert.Equal("Describe the feature you want to build.", h.Sut.FlowInstruction);
         Assert.False(h.Sut.DraftSpecCommand.CanExecute(null));
+        Assert.False(h.Sut.DraftRequirementsCommand.CanExecute(null));
 
         h.Sut.FeatureDescription = "A CSV to JSON converter";
 
         Assert.True(h.Sut.DraftSpecCommand.CanExecute(null));
+        Assert.True(h.Sut.DraftRequirementsCommand.CanExecute(null));
     }
 
     private static async Task ApproveSelectedAsync(Harness h) =>
@@ -154,8 +157,8 @@ public class SpecStepViewModelTests : IDisposable
         await ApproveSelectedAsync(h);
 
         Assert.Equal("Requirements approved.", h.Sut.FlowInstruction);
-        Assert.Equal("Design →", h.Sut.FlowPrimaryLabel);
-        Assert.Equal("Next, write the design.", h.Sut.FlowHelp);
+        Assert.Equal("Draft the design with agent →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Next, the agent drafts the design from the approved requirements.", h.Sut.FlowHelp);
 
         ws.SelectedPhase = ws[SpecPhase.Tasks];
 
@@ -163,13 +166,16 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Null(h.Sut.FlowPrimaryCommand);
         Assert.Equal(SpecGate.ApproveDesignFirst, h.Sut.FlowHelp);
 
+        // The agent writes nothing (FakeLlmRunner returns no files): Try again, or write it.
         ws.SelectedPhase = ws[SpecPhase.Requirements];
-        h.Sut.FlowPrimaryCommand!.Execute(null);
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)h.Sut.FlowPrimaryCommand!).ExecuteAsync(null);
 
         Assert.Equal(SpecPhase.Design, ws.SelectedPhase.Phase);
-        Assert.Equal("Write the design →", h.Sut.FlowPrimaryLabel);
+        Assert.Contains("Show items.", _llm.LastPrompt);
+        Assert.Equal("Try again", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("The agent didn't write design.md. Try again, or write it yourself.", h.Sut.FlowHelp);
 
-        h.Sut.FlowPrimaryCommand!.Execute(null);
+        ws.SelectedPhase.WriteFromTemplateCommand.Execute(null);
 
         Assert.True(ws.SelectedPhase.IsEditing);
         Assert.Contains("Design — todo", ws.SelectedPhase.EditText);
@@ -401,7 +407,7 @@ public class SpecStepViewModelTests : IDisposable
 
         await h.Sut.DraftSpecCommand.ExecuteAsync(null);
 
-        Assert.Contains("didn't write a spec", h.Sut.DraftError);
+        Assert.Contains("didn't write tasks.md", h.Sut.DraftError);
         Assert.True(h.Sut.ShowDescribe);
         Assert.False(h.Sut.IsDrafting);
     }
@@ -435,6 +441,82 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal(FlowStep.Spec, h.Coordinator.CurrentStep);
     }
 
+    private void AgentWrites(string relativePath, string content) =>
+        _results.OnSetResult = () =>
+        {
+            if (_results.Tutorial.Length > 0 && _results.Files.Count == 0)
+            {
+                _results.Files.Add(new ProposedFileChangeViewModel(relativePath, content));
+            }
+        };
+
+    // R3.7: the main way to start a spec: name, description, and the agent drafts the requirements.
+    [Fact]
+    public async Task DraftRequirements_CreatesTheSpecAndOpensItsRequirements()
+    {
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+        AgentWrites("specs/todo-app/requirements.md", "# Todo\n### R1 — List\n- **R1.1** Show items.\n");
+        h.Sut.SpecName = "Todo app";
+        h.Sut.FeatureDescription = "Keep a list of things to do";
+
+        await h.Sut.DraftRequirementsCommand.ExecuteAsync(null);
+
+        var path = Path.Combine(_root, "specs", "todo-app", "requirements.md");
+        Assert.True(File.Exists(path));
+        Assert.Contains("Keep a list of things to do", _llm.LastPrompt);
+        Assert.Contains("specs/todo-app/requirements.md", _llm.LastPrompt);
+        Assert.Equal(string.Empty, h.Sut.SpecName);
+        Assert.Equal(string.Empty, h.Sut.FeatureDescription);
+        Assert.Equal(SpecPhase.Requirements, h.Sut.Workspace!.SelectedPhase.Phase);
+        Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
+        Assert.Empty(_results.Files);
+    }
+
+    [Fact]
+    public async Task WhileTheAgentDrafts_ThePrimaryStopsIt()
+    {
+        _llm.CompleteImmediately = false;
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+        h.Sut.FeatureDescription = "Keep a list";
+
+        var draft = h.Sut.DraftRequirementsCommand.ExecuteAsync(null);
+
+        Assert.Equal("Stop", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.CancelDraftCommand, h.Sut.FlowPrimaryCommand);
+        Assert.Equal("The agent is writing the requirements…", h.Sut.FlowInstruction);
+
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+        await draft;
+
+        Assert.True(h.Sut.Workspace!.SelectedPhase.IsMissing);
+        Assert.Equal("Draft the requirements with agent →", h.Sut.FlowPrimaryLabel);
+    }
+
+    [Fact]
+    public async Task ARevision_IsAcceptedFromThePrimary()
+    {
+        var folder = Path.Combine(_root, "specs", "todo");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "requirements.md"), "# R\n- **R1.1** Show.\n");
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+        var req = h.Sut.Workspace!.SelectedPhase;
+        AgentWrites("specs/todo/requirements.md", "# R\n- **R1.1** Show.\n- **R1.2** Add.\n");
+        req.ReviseInstruction = "Add adding";
+
+        await req.ReviseCommand.ExecuteAsync(null);
+
+        Assert.Equal("Accept the changes ✓", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Check the agent's changes to the requirements for todo.", h.Sut.FlowInstruction);
+
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.Contains("R1.2", File.ReadAllText(Path.Combine(folder, "requirements.md")));
+        Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
+    }
+
     [Fact]
     public async Task WithoutAProject_NothingCanBeDrafted()
     {
@@ -446,7 +528,8 @@ public class SpecStepViewModelTests : IDisposable
         Assert.False(h.Sut.WriteSpecMyselfCommand.CanExecute(null));
         h.Sut.CancelDraftCommand.Execute(null);
         h.Sut.OnNavigatedFrom();
-        Assert.Equal("Draft spec with the agent", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.DraftRequirementsCommand.CanExecute(null));
+        Assert.Equal("Draft requirements with agent →", h.Sut.FlowPrimaryLabel);
         h.Sut.Dispose();
     }
 

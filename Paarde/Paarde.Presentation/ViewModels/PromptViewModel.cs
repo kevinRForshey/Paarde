@@ -51,6 +51,9 @@ public partial class PromptViewModel : ObservableRecipient
     private readonly IPromptResultStore _promptResultStore;
     private readonly IPromptTemplateProvider _promptTemplateProvider;
     private readonly IRunSessionStore _runSessionStore;
+
+    // What the next run is for (set by LoadLaunchRequest); recorded with the session.
+    private RunKind _runKind = RunKind.Build;
     private readonly ICodebaseIndexService _codebaseIndexService;
     private readonly IWorkingDirectoryContext _workingDirectoryContext;
     private readonly ILogger<PromptViewModel> _logger;
@@ -315,6 +318,7 @@ public partial class PromptViewModel : ObservableRecipient
     // same CanRunPrompt the button itself respects.
     public void LoadLaunchRequest(PromptLaunchRequest request)
     {
+        _runKind = request.Kind;
         PromptText = request.PromptText;
         WorkingDirectoryPath = request.WorkingDirectoryPath;
         SetRequestSummary(request.SummaryTitle, request.SummaryItems);
@@ -635,7 +639,7 @@ public partial class PromptViewModel : ObservableRecipient
             // PromptText (not fullPrompt) is also kept as RunSession.UserPromptText, for T7.2.3's
             // re-run/fork to reload into this same text box without it being sent through the
             // instruction template a second time.
-            _runSessionStore.RecordRun(fullPrompt, result.Output, PromptText);
+            _runSessionStore.RecordRun(fullPrompt, result.Output, PromptText, _runKind);
         }
         catch (OperationCanceledException)
         {

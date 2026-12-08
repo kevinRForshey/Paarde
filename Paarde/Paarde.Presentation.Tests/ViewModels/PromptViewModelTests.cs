@@ -82,6 +82,7 @@ public class PromptViewModelTests
         Assert.Contains("Explain recursion", _runSessionStore.LastRecordedPrompt);
         Assert.Equal(output, _runSessionStore.LastRecordedRawOutput);
         Assert.Equal("Explain recursion", _runSessionStore.LastRecordedUserPromptText);
+        Assert.Equal(Paarde.Core.Models.RunKind.Build, _runSessionStore.LastRecordedKind);
     }
 
     [Fact]

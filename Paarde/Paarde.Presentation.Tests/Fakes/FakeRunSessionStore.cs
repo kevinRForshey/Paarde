@@ -25,9 +25,12 @@ public class FakeRunSessionStore : IRunSessionStore
     // Empty by default - tests that need a listing set this.
     public IReadOnlyList<RunSession> SessionsToList { get; set; } = Array.Empty<RunSession>();
 
-    public void RecordRun(string prompt, string rawOutput, string userPromptText)
+    public RunKind? LastRecordedKind { get; private set; }
+
+    public void RecordRun(string prompt, string rawOutput, string userPromptText, RunKind kind = RunKind.Build)
     {
         RecordRunCallCount++;
+        LastRecordedKind = kind;
         LastRecordedPrompt = prompt;
         LastRecordedRawOutput = rawOutput;
         LastRecordedUserPromptText = userPromptText;

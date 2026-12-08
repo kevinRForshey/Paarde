@@ -14,6 +14,8 @@ namespace Paarde.Presentation.ViewModels.Flow;
 // specs/sdd-workflow T9, T12: one phase of the open spec (R3.1–R3.5). Shows the phase document
 // rendered, edits it in place, and approves / unapproves it through its workspace. The Tasks phase
 // also carries the checklist with requirement chips and the coverage summary (R3.4, R5.2).
+// T16: Draft and Revise with the agent (R4); a revision, or a re-draft of an existing document, is
+// shown as a diff (ProposalDiff) to accept or discard.
 public sealed partial class SpecPhaseViewModel : ObservableObject
 {
     private readonly SpecWorkspaceViewModel _workspace;
@@ -40,13 +42,21 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     public ObservableCollection<string> UnknownReferences { get; } = [];
 
+    // The agent's proposed document against the current one, line by line.
+    public ObservableCollection<DiffLine> ProposalDiff { get; } = [];
+
+    // What Try again repeats: null for a draft, otherwise the revise instruction.
+    private string? _lastInstruction;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove),
-        nameof(CanUnapprove), nameof(IsMissing), nameof(IsSkipped), nameof(ShowDocument), nameof(CanEdit))]
+        nameof(CanUnapprove), nameof(IsMissing), nameof(IsSkipped), nameof(ShowDocument), nameof(CanEdit), nameof(CanDraft),
+        nameof(CanRevise), nameof(CanSendRevision))]
     private PhaseStatus status;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(CanEdit), nameof(ShowDocument))]
+    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(CanEdit), nameof(ShowDocument),
+        nameof(CanDraft), nameof(CanRevise), nameof(CanSendRevision))]
     private bool isLocked;
 
     [ObservableProperty]
@@ -68,7 +78,8 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private bool isSelected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowDocument), nameof(CanApprove), nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(ShowDocument), nameof(CanApprove), nameof(CanEdit), nameof(CanDraft), nameof(CanRevise),
+        nameof(CanSendRevision))]
     private bool isEditing;
 
     [ObservableProperty]
@@ -86,18 +97,50 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     [ObservableProperty]
     private string? saveError;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSendRevision))]
+    private string reviseInstruction = string.Empty;
+
+    // R4.5: why the last draft or revision produced nothing, with Try again / Write it myself.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDraftError))]
+    private string? draftError;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProposal), nameof(ShowDocument), nameof(CanApprove), nameof(CanEdit), nameof(CanDraft),
+        nameof(CanRevise), nameof(CanSendRevision))]
+    private string? proposedText;
+
     public IReadOnlyList<MarkdownBlock> DocumentBlocks => MarkdownBlockParser.Parse(DocumentText);
 
     public bool IsMissing => Status == PhaseStatus.Missing;
 
     public bool IsSkipped => Status == PhaseStatus.Skipped;
 
-    public bool ShowDocument => !IsEditing && !IsMissing && !IsSkipped;
+    public bool ShowDocument => !IsEditing && !IsMissing && !IsSkipped && !HasProposal;
 
-    public bool CanEdit => !IsEditing && !IsSkipped && !IsLocked && !IsMissing;
+    public bool CanEdit => !IsEditing && !IsSkipped && !IsLocked && !IsMissing && !HasProposal && !_workspace.IsDrafting;
+
+    public bool HasProposal => ProposedText is not null;
+
+    public bool HasDraftError => !string.IsNullOrEmpty(DraftError);
+
+    // This phase is the one the agent is working on.
+    public bool IsBusy => _workspace.DraftingPhase == Phase;
+
+    public bool CanSelect => !_workspace.IsDrafting;
+
+    // R4.1: the agent can draft a phase that isn't locked; a draft over an existing document comes
+    // back as a diff.
+    public bool CanDraft => _workspace.CanDraft && !_workspace.IsDrafting && !IsLocked && !IsSkipped && !IsEditing && !HasProposal;
+
+    // R4.3: revising needs a document to revise.
+    public bool CanRevise => CanDraft && !IsMissing;
+
+    public bool CanSendRevision => CanRevise && !string.IsNullOrWhiteSpace(ReviseInstruction);
 
     // Single documents are lists to work through, not phases to sign off.
-    public bool CanApprove => !IsEditing && !IsLocked && _workspace.Kind != SpecKind.SingleDocument &&
+    public bool CanApprove => !IsEditing && !IsLocked && !HasProposal && _workspace.Kind != SpecKind.SingleDocument &&
                               (Status is PhaseStatus.Draft or PhaseStatus.Changed || Status == PhaseStatus.Approved && NeedsReview);
 
     // Draft and Changed phases can be approved; so can an approved phase an earlier phase moved
@@ -167,6 +210,9 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         DocumentText = text ?? string.Empty;
         OnPropertyChanged(nameof(CanConvertToFull));
         OnPropertyChanged(nameof(CanApprove));
+        OnPropertyChanged(nameof(CanDraft));
+        OnPropertyChanged(nameof(CanRevise));
+        OnPropertyChanged(nameof(CanSendRevision));
         OnPropertyChanged(nameof(StatusText));
 
         if (!IsTasks)
@@ -222,8 +268,103 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         return text + ".";
     }
 
+    // The workspace started or finished a draft.
+    internal void OnDraftingChanged()
+    {
+        OnPropertyChanged(nameof(IsBusy));
+        OnPropertyChanged(nameof(CanSelect));
+        OnPropertyChanged(nameof(CanDraft));
+        OnPropertyChanged(nameof(CanRevise));
+        OnPropertyChanged(nameof(CanSendRevision));
+        OnPropertyChanged(nameof(CanEdit));
+    }
+
+    internal void ShowProposal(string current, string proposed)
+    {
+        ProposalDiff.Clear();
+        foreach (var line in DiffBuilder.BuildLineDiff(current, proposed))
+        {
+            ProposalDiff.Add(line);
+        }
+
+        ProposedText = proposed;
+    }
+
     [RelayCommand]
-    private void Select() => _workspace.SelectedPhase = this;
+    private void Select()
+    {
+        if (CanSelect)
+        {
+            _workspace.SelectedPhase = this;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DraftAsync()
+    {
+        if (!CanDraft)
+        {
+            return;
+        }
+
+        _lastInstruction = null;
+        await _workspace.DraftAsync(this, null);
+    }
+
+    [RelayCommand]
+    private async Task ReviseAsync()
+    {
+        if (!CanSendRevision)
+        {
+            return;
+        }
+
+        _lastInstruction = ReviseInstruction.Trim();
+        if (await _workspace.DraftAsync(this, _lastInstruction))
+        {
+            ReviseInstruction = string.Empty;
+        }
+    }
+
+    // R4.5: repeats the last draft or revision.
+    [RelayCommand]
+    private async Task TryAgainAsync()
+    {
+        if (!(_lastInstruction is null ? CanDraft : CanRevise))
+        {
+            return;
+        }
+
+        if (await _workspace.DraftAsync(this, _lastInstruction) && _lastInstruction is not null)
+        {
+            ReviseInstruction = string.Empty;
+        }
+    }
+
+    // R4.2, R4.3: writes the agent's version over the current document.
+    [RelayCommand]
+    private void AcceptProposal()
+    {
+        if (ProposedText is not { } text)
+        {
+            return;
+        }
+
+        if (_workspace.WritePhase(Phase, text) is { } error)
+        {
+            DraftError = error;
+            return;
+        }
+
+        DiscardProposal();
+    }
+
+    [RelayCommand]
+    private void DiscardProposal()
+    {
+        ProposedText = null;
+        ProposalDiff.Clear();
+    }
 
     [RelayCommand]
     private void Edit()
@@ -262,7 +403,8 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     [RelayCommand]
     private void WriteFromTemplate()
     {
-        if (!IsMissing || IsLocked)
+        DraftError = null;
+        if (!IsMissing || IsLocked || _workspace.IsDrafting)
         {
             return;
         }

@@ -20,7 +20,7 @@ public class RunSessionStore : IRunSessionStore
     // into one record rather than loose nullable fields so there's no "is everything set yet"
     // null-forgiving operator anywhere: _active is either the one complete session in progress, or
     // there isn't one yet.
-    private sealed record ActiveSession(string Id, DateTimeOffset StartedAt, string FileName, string Prompt, string RawOutput, string UserPromptText);
+    private sealed record ActiveSession(string Id, DateTimeOffset StartedAt, string FileName, string Prompt, string RawOutput, string UserPromptText, RunKind Kind);
 
     private ActiveSession? _active;
 
@@ -37,7 +37,7 @@ public class RunSessionStore : IRunSessionStore
         _sessionsFolderPath = sessionsFolderPath;
     }
 
-    public void RecordRun(string prompt, string rawOutput, string userPromptText)
+    public void RecordRun(string prompt, string rawOutput, string userPromptText, RunKind kind = RunKind.Build)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var id = Guid.NewGuid().ToString("N");
@@ -48,7 +48,7 @@ public class RunSessionStore : IRunSessionStore
         // id and plays no role in ordering.
         var fileName = $"{startedAt:yyyyMMddHHmmssfff}_{sequence:D19}_{id}.json";
 
-        _active = new ActiveSession(id, startedAt, fileName, prompt, rawOutput, userPromptText);
+        _active = new ActiveSession(id, startedAt, fileName, prompt, rawOutput, userPromptText, kind);
         Save(_active);
     }
 
@@ -62,21 +62,17 @@ public class RunSessionStore : IRunSessionStore
 
     public RunSession? RestoreLastSession()
     {
-        var latestFileName = GetSessionFileNamesNewestFirst().FirstOrDefault();
-
-        if (latestFileName is null)
-        {
-            return null;
-        }
-
-        var session = _fileService.Read<RunSession>(_sessionsFolderPath, latestFileName);
+        // The newest Build session: a spec draft (R4.4) has nothing to review or apply.
+        var (latestFileName, session) = GetSessionFileNamesNewestFirst()
+            .Select(fileName => (fileName, session: _fileService.Read<RunSession>(_sessionsFolderPath, fileName)))
+            .FirstOrDefault(x => x.session is { Kind: RunKind.Build });
 
         if (session is null)
         {
             return null;
         }
 
-        _active = new ActiveSession(session.Id, session.StartedAt, latestFileName, session.Prompt, session.RawOutput, session.UserPromptText);
+        _active = new ActiveSession(session.Id, session.StartedAt, latestFileName, session.Prompt, session.RawOutput, session.UserPromptText, session.Kind);
 
         var files = session.Files.Select(RunSessionFileConverter.ToProposedFileChangeViewModel).ToList();
         _promptResultStore.SetResult(session.Tutorial, files, session.WorkingDirectoryPath);
@@ -121,7 +117,8 @@ public class RunSessionStore : IRunSessionStore
             _promptResultStore.Tutorial,
             _promptResultStore.Files.Select(RunSessionFileConverter.ToRunSessionFile).ToList(),
             _applyHistoryLog.Entries.ToList(),
-            active.UserPromptText);
+            active.UserPromptText,
+            active.Kind);
 
         _fileService.Save(_sessionsFolderPath, active.FileName, session);
     }
