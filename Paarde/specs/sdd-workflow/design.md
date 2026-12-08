@@ -1,0 +1,323 @@
+# Design — Spec-driven development workflow
+
+Implements `requirements.md` (Epic 36). Read that first.
+
+## Summary
+
+Three layers, one per project:
+
+| Layer | New / changed | Responsibility |
+|---|---|---|
+| `Paarde.Core/Specs/` (new) | `SpecPhase`, `SpecFolder`, `SpecFolderDiscovery`, `SpecStatusFile`, `SpecContentHash`, `SpecGate`, `RequirementIndex`, `TraceabilityReport`, `TaskIdAssigner` | Pure, UI-free model of a spec as three phase documents, its approval state, and traceability. Fully unit-tested. |
+| `Paarde.Core` (changed) | `ClaudeJsonResponse.CompletedTasks`, parser, `TutorialInstructionPromptV1.txt` | The agent's completion report. |
+| `Paarde.Presentation` (new/changed) | `SpecWorkspaceViewModel`, `SpecPhaseViewModel`, `SpecPrompts`, `CompletionClaimsViewModel`; `SpecStepViewModel`, `BuildStepViewModel`, `TestViewModel`, `FlowGuideViewModel`, `FlowRailViewModel`, `FlowCoordinator`; delete `InterfaceMode` | Gate state machine on screen, drafting, Build/Test integration, single shell. |
+| `Paarde.Avalonia` (changed) | `SpecStepView` (rewrite), `ShellView`, `TestView`, `BuildStepView`, `ExplorerView`, `App.axaml.cs` | Views only. |
+
+The Epic 35 flow coordinator, rail and footer stay as they are. Spec's phases are a *sub-state of
+the Spec step*, not new `FlowStep` values, so `FlowStep`, the rail and the persisted settings keys
+don't change shape.
+
+## Core: the spec model (`Paarde.Core/Specs`)
+
+```csharp
+public enum SpecPhase { Requirements, Design, Tasks }
+
+public enum PhaseStatus { Missing, Draft, Approved, Changed, Skipped }
+
+public enum SpecKind { Full, Quick, SingleDocument }
+
+public sealed record SpecFolder(
+    string Name,              // "todo-cli"; for a single document, its relative path
+    string? FolderPath,       // null for a SingleDocument (ROADMAP.md etc.)
+    string RequirementsPath,  // where the phase document lives *or will live* (existence is
+    string DesignPath,        //   checked when the gate is evaluated, so a watcher-reported
+    string TasksPath)         //   new file needs no new SpecFolder); empty for a SingleDocument
+{
+    public string? PathFor(SpecPhase phase);   // null for a SingleDocument's missing phases
+}
+```
+
+### `SpecFolderDiscovery.Group(string root, IReadOnlyList<string> discovered)`
+
+Takes `SpecFileDiscovery.Discover(root)`'s output (NFR-3: no second walk) and:
+
+1. Buckets each file under `specs/<name>/` or `.kiro/specs/<name>/` (direct children only) by
+   folder. A bucket holding at least one of `requirements.md` / `design.md` / `tasks.md` becomes a
+   `SpecFolder`. The match is case-insensitive.
+2. Every other discovered file (root `ROADMAP.md`, `specs/notes.md`, deeper files) becomes a
+   `SpecKind.SingleDocument` whose only phase is Tasks.
+3. Order: folder specs by name, then single documents in discovery order.
+
+`SpecFileDiscovery` is unchanged. `SpecStepViewModel` stops calling it directly.
+
+### `SpecContentHash.Compute(string text)`
+
+Normalizes `\r\n` and `\r` to `\n`, trims trailing whitespace at the end of the file, then
+SHA-256s the UTF-8 text and returns lower-case hex (R7.2).
+
+### `SpecStatusFile`
+
+```csharp
+public sealed class SpecStatus
+{
+    public int Version { get; set; } = 1;
+    public SpecKind Kind { get; set; } = SpecKind.Full;   // serialized "full" | "quick"
+    public Dictionary<string, PhaseApproval?> Phases { get; set; } = new();
+}
+public sealed record PhaseApproval(DateTimeOffset ApprovedAt, string Sha256);
+
+public static class SpecStatusFile
+{
+    public const string FileName = "spec.json";
+    public static SpecStatus Read(string folderPath);          // never throws; missing/corrupt → new()
+    public static void Write(string folderPath, SpecStatus s); // temp file + File.Move(overwrite)
+}
+```
+
+System.Text.Json with camelCase and `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. An
+unknown `version` reads best effort (R7.3). Nothing writes `spec.json` except Approve, Unapprove
+and Quick spec (R2.8).
+
+### `SpecGate`: the state machine
+
+A pure function from (spec, status file, file contents) to everything the UI needs:
+
+```csharp
+public sealed record PhaseState(SpecPhase Phase, PhaseStatus Status, bool IsLocked,
+                                string? LockedReason, bool NeedsReview);
+
+public sealed record GateResult(
+    IReadOnlyList<PhaseState> Phases,
+    SpecPhase SuggestedPhase,   // R3.2
+    bool CanBuild,              // R2.4: Tasks Approved or Changed (Changed warns)
+    string? BuildBlockedReason);
+
+public static class SpecGate
+{
+    public static GateResult Evaluate(SpecFolder spec, SpecStatus status, Func<string, string?> readFile);
+}
+```
+
+Rules:
+- **Kind:** a single document is `SingleDocument`. With a `spec.json`, its `kind`. *Without* one, a
+  folder holding only `tasks.md` is treated as `Quick`, so task lists made before Epic 36 (and by
+  Epic 33's Draft spec) need one approval, not three, to build (R2.8). Approve writes
+  `GateResult.Kind` into the new `spec.json`.
+- **Status:** file missing → `Missing`; quick spec and phase ≠ Tasks → `Skipped`; no approval →
+  `Draft`; approval hash == current hash → `Approved`; otherwise `Changed`.
+- **Locked** (R2.3): Design is locked unless Requirements is Approved / Changed / Skipped. Tasks is
+  locked unless Design is Approved / Changed / Skipped. A *locked* phase whose file already exists
+  can still be *viewed and edited* (existing specs, R2.8). Lock only disables **Draft with agent**
+  and **Approve**. `LockedReason` = "Approve the requirements first."
+- **NeedsReview** (R2.6): an Approved phase where an upstream phase is `Changed`, or was approved
+  *after* this phase (`approvedAt` ordering).
+- **SingleDocument** specs: only Tasks exists. It's never locked, and `CanBuild` is true when it has
+  open items. Approval isn't offered: single documents behave exactly as today. This keeps
+  `ROADMAP.md`-style use working.
+- **SuggestedPhase**: the first phase that isn't Approved / Skipped; otherwise Tasks.
+- **CanBuild** also needs at least one open leaf task. `BuildBlockedReason` is one of "Write the
+  tasks first.", the lock reason, "Approve the tasks first.", "The task list has no tasks yet." or
+  "Every task is done.". `GateResult` also carries `Kind`, `OpenTaskCount` and `TaskCount` (rail
+  sub-text and the Build button label), and each `PhaseState` its `Approval`.
+
+`SpecGate` is a few dozen lines of logic that drive every button label. It gets the densest tests
+(every status combination).
+
+### `RequirementIndex` and `TraceabilityReport` (R5)
+
+- `RequirementIndex.Parse(string requirementsMarkdown)` scans each line for IDs in the *defining*
+  positions: a heading (`### R5 — Traceability`) or the start of a list item's bold/plain label
+  (`- **R5.1** …`, `- R5.1 …`). Pattern: `\b(R\d+(?:\.\d+)*|NFR-\d+|AC-\d+)\b`. It returns an
+  ordered set of IDs with parent links (`R5.1` → `R5`).
+- `TraceabilityReport.Build(RequirementIndex, SpecDocument tasks)`: for each task item, it collects
+  references in the item's title. These are any IDs matching the same pattern inside `_( … )_`,
+  `( … )` or `[ … ]` groups at the end of the title, or a full-text match when the group is absent.
+  If the trailing group is followed by notes (`_(R2.1)_ — done 2026-10-23`), the last `_( … )_`
+  group is used. Ranges (`R2.3–R2.6`, `AC-1–AC-3`) expand. A reference to a child of a defined
+  requirement whose items aren't labelled (`### R2` over an EARS numbered list, cited as `R2.2`)
+  is known and covers `R2`. The wrapped continuation lines of a task count as its text; note
+  bullets under it don't.
+  It returns `Covered`, `Uncovered` (leaf requirement IDs with no reference to themselves or an
+  ancestor, R5.4; `AC-`/`NFR-` are excluded from "uncovered" because they aren't implemented by a
+  task) and `UnknownReferences` (with the task that made each one). It also returns a per-task
+  `IReadOnlyList<string> References` for the chips.
+
+### `TaskIdAssigner` (R6.1)
+
+For each open leaf task: if the title starts with an ID token (`T3`, `T10a`, `3.2`), use it.
+Otherwise use `#<1-based index among all leaf tasks>`, which is stable for a given document. It
+returns `IReadOnlyList<(string Id, SpecItem Item)>` and `SpecItem? Find(string id)`.
+
+## Core: completion report (R6.2)
+
+- `ClaudeJsonResponse.CompletedTasks: List<string>?`, mapped through to
+  `ClaudeParsedResponse.CompletedTasks: IReadOnlyList<string>` (empty when absent).
+- `TutorialInstructionPromptV1.txt`, development shape: add
+  `"completedTasks": ["<IDs of the spec tasks this change fully completes, if the request listed task IDs; otherwise omit>"]`.
+  The field is optional, so existing responses and fakes are unaffected.
+- `IPromptResultStore` gains `CompletedTasks` alongside `Files`, set by the same
+  `SetResult` call (with a default parameter so existing callers compile).
+
+## Presentation
+
+### Spec step
+
+`SpecStepViewModel` keeps its role as the flow page (`IFlowStepPage`: headline, footer), and
+moves spec state into two new view models:
+
+- **`SpecWorkspaceViewModel`**: one per open spec. It holds the `SpecFolder`, `SpecStatus`, the
+  current `GateResult`, `ObservableCollection<SpecPhaseViewModel> Phases`, `SelectedPhase`, and a
+  `FileSystemWatcher` on the folder (the 300 ms debounce pattern from `SpecTodoViewModel`) that
+  re-evaluates the gate, so Explorer edits show up as Changed (AC-2).
+  Commands: `Approve(phase)`, `Unapprove(phase)`, `ConvertToFull()` (Quick → Full).
+- **`SpecPhaseViewModel`**: per phase. `Status`, `StatusText`, `Purpose` (R3.5 sentence),
+  `DocumentText`, `IsEditing`, `EditText`, `IsLocked`, `LockedReason`, `NeedsReview`.
+  Commands: `Edit`, `SaveEdit`, `CancelEdit`, `Draft`, `Revise(instruction)`, `AcceptRevision`,
+  `DiscardRevision`. For the Tasks phase it also exposes `Checklist` (existing `SpecChecklistRow`
+  plus `References`), `Coverage` (summary text plus the uncovered and unknown lists) and
+  `OpenEditor` (the existing ToDo page).
+
+`SpecStepViewModel.UpdatePrimary()` becomes a switch over `(workspace.SelectedPhase, its state,
+IsDrafting)`:
+
+| State | Headline | Primary |
+|---|---|---|
+| No specs | "What do you want to build?" | Draft requirements with agent |
+| Phase Missing, unlocked | "Write the {phase} for {name}." | Draft {phase} with agent |
+| Phase Draft / Changed | "Review the {phase} for {name}." | Approve {phase} ✓ |
+| Phase Approved, next phase exists | "{Phase} approved." | {Next phase} → (selects it; drafts if Missing) |
+| Tasks Approved, open items | "Ready to build {name}." | Build N tasks → |
+| Tasks all done | "Every task in {name} is done." | Go to Save → |
+| Drafting | "The agent is writing the {phase}…" | Cancel |
+
+`FlowHelp` (the line under a disabled primary, R9.3) carries `LockedReason` /
+`BuildBlockedReason`.
+
+### Drafting (`SpecPrompts`, R4)
+
+`SpecPrompts.Requirements(name, description)`, `.Design(name, requirementsText)`,
+`.Tasks(name, requirementsText, designText)` and `.Revise(phase, currentText, instruction,
+upstreamTexts)`. Each asks for **one file** at a given relative path, and each embeds the template
+skeleton from R9.5 (`SpecTemplates`), so drafts and hand-written specs share a shape. Upstream
+documents are included in full up to 60 KB each, and truncated with a marker beyond that.
+
+The draft path reuses `SpecStepViewModel.DraftSpecAsync`'s mechanism: a `PromptLaunchRequest` with
+`AutoRun: false`, run, take the first `.md` proposal from `IPromptResultStore`, then clear the
+store and prompt (R4.4). It's extracted into `SpecDraftRunner.RunAsync(prompt, folder, ct) →
+(string? content, string? error)` so all three phases and Revise share it. A run whose proposal
+targets an existing file returns that file's *proposed full content*: `edits` are applied in
+memory through the existing `ProposedFileChange` content, never written by the runner.
+
+- File missing → write it and show it as Draft.
+- File exists (a re-draft) or Revise → show a diff (the existing `DiffBuilder` with the inline diff
+  control) with Accept / Discard. Accept writes the file.
+
+History: draft runs are recorded with a `Kind = SpecDraft` flag on `RunSession` so History can
+label them "Spec draft" and Re-run/Fork still work (R4.4). Older sessions deserialize with
+`Kind = Build`.
+
+### Build step (R5.5, R6.1)
+
+`BuildStepViewModel.PrepareFromSpec()` now takes the `SpecWorkspaceViewModel`:
+- Items come from `TaskIdAssigner` (ID plus title). The card lists `T3 Add item command · R1.1`.
+- The prompt (`FlowPrompts.Implement`) lists `- [T3] Add item command (covers R1.1)`, names
+  `requirements.md` and `design.md`, includes their contents within the cap, and ends with: "When
+  you finish a task completely, include its ID in `completedTasks`."
+- It refuses to prepare (and shows `BuildBlockedReason`) unless `GateResult.CanBuild`.
+
+### Test step (R6.3–R6.6)
+
+`CompletionClaimsViewModel` (owned by `TestViewModel`):
+- `Claims: ObservableCollection<ClaimRow>` (Id, Title, IsConfirmed = true), built from
+  `IPromptResultStore.CompletedTasks` mapped through `TaskIdAssigner.Find` on the current
+  `tasks.md`. Unknown IDs are dropped.
+- `MarkDone` applies `SpecEditor.SetChecked` to every confirmed item, then saves through
+  `SpecTodoViewModel`'s existing write path, which uses the minimal-diff serializer. `Dismiss`
+  clears the list. Either one sets `IsResolved`.
+- `ChecksFailedWarning` is shown when any check failed (R6.5).
+- `TestViewModel`'s Continue / outcome logic treats unresolved claims as "one more thing to do":
+  primary = **Mark N tasks done** while claims are pending (R6.4).
+
+This replaces the "Tick them off on the Spec step" text.
+
+### Single shell (R8)
+
+- Delete `InterfaceMode`, `InterfaceModeSettingsKeys`, the Settings radio group, and
+  `ShellView.axaml.cs`'s `InsertFlowWizardMenuItemsIfNeededAsync`. On startup, call
+  `ILocalSettingsService.RemoveSettingAsync(InterfaceModeSettingsKeys.Mode)` once (keep the key
+  constant, marked obsolete, for that call; add `RemoveSettingAsync` if it doesn't exist).
+- Startup (`App.InitializeThemeAndNavigate`): navigate to the Project step, or to the Spec step if a
+  saved working directory exists and is still on disk. `FlowSettingsKeys.LastSpecByFolder`
+  (a `Dictionary<string,string>`) stores the selected spec path per folder (R8.1).
+- `FlowGuideViewModel`: `StartFlow` / `ShowStartFlow` become `BackToFlow` with label
+  `"← Back to {DisplayName(coordinator.CurrentStep)}"`, always visible on tools pages.
+  `ExitFlow` is removed from the step header, and the rail gets a **Tools ▾** `MenuFlyout`
+  (Explorer, ToDo editor, Terminal, History, Settings, Help: "How Paarde works") on the right,
+  where the project name sits today. The project name moves left of the steps.
+- NavigationView: the pane stays hidden on flow pages (as today) and shows only tools pages on
+  tools pages. Home/Compose/Review menu items are deleted. `ReviewView` remains reachable as a
+  sub-page of Build (`GoToPage`), as today.
+- Build/Run toolbar and Output dock visibility: `IsVisible="{Binding FlowGuide.ShowRunTools}"`,
+  which is true on tools pages and on the Test step (R8.5).
+
+### Guidance (R9)
+
+- `FlowGuidance` gains `Why(FlowStep)` and `PhasePurpose(SpecPhase)`, all strings in one place
+  (`Strings/FlowStrings` if the resource pattern is in use, otherwise constants).
+- Project step: a `HowItWorks` card bound to `FlowSettingsKeys.HasCompletedFirstSpec` (set by
+  Save's Finish) and `HowItWorksDismissed`.
+- Rail: `FlowRailStepViewModel.SubText`, set for Spec only from the open workspace: "Design · 2/3"
+  or "Tasks 3/8".
+- `SpecTemplates.Requirements/Design/Tasks(name, description)`: the R9.5 skeletons, with
+  `<!-- … -->` guidance comments that the checklist view ignores.
+
+## Avalonia views
+
+- **`SpecStepView`** (rewrite): picker row (ComboBox of specs with phase summary + New spec) →
+  phase bar (three toggle buttons with status glyphs ✓ / ● / ! / 🔒 / –, `AutomationProperties.Name`
+  "Requirements, approved") → phase body:
+  - Requirements / Design: `MarkdownDocumentView` (existing) read mode, `TextBox` (monospace,
+    AcceptsReturn) edit mode, Revise box (TextBox + button) in an expander, diff mode reusing the
+    review diff control.
+  - Tasks: existing checklist template with reference chips, coverage InfoBar
+    (Informational when complete, Warning with lists when not).
+  - Purpose sentence above, status line ("Approved 8 Dec, 14:03 · Changed since") below the bar.
+  - Drafting overlay: progress ring, elapsed, character count, Cancel (bound to `Prompt`).
+- **`TestView`**: a claims card above the checks, with checkbox rows, Mark done / Dismiss and the
+  failing-checks warning.
+- **`BuildStepView`**: task IDs and requirement chips in the card.
+- **`ShellView`**: Tools flyout, Back-to-flow button, toolbar/output visibility, deleted mode
+  code.
+- **`ExplorerView`**: empty state with an **Open a project** button (R8.4).
+- **`MainView`**: the How-it-works card.
+
+## Testing
+
+- **Core** (`Paarde.Core.Tests/Specs/`): discovery grouping (folders, case, `.kiro`, loose files,
+  ordering); hash normalization; status file round-trip, corrupt, missing, unknown-version and
+  atomic-write cases; `SpecGate` with a table-driven test over every status × lock ×
+  needs-review combination plus quick and single-document specs; `RequirementIndex` (headings,
+  bold labels, nested, `NFR-`/`AC-`); `TraceabilityReport` (parent coverage, unknown refs, AC
+  exclusion); `TaskIdAssigner` (leading IDs, fallback `#n`, stability); parser `completedTasks`
+  present/absent/garbage.
+- **Presentation**: `SpecStepViewModel` primary/headline for every row of the table above;
+  `SpecWorkspaceViewModel` approve/unapprove writes and watcher-driven re-evaluation (temp
+  folders); draft runner with `FakeLlmRunner` (new file, existing file → diff, empty response →
+  error); `BuildStepViewModel` gate refusal and prompt contents; `CompletionClaimsViewModel`
+  mapping, MarkDone writes, dismiss; `FlowGuideViewModel` Back-to-flow label; startup navigation
+  target; `InterfaceMode` removal.
+- **Avalonia**: a headless render smoke test per flow page in each main state (the approach used
+  to audit the app for this spec: `Avalonia.Headless` + Skia, `CaptureRenderedFrame`) asserting
+  no binding errors and that key controls exist. This is added to `Paarde.Avalonia.Tests`.
+- **Manual**: AC-1 with the real CLI on a throwaway folder; AC-3 on this repo.
+
+## Risks
+
+- **Agent ignores the one-file / template instructions.** Mitigation: the draft runner takes the
+  first `.md` proposal whatever its path, and the user always reviews before approving.
+- **Reference parsing false positives** (e.g. "R2" in prose). Mitigation: only the trailing
+  reference group counts when one is present, and coverage only ever warns (R5.3).
+- **Removing Editor-focused mode upsets existing users.** Mitigation: every tool page is still one
+  click away from any step, and Explorer keeps its full editor, Assistant-free.
+- **`spec.json` merge conflicts** in teams. It's small and line-oriented (pretty-printed), and a
+  conflict resolves by re-approving.

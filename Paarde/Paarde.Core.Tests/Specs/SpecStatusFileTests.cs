@@ -1,0 +1,136 @@
+using Paarde.Core.Specs;
+using Paarde.Core.Tests.TestSupport;
+
+namespace Paarde.Core.Tests.Specs;
+
+// specs/sdd-workflow T3, T4.
+public class SpecStatusFileTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("PaardeTests_").FullName;
+
+    public void Dispose() => TempDirectory.Delete(_dir);
+
+    [Fact]
+    public void HashIgnoresLineEndingsAndTrailingWhitespace()
+    {
+        var lf = SpecContentHash.Compute("# A\n\n- [ ] x\n");
+
+        Assert.Equal(lf, SpecContentHash.Compute("# A\r\n\r\n- [ ] x\r\n"));
+        Assert.Equal(lf, SpecContentHash.Compute("# A\r\r- [ ] x"));
+        Assert.Equal(lf, SpecContentHash.Compute("# A\n\n- [ ] x \n\n\t"));
+        Assert.NotEqual(lf, SpecContentHash.Compute("# A\n\n- [x] x\n"));
+        Assert.Matches("^[0-9a-f]{64}$", lf);
+    }
+
+    [Fact]
+    public void RoundTripsApprovals()
+    {
+        var approvedAt = new DateTimeOffset(2026, 12, 8, 14, 3, 0, TimeSpan.Zero);
+        var status = new SpecStatus { Kind = SpecKind.Quick };
+        status.SetApproval(SpecPhase.Tasks, new PhaseApproval(approvedAt, "abc"));
+        status.SetApproval(SpecPhase.Design, null);
+
+        SpecStatusFile.Write(_dir, status);
+        var read = SpecStatusFile.Read(_dir);
+
+        Assert.True(read.Exists);
+        Assert.Equal(SpecKind.Quick, read.Kind);
+        Assert.Equal(new PhaseApproval(approvedAt, "abc"), read.GetApproval(SpecPhase.Tasks));
+        Assert.Null(read.GetApproval(SpecPhase.Design));
+        Assert.Null(read.GetApproval(SpecPhase.Requirements));
+        Assert.False(File.Exists(SpecStatusFile.PathIn(_dir) + ".tmp"));
+    }
+
+    [Fact]
+    public void WritesTheDocumentedFormat()
+    {
+        var status = new SpecStatus();
+        status.SetApproval(SpecPhase.Requirements, new PhaseApproval(DateTimeOffset.UnixEpoch, "h"));
+
+        SpecStatusFile.Write(_dir, status);
+        var json = File.ReadAllText(SpecStatusFile.PathIn(_dir));
+
+        Assert.Contains("\"version\": 1", json);
+        Assert.Contains("\"kind\": \"full\"", json);
+        Assert.Contains("\"requirements\": {", json);
+        Assert.Contains("\"approvedAt\":", json);
+        Assert.Contains("\"sha256\": \"h\"", json);
+        Assert.DoesNotContain("exists", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void MissingFileReadsAsNothingApproved()
+    {
+        var read = SpecStatusFile.Read(_dir);
+
+        Assert.False(read.Exists);
+        Assert.Equal(SpecKind.Full, read.Kind);
+        Assert.Empty(read.Phases);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   \n")]
+    [InlineData("{ not json")]
+    [InlineData("[1,2]")]
+    [InlineData("{\"kind\": \"sideways\"}")]
+    public void EmptyOrCorruptFileReadsAsNothingApproved(string content)
+    {
+        File.WriteAllText(SpecStatusFile.PathIn(_dir), content);
+
+        var read = SpecStatusFile.Read(_dir);
+
+        Assert.False(read.Exists);
+        Assert.Empty(read.Phases);
+    }
+
+    [Fact]
+    public void UnreadableFolderReadsAsNothingApproved() =>
+        Assert.False(SpecStatusFile.Read(Path.Combine(_dir, "no", "such")).Exists);
+
+    [Fact]
+    public void UnknownVersionAndFieldsReadBestEffort()
+    {
+        File.WriteAllText(SpecStatusFile.PathIn(_dir), """
+            {
+              "version": 7,
+              "kind": "QUICK",
+              "owner": "someone",
+              "phases": { "Tasks": { "approvedAt": "2026-12-08T14:03:00Z", "sha256": "x" }, "design": null }
+            }
+            """);
+
+        var read = SpecStatusFile.Read(_dir);
+
+        Assert.True(read.Exists);
+        Assert.Equal(7, read.Version);
+        Assert.Equal(SpecKind.Quick, read.Kind);
+        Assert.Equal("x", read.GetApproval(SpecPhase.Tasks)?.Sha256);
+    }
+
+    [Fact]
+    public void SingleDocumentKindIsNeverReadBack()
+    {
+        File.WriteAllText(SpecStatusFile.PathIn(_dir), "{\"kind\": \"singleDocument\"}");
+
+        Assert.Equal(SpecKind.Full, SpecStatusFile.Read(_dir).Kind);
+    }
+
+    [Fact]
+    public void WriteResetsTheVersionAndOverwrites()
+    {
+        File.WriteAllText(SpecStatusFile.PathIn(_dir), "{\"version\": 7}");
+        var status = SpecStatusFile.Read(_dir);
+
+        SpecStatusFile.Write(_dir, status);
+
+        Assert.Equal(SpecStatus.CurrentVersion, SpecStatusFile.Read(_dir).Version);
+    }
+
+    [Fact]
+    public void PhaseKeysAreCamelCase()
+    {
+        Assert.Equal("requirements", SpecStatus.Key(SpecPhase.Requirements));
+        Assert.Equal("tasks", SpecStatus.Key(SpecPhase.Tasks));
+    }
+}

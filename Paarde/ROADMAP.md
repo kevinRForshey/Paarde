@@ -3354,6 +3354,23 @@ Flow sessions are saved per folder so a flow can be resumed. Full spec: `specs/g
 
 ---
 
+### EPIC 36 — Spec-driven development workflow: Requirements → Design → Tasks, gated *(P0)*
+
+*Why: Epic 35 made the app one guided flow, but its Spec step is only a task checklist. Nothing
+creates, shows or approves `requirements.md` or `design.md`, there's no link from tasks to
+requirements, the agent never reports which tasks it finished, and the app still opens on
+Explorer with the flow behind a small button. This epic makes Spec-Driven Development the obvious
+path. A spec becomes a folder with three phases (Requirements → Design → Tasks), each drafted by
+the agent or by hand, reviewed, and **approved** before the next one unlocks. Build is gated on
+approved tasks. Approvals live in a committed `specs/<name>/spec.json` with content hashes, so
+later edits show as "Changed". Tasks carry requirement references, and coverage gaps are shown
+before approval. Build asks the agent to report `completedTasks`, and Test offers them as a
+confirm-to-tick list. The flow becomes the only shell (InterfaceMode removed), and Explorer,
+Terminal, History and Settings move to a Tools menu with "Back to <step>". Full spec:
+`specs/sdd-workflow/`.*
+
+---
+
 ## 4. Suggested execution order
 
 1. **Epic 1** — one codebase, or everything after this costs double.
