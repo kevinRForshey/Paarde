@@ -1,3 +1,4 @@
+using Paarde.Presentation.ViewModels.Flow;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
 using Paarde.Core.Services;
@@ -32,7 +33,7 @@ public class MainViewModelTests : IDisposable
     {
         var prompt = new PromptViewModel(new FakeLlmRunner(), _settings, new FakeFolderPickerService(), new FakeFilePickerService(), new FakePromptResultStore(), new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
-        return (new MainViewModel(_runSessionStore, _settings, prompt, coordinator, _folderPicker, _git), coordinator, prompt);
+        return (new MainViewModel(_runSessionStore, _settings, prompt, coordinator, _folderPicker, _git, new HowItWorksViewModel(_settings)), coordinator, prompt);
     }
 
     private static RunSession CreateSession(string workingDirectoryPath) => new(

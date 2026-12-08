@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="using:Avalonia.Data.Converters"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:Class="Paarde.Avalonia.Views.TestView"
              x:DataType="vm:TestViewModel">
 
@@ -14,6 +16,23 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="20" />
+        </Style>
+        <Style Selector="Border.chip">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="7,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.chip > TextBlock">
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="TextBlock.taskid">
+            <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,monospace" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style Selector="TextBlock.glyph">
             <Setter Property="FontSize" Value="16" />
@@ -112,6 +131,35 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- T22 (R6.3–R6.5): what the agent says it finished, to confirm or dismiss. -->
+            <Border Classes="card" IsVisible="{Binding Claims.ShowCard}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="The agent says it finished:" FontSize="16" FontWeight="SemiBold" />
+                    <ui:InfoBar IsOpen="{Binding Claims.ShowChecksFailedWarning}" IsClosable="False" Severity="Warning"
+                                Message="Some checks failed, so these may not really be done. You can still mark them." />
+                    <ItemsControl ItemsSource="{Binding Claims.Claims}" IsEnabled="{Binding Claims.IsPending}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="flow:ClaimRow">
+                                <Grid ColumnDefinitions="Auto,56,*,Auto" Margin="0,2">
+                                    <CheckBox IsChecked="{Binding IsConfirmed}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="{Binding Title}" />
+                                    <TextBlock Grid.Column="1" Classes="taskid" Text="{Binding Id}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <Border Grid.Column="3" Classes="chip" IsVisible="{Binding HasCovers}" Margin="8,0,0,0">
+                                        <TextBlock Text="{Binding CoversText}" />
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Claims.IsPending}">
+                        <Button Content="{Binding Claims.MarkDoneLabel}" Command="{Binding Claims.MarkDoneCommand}" />
+                        <Button Content="Don't mark them" Command="{Binding Claims.DismissCommand}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Claims.ResultText}" IsVisible="{Binding Claims.IsResolved}" Opacity="0.75" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 

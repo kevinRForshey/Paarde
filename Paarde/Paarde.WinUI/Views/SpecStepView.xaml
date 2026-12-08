@@ -8,7 +8,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:helpers="using:Paarde.WinUI.Helpers"
     xmlns:models="using:Paarde.Presentation.Models"
-    xmlns:services="using:Paarde.Presentation.Services">
+    xmlns:vm="using:Paarde.Presentation.ViewModels">
 
     <Page.Resources>
         <Style x:Key="FlowCardStyle" TargetType="Border">
@@ -82,7 +82,7 @@
                           ItemsSource="{x:Bind ViewModel.Specs, Mode=OneWay}"
                           SelectedItem="{x:Bind ViewModel.SelectedSpec, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="services:SpecFileOption">
+                        <DataTemplate x:DataType="vm:SpecPickerOption">
                             <TextBlock Text="{x:Bind DisplayPath}" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>

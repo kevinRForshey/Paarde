@@ -1,9 +1,12 @@
 using Paarde.Core.Flow;
+using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.ViewModels;
 
 namespace Paarde.Presentation.ViewModels.Flow;
 
-// The "what do I do here" sentence for each flow step, when its page doesn't set one.
+// All the flow's explaining text in one place: the "what do I do here" sentence for each step
+// (when its page doesn't set one), why each step exists, what each spec phase is for, and the
+// How Paarde works card (specs/sdd-workflow R3.5, R9.1, R9.2).
 public static class FlowGuidance
 {
     public static string DefaultInstruction(FlowStep step) => step switch
@@ -15,4 +18,58 @@ public static class FlowGuidance
         FlowStep.Git => "Save your work.",
         _ => "All done. Start the next spec when you're ready.",
     };
+
+    // R9.2: "Why this step?" - the step's place in spec-driven development, two sentences at most.
+    public static string Why(FlowStep step) => step switch
+    {
+        FlowStep.Folder => "Everything the agent reads and changes lives in one project folder. Picking it first keeps the agent's work in one place you can see.",
+        FlowStep.Spec => "Writing down what to build before building it is the heart of spec-driven development. Requirements, design and tasks give the agent a plan you've checked, so its work is easy to review.",
+        FlowStep.Implement => "The agent builds from the approved tasks, not from a loose chat. Each change it makes traces back to a task and a requirement.",
+        FlowStep.Test => "Checks prove the work matches the spec, not just that it looks right. If something fails, the flow loops back to Build with the failures.",
+        FlowStep.Git => "Saving commits work you've checked against the spec. One clean commit per spec makes it easy to review or undo later.",
+        _ => "The spec is built, checked and saved. Each new spec goes through the same five steps.",
+    };
+
+    // R9.1: the How Paarde works card - the five steps, with the three spec phases under Spec.
+    public static IReadOnlyList<HowItWorksLine> HowItWorks { get; } =
+    [
+        new("1", "Project", "Open the folder the agent works in.", false),
+        new("2", "Spec", "Write down what to build, in three phases you approve:", false),
+        new("·", "Requirements", "what it must do and why.", true),
+        new("·", "Design", "how it will be built.", true),
+        new("·", "Tasks", "small steps, each tied to the requirements it covers.", true),
+        new("3", "Build", "The agent works through the open tasks and ticks them off.", false),
+        new("4", "Test", "Checks confirm it works. A failure loops back to Build.", false),
+        new("5", "Save", "Commit the result, then start the next spec.", false),
+    ];
+
+    // R9.4: the rail's line under Spec. "Design · 2/3" while the earlier phases are open,
+    // "Tasks 3/8" (done of total) on the task list; null with no spec open.
+    public static string? SpecRailText(SpecWorkspaceViewModel? workspace)
+    {
+        if (workspace is null)
+        {
+            return null;
+        }
+
+        var phase = workspace.SelectedPhase;
+        if (phase.IsTasks || workspace.Kind == SpecKind.SingleDocument)
+        {
+            var tasks = workspace[SpecPhase.Tasks];
+            return tasks.TaskCount > 0 ? $"Tasks {tasks.DoneTaskCount}/{tasks.TaskCount}" : "Tasks";
+        }
+
+        var visible = workspace.VisiblePhases.ToList();
+        return $"{phase.Title} · {visible.IndexOf(phase) + 1}/{visible.Count}";
+    }
+
+    // specs/sdd-workflow R3.5: what each phase is for and what "good" looks like, in one sentence.
+    public static string PhasePurpose(SpecPhase phase) => phase switch
+    {
+        SpecPhase.Requirements => "What the feature must do and why, written so you could test it. No implementation details.",
+        SpecPhase.Design => "How it will be built: the parts, the data and the decisions, enough that the tasks follow from it.",
+        _ => "Small steps to build it, in order. Each task says which requirements it covers, like (R1.2).",
+    };
 }
+
+public sealed record HowItWorksLine(string Marker, string Title, string Text, bool IsPhase);

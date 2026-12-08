@@ -81,7 +81,7 @@
                            Text="{x:Bind FormatProposedChange(ViewModel.PendingChange.FilePath), Mode=OneWay}" />
                 <Button Content="Open in Review"
                         Click="OnOpenInReviewButtonClick"
-                        ToolTipService.ToolTip="Switch the Assistant panel to Review for this file." />
+                        ToolTipService.ToolTip="Show this file's changes in the agent panel's Review tab." />
             </StackPanel>
         </Border>
 

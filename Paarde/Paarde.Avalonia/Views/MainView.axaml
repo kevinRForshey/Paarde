@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
              x:Class="Paarde.Avalonia.Views.MainView"
              x:DataType="vm:MainViewModel">
 
@@ -21,10 +22,40 @@
             <Setter Property="VerticalContentAlignment" Value="Top" />
             <Setter Property="Padding" Value="20,16" />
         </Style>
+        <Style Selector="Grid.how-line">
+            <Setter Property="Margin" Value="0,2" />
+        </Style>
+        <!-- The three spec phases sit indented under Spec. -->
+        <Style Selector="Grid.how-line.phase">
+            <Setter Property="Margin" Value="28,1,0,1" />
+        </Style>
     </UserControl.Styles>
 
     <ScrollViewer>
         <StackPanel Margin="24,16" Spacing="16" MaxWidth="860" HorizontalAlignment="Stretch">
+
+            <!-- specs/sdd-workflow R9.1: How Paarde works, until the first spec is finished. -->
+            <Border Classes="card" Name="HowItWorksCard"
+                    DataContext="{Binding HowItWorks}"
+                    IsVisible="{Binding IsVisible}">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                    <TextBlock Text="How Paarde works" FontSize="16" FontWeight="SemiBold" />
+                    <Button Grid.Column="1" Classes="subtle" Content="Dismiss"
+                            Command="{Binding DismissCommand}"
+                            ToolTip.Tip="Hide this. Tools ▸ Help brings it back." />
+                    <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" ItemsSource="{Binding Lines}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="flow:HowItWorksLine">
+                                <Grid Classes="how-line" Classes.phase="{Binding IsPhase}" ColumnDefinitions="28,Auto,*">
+                                    <TextBlock Text="{Binding Marker}" Opacity="0.7" HorizontalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Text}" Margin="8,0,0,0" TextWrapping="Wrap" Opacity="0.85" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
 
             <!-- The open project. -->
             <Border Classes="card" IsVisible="{Binding HasProject}"

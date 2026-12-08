@@ -2,7 +2,9 @@ using Paarde.Core.Flow;
 using Paarde.Core.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
+using Paarde.Core.Specs;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.Tests.Flow;
 
@@ -15,6 +17,7 @@ public class TestViewModelTests
     private readonly FakeFlowSpecSource _spec = new();
     private readonly FakePromptLauncher _launcher = new();
     private readonly FakeDialogService _dialogs = new();
+    private readonly FakePromptResultStore _results = new();
     private readonly FlowCoordinator _coordinator;
 
     public TestViewModelTests()
@@ -35,7 +38,7 @@ public class TestViewModelTests
             await _settings.SaveSettingAsync(BuildTestSettingsKeys.TestCommand, test);
         }
 
-        return new TestViewModel(_coordinator, _runner, _settings, _spec, _launcher, _dialogs, _navigation);
+        return new TestViewModel(_coordinator, _runner, _settings, _spec, _launcher, _dialogs, _navigation, _results);
     }
 
     private static CommandResult Ok() => new(0, "ok", string.Empty, TimeSpan.FromSeconds(2));
@@ -320,5 +323,145 @@ public class TestViewModelTests
         Assert.Equal(CheckState.Pending, row.State);
         Assert.False(row.HasExcerpt);
         Assert.False(row.IsExpanded);
+    }
+
+    // specs/sdd-workflow T21 (R6.3–R6.6): the agent's completedTasks, confirmed on Test.
+    private void AddTasks(params string[] ids)
+    {
+        foreach (var id in ids)
+        {
+            _spec.Tasks.Add(new BuildTask(id, $"Task {id}", id == "T1" ? ["R1.1"] : []));
+            _spec.Open.Add($"Task {id}");
+        }
+    }
+
+    [Fact]
+    public async Task Claims_ArePreCheckedAndMarkDoneTicksTheConfirmedOnes()
+    {
+        AddTasks("T1", "T2", "T3");
+        _results.SetResult("Done.", [], "/repo", completedTasks: ["T1", "t2", "T9"]);
+        var vm = await CreateAsync();
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
+
+        await vm.ArriveAsync();
+
+        Assert.Equal(["T1", "T2"], vm.Claims.Claims.Select(c => c.Id));
+        Assert.All(vm.Claims.Claims, c => Assert.True(c.IsConfirmed));
+        Assert.Equal("R1.1", vm.Claims.Claims[0].CoversText);
+        Assert.True(vm.Claims.Claims[0].HasCovers);
+        Assert.Equal("Task T1", vm.Claims.Claims[0].Title);
+        Assert.True(vm.Claims.IsPending);
+        Assert.True(vm.Claims.ShowCard);
+        Assert.False(vm.Claims.ShowChecksFailedWarning);
+        Assert.Equal("Mark 2 tasks done", vm.FlowPrimaryLabel);
+        Assert.Equal("The agent says it finished 2 tasks.", vm.FlowInstruction);
+        Assert.Contains(vm.OtherOptions, o => o.Label == "Don't mark them");
+
+        vm.Claims.Claims[1].IsConfirmed = false;
+
+        Assert.Equal("Mark 1 task done", vm.FlowPrimaryLabel);
+
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)vm.FlowPrimaryCommand!).ExecuteAsync(null);
+
+        Assert.Equal(["T1"], _spec.MarkedDone);
+        Assert.True(vm.Claims.IsResolved);
+        Assert.False(vm.Claims.IsPending);
+        Assert.Equal("Marked 1 task done.", vm.Claims.ResultText);
+        Assert.True(vm.Claims.ShowCard);
+        Assert.Equal(FlowOutcome.NextRun, vm.Outcome);
+        Assert.Equal("Build what's left →", vm.FlowPrimaryLabel);
+        Assert.Equal(2, vm.OpenItems.Count);
+    }
+
+    [Fact]
+    public async Task Claims_MarkingEverythingDone_RecommendsSave()
+    {
+        AddTasks("T1");
+        _results.SetResult("Done.", [], "/repo", completedTasks: ["T1"]);
+        var vm = await CreateAsync();
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
+        await vm.ArriveAsync();
+
+        await vm.Claims.MarkDoneCommand.ExecuteAsync(null);
+
+        Assert.Equal(FlowOutcome.ContinueToGit, vm.Outcome);
+        Assert.Equal("Save my work →", vm.FlowPrimaryLabel);
+    }
+
+    [Fact]
+    public async Task Claims_UntickingAll_OffersToLeaveThemOpen()
+    {
+        AddTasks("T1");
+        _results.SetResult("Done.", [], "/repo", completedTasks: ["T1"]);
+        var vm = await CreateAsync();
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
+        await vm.ArriveAsync();
+
+        vm.Claims.Claims[0].IsConfirmed = false;
+
+        Assert.Equal("Leave them open", vm.FlowPrimaryLabel);
+        Assert.Equal("Mark done", vm.Claims.MarkDoneLabel);
+        Assert.False(vm.Claims.MarkDoneCommand.CanExecute(null));
+
+        vm.FlowPrimaryCommand!.Execute(null);
+
+        Assert.Empty(_spec.MarkedDone);
+        Assert.Equal("Left the task list as it was.", vm.Claims.ResultText);
+        Assert.Equal(FlowOutcome.NextRun, vm.Outcome);
+
+        // Coming back to Test with the same result doesn't ask again.
+        await vm.ArriveAsync();
+
+        Assert.False(vm.Claims.IsPending);
+    }
+
+    [Fact]
+    public async Task Claims_WithFailedChecks_StillAllowMarkDoneWithAWarning()
+    {
+        AddTasks("T1");
+        _results.SetResult("Done.", [], "/repo", completedTasks: ["T1"]);
+        var vm = await CreateAsync();
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
+        _runner.ResultsToReturn.Enqueue(Fail("error"));
+
+        await vm.ArriveAsync();
+
+        Assert.True(vm.Claims.ShowChecksFailedWarning);
+        Assert.Equal("Mark 1 task done", vm.FlowPrimaryLabel);
+        Assert.Equal("1 check failed. The agent says it finished 1 task.", vm.FlowInstruction);
+        Assert.Equal(CompletionClaimsViewModel.ChecksFailedWarning, vm.FlowHelp);
+
+        vm.Claims.DismissCommand.Execute(null);
+
+        Assert.Equal("Fix it →", vm.FlowPrimaryLabel);
+    }
+
+    [Fact]
+    public async Task Claims_ThatNameNoOpenTask_AreNotShown()
+    {
+        AddTasks("T1");
+        _results.SetResult("Done.", [], "/repo", completedTasks: ["T7"]);
+        var vm = await CreateAsync();
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
+
+        await vm.ArriveAsync();
+
+        Assert.Empty(vm.Claims.Claims);
+        Assert.False(vm.Claims.ShowCard);
+        Assert.Equal("Build what's left →", vm.FlowPrimaryLabel);
+    }
+
+    [Fact]
+    public async Task Claims_WhenTheTaskListCantBeTicked_SaysSo()
+    {
+        AddTasks("T1");
+        _results.SetResult("Done.", [], "/repo", completedTasks: ["T1"]);
+        var vm = await CreateAsync();
+        await vm.ArriveAsync();
+        _spec.Tasks.Clear();
+
+        await vm.Claims.MarkDoneCommand.ExecuteAsync(null);
+
+        Assert.Equal("Couldn't tick them in the task list. Tick them on the Spec step instead.", vm.Claims.ResultText);
     }
 }

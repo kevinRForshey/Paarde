@@ -68,10 +68,10 @@
                     </StackPanel>
                 </Button>
                 <!-- Epic 25, T12 (R2): collapses/expands the Assistant panel column. -->
-                <Button AutomationProperties.Name="Assistant" Click="OnToggleAssistantPanelButtonClick" ToolTipService.ToolTip="Show or hide the Assistant panel.">
+                <Button AutomationProperties.Name="Agent" Click="OnToggleAssistantPanelButtonClick" ToolTipService.ToolTip="Show or hide the agent panel: write a prompt for this file, review what the agent changed.">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <SymbolIcon Symbol="Comment" />
-                        <TextBlock Text="Assistant" />
+                        <TextBlock Text="Agent" />
                     </StackPanel>
                 </Button>
                 <!-- specs/editor-focus-layout R1: hides the tree and Assistant panel (also Ctrl+K, Z). -->
@@ -89,7 +89,14 @@
                  Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                  Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(ViewModel.StatusSeverity), Mode=OneWay}"
                  IsClosable="False"
-                 IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.StatusMessage), Mode=OneWay}" />
+                 IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.StatusMessage), Mode=OneWay}">
+            <!-- specs/sdd-workflow R8.4: no project open -> one click to the flow's Project step. -->
+            <InfoBar.ActionButton>
+                <Button Content="Open a project"
+                        Command="{x:Bind ViewModel.OpenProjectCommand}"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasNoProject), Mode=OneWay}" />
+            </InfoBar.ActionButton>
+        </InfoBar>
 
         <!-- T8.1.3 / T8.2.3 / Epic 25 T12: tree | tabs | Assistant panel, each splitter persisted
              through ResizablePaneHelper; dragging a side pane shut collapses it. -->

@@ -51,6 +51,12 @@ jobs:
       - name: Test Paarde.Avalonia.Tests
         run: dotnet test Paarde.Avalonia.Tests/Paarde.Avalonia.Tests.csproj --no-build --configuration Release
 
+      # specs/sdd-workflow T31: the real shell rendered headlessly (no display needed), walking
+      # every flow page and failing on any binding error. Its own process: Avalonia allows one UI
+      # thread per process.
+      - name: Test Paarde.Avalonia.RenderTests
+        run: dotnet test Paarde.Avalonia.RenderTests/Paarde.Avalonia.RenderTests.csproj --no-build --configuration Release
+
       # Each floor is checked against the line coverage of the project's own assembly, not the
       # report's total (which also counts referenced assemblies). Both floors are 90%, measured
       # without generated code (see coverage.runsettings); never loosen them. Paarde.Avalonia
@@ -118,3 +124,9 @@ jobs:
 
       - name: Test Paarde.Avalonia.Tests
         run: dotnet test Paarde.Avalonia.Tests/Paarde.Avalonia.Tests.csproj --no-build --configuration Release
+
+      # specs/sdd-workflow T31: the real shell rendered headlessly (no display needed), walking
+      # every flow page and failing on any binding error. Its own process: Avalonia allows one UI
+      # thread per process.
+      - name: Test Paarde.Avalonia.RenderTests
+        run: dotnet test Paarde.Avalonia.RenderTests/Paarde.Avalonia.RenderTests.csproj --no-build --configuration Release

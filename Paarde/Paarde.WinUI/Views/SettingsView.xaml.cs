@@ -23,9 +23,6 @@ public sealed partial class SettingsView : Page
     private void OnThemeChecked(object sender, RoutedEventArgs e) =>
         ViewModel.SwitchThemeCommand.Execute(ParseTag<AppTheme>(sender));
 
-    private void OnInterfaceModeChecked(object sender, RoutedEventArgs e) =>
-        ViewModel.InterfaceMode = ParseTag<InterfaceMode>(sender);
-
     private void OnRunnerKindChecked(object sender, RoutedEventArgs e) =>
         ViewModel.SelectedRunnerKind = ParseTag<LlmRunnerKind>(sender);
 

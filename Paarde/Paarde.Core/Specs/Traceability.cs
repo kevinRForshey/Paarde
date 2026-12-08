@@ -1,0 +1,276 @@
+using System.Text.RegularExpressions;
+using Paarde.Core.SpecTodo;
+
+namespace Paarde.Core.Specs;
+
+// specs/sdd-workflow R5.1: the requirement IDs a requirements.md defines. An ID is defined where it
+// starts a heading (### R5 — Traceability) or a list item (- **R5.1** ...), outside code fences.
+public sealed partial class RequirementIndex
+{
+    private readonly HashSet<string> _defined;
+    private readonly HashSet<string> _known;
+
+    private RequirementIndex(IReadOnlyList<string> ids)
+    {
+        Ids = ids;
+        _defined = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
+        _known = new HashSet<string>(ids.SelectMany(SelfAndAncestors), StringComparer.OrdinalIgnoreCase);
+        Leaves = ids
+            .Where(id => IsImplementable(id) && !ids.Any(other => ParentOf(other) is { } p && string.Equals(p, id, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
+    public static RequirementIndex Empty { get; } = new([]);
+
+    // Every defined ID, in document order.
+    public IReadOnlyList<string> Ids { get; }
+
+    // The R-numbered requirements with no defined children: the ones coverage is counted over.
+    // AC- and NFR- items are excluded because no single task implements them.
+    public IReadOnlyList<string> Leaves { get; }
+
+    public bool IsDefined(string id) => _defined.Contains(id);
+
+    // Defined, or the parent of something defined (R2 when only R2.1 has its own line).
+    // Also known: a child of a defined requirement whose own items aren't labelled (### R2 with a
+    // numbered list below it, cited as R2.2).
+    public bool IsKnown(string id) => _known.Contains(id) || SelfAndAncestors(id).Any(_defined.Contains);
+
+    public static RequirementIndex Parse(string requirementsMarkdown)
+    {
+        var ids = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? fence = null;
+
+        foreach (var raw in requirementsMarkdown.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            var fenceMatch = FencePattern().Match(line);
+            if (fenceMatch.Success)
+            {
+                var marker = fenceMatch.Groups[1].Value;
+                if (fence is null)
+                {
+                    fence = marker;
+                }
+                else if (marker[0] == fence[0] && marker.Length >= fence.Length)
+                {
+                    fence = null;
+                }
+
+                continue;
+            }
+
+            if (fence is not null)
+            {
+                continue;
+            }
+
+            var match = DefinitionPattern().Match(line);
+            if (match.Success && seen.Add(Normalize(match.Groups["id"].Value)))
+            {
+                ids.Add(Normalize(match.Groups["id"].Value));
+            }
+        }
+
+        return new RequirementIndex(ids);
+    }
+
+    // R5.4: R2.1's parent is R2. AC- and NFR- IDs have no parent.
+    public static string? ParentOf(string id)
+    {
+        if (!id.StartsWith('R') && !id.StartsWith('r'))
+        {
+            return null;
+        }
+
+        var dot = id.LastIndexOf('.');
+        return dot > 0 ? id[..dot] : null;
+    }
+
+    public static IEnumerable<string> SelfAndAncestors(string id)
+    {
+        for (var current = id; current is not null; current = ParentOf(current))
+        {
+            yield return current;
+        }
+    }
+
+    internal static bool IsImplementable(string id) => id.StartsWith('R') || id.StartsWith('r');
+
+    internal static string Normalize(string id) => id.ToUpperInvariant();
+
+    internal const string IdPattern = @"(?:R\d+(?:\.\d+)*|NFR-\d+|AC-\d+)";
+
+    [GeneratedRegex(@"^\s{0,3}(`{3,}|~{3,})")]
+    private static partial Regex FencePattern();
+
+    [GeneratedRegex(@"^(?:\s{0,3}#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*(?=\*\*))(?:\*\*|_)?(?<id>" + IdPattern + @")(?!\w|\.\d)")]
+    private static partial Regex DefinitionPattern();
+}
+
+// specs/sdd-workflow R5.2, R5.4: which requirements the tasks cover, which they don't, and any
+// references to requirements that don't exist.
+public sealed partial class TraceabilityReport
+{
+    private TraceabilityReport(
+        IReadOnlyDictionary<SpecItem, IReadOnlyList<string>> taskReferences,
+        IReadOnlyList<string> covered,
+        IReadOnlyList<string> uncovered,
+        IReadOnlyList<(string Reference, SpecItem Task)> unknown)
+    {
+        TaskReferences = taskReferences;
+        Covered = covered;
+        Uncovered = uncovered;
+        UnknownReferences = unknown;
+    }
+
+    // The references each task item makes, for the chips on the Tasks phase and the Build step.
+    public IReadOnlyDictionary<SpecItem, IReadOnlyList<string>> TaskReferences { get; }
+
+    // Leaf requirements some task covers, directly or through a parent (R5.4).
+    public IReadOnlyList<string> Covered { get; }
+
+    public IReadOnlyList<string> Uncovered { get; }
+
+    public IReadOnlyList<(string Reference, SpecItem Task)> UnknownReferences { get; }
+
+    public int RequirementCount => Covered.Count + Uncovered.Count;
+
+    public bool HasGaps => Uncovered.Count > 0 || UnknownReferences.Count > 0;
+
+    public IReadOnlyList<string> ReferencesOf(SpecItem task) =>
+        TaskReferences.TryGetValue(task, out var refs) ? refs : [];
+
+    public static TraceabilityReport Build(RequirementIndex index, SpecDocument tasks)
+    {
+        var perTask = new Dictionary<SpecItem, IReadOnlyList<string>>(ReferenceEqualityComparer.Instance);
+        var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var unknown = new List<(string, SpecItem)>();
+
+        foreach (var item in tasks.AllItems().Where(i => i.HasOwnCheckbox))
+        {
+            var refs = ExtractReferences(item);
+            if (refs.Count == 0)
+            {
+                continue;
+            }
+
+            perTask[item] = refs;
+            foreach (var reference in refs)
+            {
+                referenced.Add(reference);
+                if (!index.IsKnown(reference))
+                {
+                    unknown.Add((reference, item));
+                }
+            }
+        }
+
+        var covered = new List<string>();
+        var uncovered = new List<string>();
+        foreach (var leaf in index.Leaves)
+        {
+            var isCovered = RequirementIndex.SelfAndAncestors(leaf).Any(referenced.Contains) ||
+                            referenced.Any(r => RequirementIndex.SelfAndAncestors(r).Contains(leaf, StringComparer.OrdinalIgnoreCase));
+            (isCovered ? covered : uncovered).Add(leaf);
+        }
+
+        return new TraceabilityReport(perTask, covered, uncovered, unknown);
+    }
+
+    // R5.1: the IDs in the trailing _(R1.2, R3)_, (R1) or [R2.1] group of a task, which may sit on
+    // the task's continuation lines. Without such a group, any ID in the title counts. Ranges such
+    // as R2.3–R2.6 or AC-1–AC-3 expand to each ID in between.
+    public static IReadOnlyList<string> ExtractReferences(SpecItem task)
+    {
+        var text = string.Join(' ', ContinuationLines(task).Prepend(task.Title));
+        var trailing = TrailingGroupPattern().Match(text);
+        if (trailing.Success && ParseReferenceList(trailing.Groups["refs"].Value) is { Count: > 0 } fromTrailing)
+        {
+            return fromTrailing;
+        }
+
+        // Notes after the group ("_(R2.1)_ — done 2026-10-23") leave the last emphasised group.
+        var emphasised = EmphasisedGroupPattern().Matches(text);
+        for (var i = emphasised.Count - 1; i >= 0; i--)
+        {
+            if (ParseReferenceList(emphasised[i].Groups["refs"].Value) is { Count: > 0 } fromGroup)
+            {
+                return fromGroup;
+            }
+        }
+
+        return ParseReferenceList(task.Title);
+    }
+
+    internal static IReadOnlyList<string> ParseReferenceList(string text)
+    {
+        var result = new List<string>();
+        foreach (Match match in ReferencePattern().Matches(text))
+        {
+            var from = RequirementIndex.Normalize(match.Groups["from"].Value);
+            var to = match.Groups["to"].Success ? RequirementIndex.Normalize(match.Groups["to"].Value) : null;
+            foreach (var id in to is null ? [from] : ExpandRange(from, to))
+            {
+                if (!result.Contains(id, StringComparer.OrdinalIgnoreCase))
+                {
+                    result.Add(id);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // R2.3–R2.6 → R2.3, R2.4, R2.5, R2.6. Ranges whose ends don't share a prefix, run backwards or
+    // span more than 50 IDs keep just their two ends.
+    private static IEnumerable<string> ExpandRange(string from, string to)
+    {
+        var (fromPrefix, fromNumber) = SplitLast(from);
+        var (toPrefix, toNumber) = SplitLast(to);
+        if (fromPrefix != toPrefix || toNumber < fromNumber || toNumber - fromNumber > 50)
+        {
+            return [from, to];
+        }
+
+        return Enumerable.Range(fromNumber, toNumber - fromNumber + 1).Select(n => fromPrefix + n);
+    }
+
+    private static (string Prefix, int Number) SplitLast(string id)
+    {
+        var cut = id.Length;
+        while (cut > 0 && char.IsAsciiDigit(id[cut - 1]))
+        {
+            cut--;
+        }
+
+        return (id[..cut], int.Parse(id[cut..], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    // The plain text lines straight after a task's first line: the wrapped rest of its title.
+    private static IEnumerable<string> ContinuationLines(SpecItem task)
+    {
+        foreach (var child in task.Children)
+        {
+            if (child is not TextLine line || string.IsNullOrWhiteSpace(line.Text) || ListMarkerPattern().IsMatch(line.Text))
+            {
+                yield break;
+            }
+
+            yield return line.Text.Trim();
+        }
+    }
+
+    [GeneratedRegex(@"[_*]?[(\[](?<refs>[^()\[\]]*)[)\]][_*]?\s*\.?\s*$")]
+    private static partial Regex TrailingGroupPattern();
+
+    [GeneratedRegex(@"_\((?<refs>[^()]*)\)_")]
+    private static partial Regex EmphasisedGroupPattern();
+
+    [GeneratedRegex(@"(?<![\w.-])(?<from>" + RequirementIndex.IdPattern + @")(?:\s*[–—-]\s*(?<to>" + RequirementIndex.IdPattern + @"))?(?![\w])", RegexOptions.IgnoreCase)]
+    private static partial Regex ReferencePattern();
+
+    [GeneratedRegex(@"^\s*(?:[-*+]|\d+[.)])\s")]
+    private static partial Regex ListMarkerPattern();
+}

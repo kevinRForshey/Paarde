@@ -27,8 +27,13 @@ public partial class PromptResultStore : ObservableObject, IPromptResultStore
 
     public ObservableCollection<ProposedFileChangeViewModel> Files { get; } = new();
 
-    public void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null)
+    [ObservableProperty]
+    private IReadOnlyList<string> completedTasks = [];
+
+    public void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null,
+        IReadOnlyList<string>? completedTasks = null)
     {
+        CompletedTasks = completedTasks ?? [];
         Tutorial = tutorial;
         WorkingDirectoryPath = workingDirectoryPath;
         SessionId = sessionId ?? SessionId;

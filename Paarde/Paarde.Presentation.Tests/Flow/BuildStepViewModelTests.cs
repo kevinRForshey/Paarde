@@ -1,3 +1,4 @@
+using Paarde.Core.Specs;
 using Paarde.Core.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
@@ -58,7 +59,7 @@ public class BuildStepViewModelTests
         Assert.True(sut.IsReady);
         Assert.False(sut.IsEditingRequest);
         Assert.True(sut.HasSummary);
-        Assert.Equal("Build 2 items from demo", sut.SummaryTitle);
+        Assert.Equal("Build 2 tasks from demo", sut.SummaryTitle);
         Assert.Contains("Parse the CSV", prompt.PromptText);
         Assert.Equal("Ready to build.", sut.FlowInstruction);
         Assert.Same(sut.RunAgentCommand, sut.FlowPrimaryCommand);
@@ -139,5 +140,66 @@ public class BuildStepViewModelTests
         sut.StopCommand.Execute(null);
 
         Assert.False(sut.IsRunning);
+    }
+
+    // specs/sdd-workflow T20 (R6.1, R2.7): task IDs, covered requirements and the gate.
+    [Fact]
+    public void PrepareFromSpec_ListsTasksWithIdsCoverageAndTheSpecDocuments()
+    {
+        _spec.Tasks.AddRange([new("T3", "Parse the CSV", ["R1.1", "R1.2"]), new("#4", "Polish", [])]);
+        _spec.RequirementsText = "# R\n- **R1.1** Read CSV.\n";
+        _spec.DesignText = "# D\nA parser.\n";
+        var (sut, _, prompt) = CreateSut();
+
+        sut.PrepareFromSpec();
+
+        Assert.True(sut.HasTasks);
+        Assert.Equal(["T3", "#4"], sut.Tasks.Select(t => t.Id));
+        Assert.False(sut.IsBlocked);
+        Assert.Equal("Build 2 tasks from demo", sut.SummaryTitle);
+        Assert.Equal(["T3 Parse the CSV · R1.1, R1.2", "#4 Polish"], prompt.RequestSummaryItems);
+        Assert.Contains("- [T3] Parse the CSV (covers R1.1, R1.2)", prompt.PromptText);
+        Assert.Contains("- [#4] Polish", prompt.PromptText);
+        Assert.Contains("The spec's requirements.md and design.md are below for context.", prompt.PromptText);
+        Assert.Contains("- **R1.1** Read CSV.", prompt.PromptText);
+        Assert.Contains("A parser.", prompt.PromptText);
+        Assert.Contains(FlowPrompts.CompletedTasksInstruction, prompt.PromptText);
+    }
+
+    [Fact]
+    public void PrepareFromSpec_WhenTheGateSaysNo_RefusesAndPointsBackToSpec()
+    {
+        _spec.Tasks.Add(new("T1", "Parse the CSV", []));
+        _spec.CanBuild = false;
+        _spec.BuildBlockedReason = "Approve the design first.";
+        var (sut, coordinator, prompt) = CreateSut();
+
+        sut.PrepareFromSpec();
+
+        Assert.True(sut.IsBlocked);
+        Assert.Equal("Nothing to build yet", sut.SummaryTitle);
+        Assert.False(sut.HasTasks);
+        Assert.False(sut.IsEditingRequest);
+        Assert.Equal(string.Empty, prompt.PromptText);
+        Assert.Equal("← Back to Spec", sut.FlowPrimaryLabel);
+        Assert.Equal("This spec isn't ready to build yet.", sut.FlowInstruction);
+        Assert.Equal("Approve the design first.", sut.FlowHelp);
+
+        sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.Equal(FlowStep.Spec, coordinator.CurrentStep);
+    }
+
+    [Fact]
+    public void ANewRound_ForgetsTheTasks()
+    {
+        _spec.Tasks.Add(new("T1", "Parse the CSV", []));
+        var (sut, coordinator, _) = CreateSut();
+        sut.PrepareFromSpec();
+
+        coordinator.StartNextRun(FlowEntryReason.Fix, "fixing");
+
+        Assert.False(sut.HasTasks);
+        Assert.False(sut.IsBlocked);
     }
 }

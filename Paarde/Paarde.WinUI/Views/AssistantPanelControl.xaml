@@ -15,7 +15,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <SelectorBar x:Name="TabSelectorBar" SelectionChanged="OnTabSelectorBarSelectionChanged">
-            <SelectorBarItem Text="Compose" />
+            <SelectorBarItem Text="Prompt" />
             <SelectorBarItem Text="Review" />
         </SelectorBar>
         <views:ComposePanelControl x:Name="ComposePane" Grid.Row="1" DataContext="{x:Bind ViewModel.Compose, Mode=OneWay}" />

@@ -14,7 +14,7 @@ public interface IRunSessionStore
     // userPromptText is what the user typed into the Prompt page, as opposed to prompt, which is the
     // fully composed text actually sent to the CLI - see RunSession.UserPromptText for why both are
     // kept (T7.2.3: re-running/forking a past prompt needs the former, not the latter).
-    void RecordRun(string prompt, string rawOutput, string userPromptText);
+    void RecordRun(string prompt, string rawOutput, string userPromptText, RunKind kind = RunKind.Build);
 
     // Re-reads the current IPromptResultStore (picking up any selection changes) and
     // IApplyHistoryLog (picking up newly recorded apply/undo/revert entries) and rewrites the most
@@ -22,7 +22,7 @@ public interface IRunSessionStore
     // RecordRun hasn't been called yet.
     void Resave();
 
-    // Loads the most recently recorded session (by its sortable filename, newest last) and pushes
+    // Loads the most recently recorded Build session (spec drafts are skipped, R4.4) (by its sortable filename, newest last) and pushes
     // it into IPromptResultStore and IApplyHistoryLog, so the app comes back up showing the same
     // tutorial/diffs and apply history it had when it last closed. Also adopts the loaded
     // session as the active one, so a later Resave() keeps updating that same file instead of

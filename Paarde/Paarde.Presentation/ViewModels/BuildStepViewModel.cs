@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
+using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
@@ -51,6 +52,17 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     // "Edit request": the raw prompt box under the summary.
     [ObservableProperty]
     private bool isEditingRequest;
+
+    // The spec tasks this request builds, with IDs and covered requirements (T20). Empty for a
+    // typed request or a Fix round, which show the plain summary items instead.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTasks))]
+    private IReadOnlyList<BuildTask> tasks = [];
+
+    // Why the open spec can't be built yet ("Approve the design first."), shown instead of Run.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBlocked), nameof(SummaryTitle))]
+    private string? blockedReason;
 
     [ObservableProperty]
     private string flowPrimaryLabel = string.Empty;
@@ -115,9 +127,13 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
 
     public bool ShowChanges => Phase is BuildPhase.Review or BuildPhase.Applied;
 
+    public bool HasTasks => Tasks.Count > 0;
+
+    public bool IsBlocked => BlockedReason is not null;
+
     public bool HasSummary => !string.IsNullOrWhiteSpace(_prompt.RequestSummaryTitle);
 
-    public string SummaryTitle => _prompt.RequestSummaryTitle ?? "Your request";
+    public string SummaryTitle => _prompt.RequestSummaryTitle ?? (IsBlocked ? "Nothing to build yet" : "Your request");
 
     public void OnNavigatedTo(object parameter)
     {
@@ -133,29 +149,35 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     {
     }
 
-    // Loads "build the open spec items" as the request (Spec step's Build button, or arriving here
-    // with nothing to run).
+    // Loads "build the open spec tasks" as the request (Spec step's Build button, or arriving here
+    // with nothing to run). T20: the tasks carry their IDs and covered requirements, the prompt
+    // includes the requirements and design, and a spec whose gate says no isn't built (R2.7).
     public void PrepareFromSpec()
     {
         var folder = _coordinator.WorkingDirectoryPath;
-        var open = _spec.GetOpenItemTitles();
+        var context = _spec.GetBuildContext();
+        var tasks = _spec.GetOpenTasks();
         var name = _spec.OpenSpecDisplayName;
         string prompt;
         string? title;
-        if (_spec.OpenSpecPath is null || open.Count == 0)
+        BlockedReason = context is { CanBuild: false } && tasks.Count > 0 ? context.Gate.BuildBlockedReason : null;
+        if (_spec.OpenSpecPath is null || tasks.Count == 0 || BlockedReason is not null)
         {
             prompt = string.Empty;
             title = null;
+            tasks = [];
         }
         else
         {
-            prompt = FlowPrompts.Implement(_spec.OpenSpecPath, folder, open);
-            title = $"Build {open.Count} item{(open.Count == 1 ? "" : "s")} from {name}";
+            prompt = FlowPrompts.Implement(_spec.OpenSpecPath, folder, tasks, context?.RequirementsText, context?.DesignText);
+            title = $"Build {tasks.Count} task{(tasks.Count == 1 ? "" : "s")} from {name}";
         }
 
-        _prompt.LoadLaunchRequest(new PromptLaunchRequest(prompt, folder, AutoRun: false, title, open));
+        _prompt.LoadLaunchRequest(new PromptLaunchRequest(prompt, folder, AutoRun: false, title, tasks.Select(FlowPrompts.SummaryLine).ToList()));
         ResetRound();
-        IsEditingRequest = string.IsNullOrWhiteSpace(prompt);
+        Tasks = tasks;
+        IsEditingRequest = string.IsNullOrWhiteSpace(prompt) && BlockedReason is null;
+        Update();
     }
 
     private void ResetRound()
@@ -210,6 +232,9 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     }
 
     [RelayCommand]
+    private void BackToSpec() => _coordinator.GoTo(FlowStep.Spec, FlowEntryReason.Back);
+
+    [RelayCommand]
     private void GoToTest() => _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
 
     private void OnApplied(object? sender, EventArgs e)
@@ -247,11 +272,15 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     {
         if (e.PropertyName == nameof(IFlowCoordinator.RunNumber))
         {
+            Tasks = [];
+            BlockedReason = null;
             ResetRound();
         }
         else if (e.PropertyName == nameof(IFlowCoordinator.WorkingDirectoryPath))
         {
             _prompt.SetRequestSummary(null, null);
+            Tasks = [];
+            BlockedReason = null;
             ResetRound();
         }
     }
@@ -297,6 +326,14 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
 
             default:
                 var empty = string.IsNullOrWhiteSpace(_prompt.PromptText);
+                if (empty && BlockedReason is not null)
+                {
+                    Set("← Back to Spec", BackToSpecCommand, true);
+                    FlowInstruction = "This spec isn't ready to build yet.";
+                    FlowHelp = BlockedReason;
+                    break;
+                }
+
                 Set("Run agent", RunAgentCommand, false);
                 FlowInstruction = empty ? "Tell the agent what to build." : "Ready to build.";
                 FlowHelp = empty

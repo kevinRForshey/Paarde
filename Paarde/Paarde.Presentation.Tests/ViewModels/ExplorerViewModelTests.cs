@@ -1,3 +1,4 @@
+using Paarde.Core.Flow;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Core.Models;
@@ -42,13 +43,42 @@ public class ExplorerViewModelTests : IDisposable
         var compose = new PromptViewModel(_llmRunner, _localSettingsService, _folderPickerService, new FakeFilePickerService(), _promptResultStore, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), new FakeWorkingDirectoryContext(), new FakeUiDispatcher());
         var review = new TutorialViewModel(_promptResultStore, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), _dialogService, _llmRunner, new PromptTemplateProvider(), new FakeFileSavePickerService(), _localSettingsService, new FakeBuildTestRunner());
 
-        return new AssistantPanelViewModel(compose, review, _promptResultStore, _localSettingsService, _navigationService);
+        return new AssistantPanelViewModel(compose, review, _promptResultStore);
     }
 
     private ExplorerViewModel CreateSut() => new(_localSettingsService, _promptResultStore, _llmRunner, _fileChangeApplyService, _dialogService, _languageServerSessionManager, _folderPickerService, CreateAssistantPanel(), new FakeUiDispatcher());
 
     private async Task SetSavedWorkingDirectoryAsync(string path) =>
         await _localSettingsService.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, path);
+
+    // specs/sdd-workflow T27 (R8.4): no project -> "Open a project" goes to the flow's Project step.
+    [Fact]
+    public async Task OpenProject_WithNoProject_GoesToTheProjectStep()
+    {
+        var coordinator = new FlowCoordinator(_navigationService, new FakeWorkingDirectoryContext(), new FakeLocalSettingsService(), new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
+        var sut = new ExplorerViewModel(_localSettingsService, _promptResultStore, _llmRunner, _fileChangeApplyService, _dialogService, _languageServerSessionManager, _folderPickerService, CreateAssistantPanel(), new FakeUiDispatcher(), flowCoordinator: coordinator);
+
+        sut.OnNavigatedTo(null!);
+        Assert.True(sut.HasNoProject);
+        Assert.Equal("No project open.", sut.StatusMessage);
+
+        sut.OpenProjectCommand.Execute(null);
+        Assert.Equal(FlowCoordinator.PageKeyFor(FlowStep.Folder), _navigationService.LastPageKey);
+
+        await SetSavedWorkingDirectoryAsync(_workingDirectory);
+        sut.OnNavigatedTo(null!);
+        Assert.False(sut.HasNoProject);
+    }
+
+    [Fact]
+    public void OpenProject_WithoutACoordinator_DoesNothing()
+    {
+        var sut = CreateSut();
+
+        sut.OpenProjectCommand.Execute(null);
+
+        Assert.Null(_navigationService.LastPageKey);
+    }
 
     [Fact]
     public void OnNavigatedTo_NoSavedWorkingDirectory_HasNoRootAndExplainsWhy()

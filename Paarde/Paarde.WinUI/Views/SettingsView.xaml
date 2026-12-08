@@ -141,17 +141,6 @@
                 </Border>
             </StackPanel>
 
-            <TextBlock Text="Interface" Style="{StaticResource SectionHeaderStyle}" />
-
-            <StackPanel Margin="0,8,0,0" Spacing="4">
-                <RadioButton Content="Editor-focused" GroupName="InterfaceMode" Tag="EditorFocused" Checked="OnInterfaceModeChecked"
-                             IsChecked="{x:Bind helpers:BindingFunctions.IsEnumValue(ViewModel.InterfaceMode, 'EditorFocused'), Mode=OneWay}" />
-                <RadioButton Content="Flow/Wizard" GroupName="InterfaceMode" Tag="FlowWizard" Checked="OnInterfaceModeChecked"
-                             IsChecked="{x:Bind helpers:BindingFunctions.IsEnumValue(ViewModel.InterfaceMode, 'FlowWizard'), Mode=OneWay}" />
-                <TextBlock Text="Restart Paarde to apply this change."
-                           Style="{StaticResource HintStyle}"
-                           Visibility="{x:Bind ViewModel.InterfaceModeChangeRequiresRestart, Mode=OneWay}" />
-            </StackPanel>
 
             <TextBlock Text="LLM runner" Style="{StaticResource SectionHeaderStyle}" />
 
@@ -243,11 +232,11 @@
             </ItemsControl>
 
             <TextBlock Text="Run configurations" Style="{StaticResource SectionHeaderStyle}" />
-            <TextBlock Text="Powers the Build/Run/Stop toolbar - detected automatically for the working directory picked on the Prompt page, or add one by hand for anything detection misses."
+            <TextBlock Text="Powers the Build/Run/Stop toolbar - detected automatically for the project opened in the flow's Project step, or add one by hand for anything detection misses."
                        Style="{StaticResource HintStyle}" />
 
             <TextBlock Margin="0,8,0,0"
-                       Text="No working directory selected yet. Pick one on the Prompt page."
+                       Text="No project open yet. Open one in the flow's Project step."
                        Style="{StaticResource HintStyle}"
                        Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.HasRunConfigurationsWorkingDirectory), Mode=OneWay}" />
 

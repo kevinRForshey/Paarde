@@ -24,6 +24,12 @@ public interface IFlowCoordinator : INotifyPropertyChanged
     // Why the flow looped back for the current round ("fix 2 failed checks"); null in round 1.
     string? RoundGoal { get; }
 
+    // The open spec's progress for the rail under Spec ("Design · 2/3", "Tasks 3/8"); null when
+    // no spec is open. Set by the Spec step (specs/sdd-workflow R9.4).
+    string? SpecProgress { get; }
+
+    void SetSpecProgress(string? text);
+
     // Raised whenever step states / run number change, so the rail can redraw.
     event EventHandler? StateChanged;
 
@@ -58,6 +64,9 @@ public interface IFlowCoordinator : INotifyPropertyChanged
 
     // Starts a fresh flow on the same folder (Spec is the next step).
     void StartNewFlow();
+
+    // Startup: opens the Spec step if the saved project folder still exists, else the Project step.
+    Task ResumeAsync();
 
     // Called by the shell after every frame navigation.
     void SetActivePage(object? pageViewModel);

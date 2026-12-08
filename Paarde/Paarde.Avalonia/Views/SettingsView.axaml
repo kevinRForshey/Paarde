@@ -105,20 +105,6 @@
             </Border>
         </StackPanel>
 
-        <TextBlock Margin="0,16,0,0" Text="Interface" FontSize="20" FontWeight="SemiBold" />
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <RadioButton Content="Editor-focused"
-                         GroupName="InterfaceMode"
-                         IsChecked="{Binding InterfaceMode, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=EditorFocused}" />
-            <RadioButton Content="Flow/Wizard"
-                         GroupName="InterfaceMode"
-                         IsChecked="{Binding InterfaceMode, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=FlowWizard}" />
-            <TextBlock Text="Restart Paarde to apply this change."
-                       FontSize="12"
-                       Opacity="0.7"
-                       IsVisible="{Binding InterfaceModeChangeRequiresRestart}" />
-        </StackPanel>
 
         <TextBlock Margin="0,16,0,0" Text="LLM runner" FontSize="20" FontWeight="SemiBold" />
 
@@ -219,13 +205,13 @@
         </ItemsControl>
 
         <TextBlock Margin="0,16,0,0" Text="Run configurations" FontSize="20" FontWeight="SemiBold" />
-        <TextBlock Text="Powers the Build/Run/Stop toolbar - detected automatically for the working directory picked on the Prompt page, or add one by hand for anything detection misses."
+        <TextBlock Text="Powers the Build/Run/Stop toolbar - detected automatically for the project opened in the flow's Project step, or add one by hand for anything detection misses."
                    FontSize="12"
                    Opacity="0.7"
                    TextWrapping="Wrap" />
 
         <TextBlock Margin="0,8,0,0"
-                   Text="No working directory selected yet. Pick one on the Prompt page."
+                   Text="No project open yet. Open one in the flow's Project step."
                    FontSize="12"
                    Opacity="0.7"
                    IsVisible="{Binding !HasRunConfigurationsWorkingDirectory}" />

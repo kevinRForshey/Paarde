@@ -72,7 +72,6 @@ public sealed partial class ShellView : UserControl
             OnPalettePopupPropertyChanged(e, ViewModel.SymbolQuickPickViewModel.IsOpen, SymbolQuickPickPopup, SymbolQuickPickQueryBox);
 
         NavigationViewControl.Loaded += OnNavigationViewLoaded;
-        InsertFlowWizardMenuItemsIfNeededAsync();
         ViewModel.FlowFooter.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ViewModel.FlowFooter.PrimaryPulse) && ViewModel.FlowFooter.PrimaryPulse)
@@ -267,65 +266,6 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    // FlowWizard mode (Epic 35, same as Paarde.Avalonia): the step rail is the one way to move
-    // between flow steps, so the nav pane doesn't list them again under different names (ToDo,
-    // Test, Git). It shows a single "Guided flow" entry that returns to whichever flow page you
-    // were last on, plus the tools pages (Explorer, Terminal, History, Settings). Inserted here
-    // (rather than in XAML) since the mode is a runtime setting.
-    private async void InsertFlowWizardMenuItemsIfNeededAsync()
-    {
-        var localSettingsService = App.GetService<ILocalSettingsService>();
-        var interfaceMode = await localSettingsService.ReadSettingAsync<InterfaceMode?>(InterfaceModeSettingsKeys.Mode) ?? InterfaceMode.EditorFocused;
-        if (interfaceMode != InterfaceMode.FlowWizard)
-        {
-            return;
-        }
-
-        var menuItems = NavigationViewControl.MenuItems;
-        foreach (var stepPage in new[] { typeof(SpecTodoViewModel), typeof(TestViewModel), typeof(GitViewModel) })
-        {
-            var index = IndexOfNavItem(menuItems, stepPage.FullName);
-            if (index >= 0)
-            {
-                menuItems.RemoveAt(index);
-            }
-        }
-
-        _flowNavItem = new NavigationViewItem { Content = "Guided flow", Icon = NavIconFactory.Create(NavIcons.Home) };
-        UpdateFlowNavTarget();
-        menuItems.Insert(0, _flowNavItem);
-        ViewModel.FlowCoordinator.PropertyChanged += (_, _) => UpdateFlowNavTarget();
-        ViewModel.FlowCoordinator.StateChanged += (_, _) => UpdateFlowNavTarget();
-
-        // Highlight it right away if a flow page is already showing.
-        if (ViewModel.FlowCoordinator.ActivePage != null)
-        {
-            ViewModel.Selected = _flowNavItem;
-        }
-    }
-
-    private NavigationViewItem? _flowNavItem;
-    private string? _lastFlowPageKey;
-
-    // Points the "Guided flow" nav entry at the flow page last shown (e.g. Review, mid-Implement),
-    // or the current step's page before any flow page has been visited. Runs before the shell picks
-    // the selected nav item for a navigation, so the entry stays highlighted on every flow page.
-    private void UpdateFlowNavTarget()
-    {
-        if (_flowNavItem is null)
-        {
-            return;
-        }
-
-        if (ViewModel.FlowCoordinator.ActivePage != null && ViewModel.NavigationService.Frame?.GetPageViewModel() is { } pageViewModel)
-        {
-            _lastFlowPageKey = pageViewModel.GetType().FullName;
-        }
-
-        var step = ViewModel.FlowCoordinator.CurrentStep;
-        NavigationHelper.SetNavigateTo(_flowNavItem, _lastFlowPageKey ?? FlowCoordinator.PageKeyFor(step == FlowStep.Done ? FlowStep.Git : step));
-    }
-
     private void OnNextFlowStepAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         ViewModel.FlowFooter.NextStepCommand.Execute(null);
@@ -336,19 +276,6 @@ public sealed partial class ShellView : UserControl
     {
         ViewModel.FlowFooter.PreviousStepCommand.Execute(null);
         args.Handled = true;
-    }
-
-    private static int IndexOfNavItem(IList<object> menuItems, string? navigateTo)
-    {
-        for (var i = 0; i < menuItems.Count; i++)
-        {
-            if (menuItems[i] is NavigationViewItem item && NavigationHelper.GetNavigateTo(item) == navigateTo)
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     // specs/spec-working-set R2.1: NavigationView builds the Settings item from its template, so

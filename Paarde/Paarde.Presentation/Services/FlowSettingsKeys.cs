@@ -18,5 +18,15 @@ public static class FlowSettingsKeys
     // string; tokens {slug}, {date}, {run}. Unset = CommitMessageTemplate.DefaultBranchPattern.
     public const string BranchNamePattern = "FlowBranchNamePattern";
 
+    // Dictionary<string, string>: project folder → the spec last open there (its folder, or the
+    // file of a single-document spec). specs/sdd-workflow T10.
+    public const string LastSpecByFolder = "FlowLastSpecByFolder";
+
+    // bool?; set by Save's Finish. Until then the Project step shows How Paarde works (R9.1).
+    public const string HasCompletedFirstSpec = "FlowHasCompletedFirstSpec";
+
+    // bool?; the How Paarde works card's Dismiss. Tools ▸ Help clears it.
+    public const string HowItWorksDismissed = "FlowHowItWorksDismissed";
+
     public const int DefaultCheckTimeoutSeconds = 300;
 }

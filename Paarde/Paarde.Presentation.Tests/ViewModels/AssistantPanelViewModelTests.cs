@@ -33,7 +33,7 @@ public class AssistantPanelViewModelTests
         var compose = new PromptViewModel(_llmRunner, _localSettingsService, _folderPickerService, _filePickerService, _promptResultStore, _promptTemplateProvider, _runSessionStore, _codebaseIndexService, _workingDirectoryContext, new FakeUiDispatcher());
         var review = new TutorialViewModel(_promptResultStore, _applyOrchestrationService, _applyHistoryLog, _dialogService, _llmRunner, _promptTemplateProvider, _fileSavePickerService, _localSettingsService, _buildTestRunner);
 
-        return new AssistantPanelViewModel(compose, review, _promptResultStore, _localSettingsService, _navigationService);
+        return new AssistantPanelViewModel(compose, review, _promptResultStore);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class AssistantPanelViewModelTests
         var compose = new PromptViewModel(_llmRunner, _localSettingsService, _folderPickerService, _filePickerService, _promptResultStore, _promptTemplateProvider, _runSessionStore, _codebaseIndexService, _workingDirectoryContext, new FakeUiDispatcher());
         var review = new TutorialViewModel(_promptResultStore, _applyOrchestrationService, _applyHistoryLog, _dialogService, _llmRunner, _promptTemplateProvider, _fileSavePickerService, _localSettingsService, _buildTestRunner);
 
-        var sut = new AssistantPanelViewModel(compose, review, _promptResultStore, _localSettingsService, _navigationService);
+        var sut = new AssistantPanelViewModel(compose, review, _promptResultStore);
 
         Assert.Same(compose, sut.Compose);
         Assert.Same(review, sut.Review);
@@ -93,26 +93,14 @@ public class AssistantPanelViewModelTests
     }
 
     [Fact]
-    public async Task PromptResultStore_TutorialChanges_EditorFocusedMode_DoesNotNavigate()
+    public async Task PromptResultStore_TutorialChanges_ShowsReviewWithoutNavigating()
     {
         var sut = CreateSut();
 
         _promptResultStore.SetResult("A finished run's narrative.", [], "/tmp");
         await Task.Yield();
 
+        Assert.Equal(1, sut.SelectedTabIndex);
         Assert.Equal(0, _navigationService.NavigateToCallCount);
-    }
-
-    [Fact]
-    public async Task PromptResultStore_TutorialChanges_FlowWizardMode_NavigatesToReview()
-    {
-        await _localSettingsService.SaveSettingAsync(InterfaceModeSettingsKeys.Mode, InterfaceMode.FlowWizard);
-        var sut = CreateSut();
-
-        _promptResultStore.SetResult("A finished run's narrative.", [], "/tmp");
-        await Task.Yield();
-
-        Assert.Equal(1, _navigationService.NavigateToCallCount);
-        Assert.Equal(typeof(TutorialViewModel).FullName, _navigationService.LastPageKey);
     }
 }

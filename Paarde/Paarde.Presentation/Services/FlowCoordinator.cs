@@ -27,6 +27,7 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
     private readonly IFlowPageAdapterFactory _adapterFactory;
     private readonly HashSet<FlowStep> _done = [];
     private (string PageKey, FlowEntryReason Reason)? _pendingEntry;
+    private readonly Task _savedWorkingDirectoryLoad = Task.CompletedTask;
 
     [ObservableProperty]
     private FlowStep currentStep = FlowStep.Folder;
@@ -67,13 +68,24 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         }
         else
         {
-            _ = LoadSavedWorkingDirectoryAsync();
+            _savedWorkingDirectoryLoad = LoadSavedWorkingDirectoryAsync();
         }
 
         _adapterFactory.Initialize(this);
     }
 
     public static string PageKeyFor(FlowStep step) => StepPageKeys[step];
+
+    // specs/sdd-workflow R8.1: Paarde opens on the Spec step when the last project folder is still
+    // on disk (SpecStepViewModel reopens the last spec chosen there), otherwise on the Project step.
+    public static FlowStep StartupStep(string? folder, Func<string, bool> folderExists) =>
+        !string.IsNullOrWhiteSpace(folder) && folderExists(folder) ? FlowStep.Spec : FlowStep.Folder;
+
+    public async Task ResumeAsync()
+    {
+        await _savedWorkingDirectoryLoad;
+        GoTo(StartupStep(WorkingDirectoryPath, Directory.Exists));
+    }
 
     public static string DisplayName(FlowStep step) => step switch
     {
@@ -180,8 +192,22 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         GoTo(FlowStep.Spec, FlowEntryReason.Rework);
     }
 
+    public string? SpecProgress { get; private set; }
+
+    public void SetSpecProgress(string? text)
+    {
+        if (SpecProgress != text)
+        {
+            SpecProgress = text;
+            OnPropertyChanged(nameof(SpecProgress));
+        }
+    }
+
     public void FinishFlow()
     {
+        // R9.1: the How Paarde works card stops showing on its own once a spec is all the way through.
+        _ = _localSettingsService.SaveSettingAsync(FlowSettingsKeys.HasCompletedFirstSpec, true);
+
         foreach (var step in Enum.GetValues<FlowStep>())
         {
             _done.Add(step);

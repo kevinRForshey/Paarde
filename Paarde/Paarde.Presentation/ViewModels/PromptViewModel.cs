@@ -51,6 +51,9 @@ public partial class PromptViewModel : ObservableRecipient
     private readonly IPromptResultStore _promptResultStore;
     private readonly IPromptTemplateProvider _promptTemplateProvider;
     private readonly IRunSessionStore _runSessionStore;
+
+    // What the next run is for (set by LoadLaunchRequest); recorded with the session.
+    private RunKind _runKind = RunKind.Build;
     private readonly ICodebaseIndexService _codebaseIndexService;
     private readonly IWorkingDirectoryContext _workingDirectoryContext;
     private readonly ILogger<PromptViewModel> _logger;
@@ -302,7 +305,7 @@ public partial class PromptViewModel : ObservableRecipient
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
         {
-            _logger.LogError(ex, "Failed to load saved settings for the Compose panel.");
+            _logger.LogError(ex, "Failed to load saved settings for the prompt panel.");
             StatusMessage = string.Format("Prompt_LoadSettingsFailed".Resolve(), ex.Message);
             StatusSeverity = NotificationSeverity.Error;
         }
@@ -315,6 +318,7 @@ public partial class PromptViewModel : ObservableRecipient
     // same CanRunPrompt the button itself respects.
     public void LoadLaunchRequest(PromptLaunchRequest request)
     {
+        _runKind = request.Kind;
         PromptText = request.PromptText;
         WorkingDirectoryPath = request.WorkingDirectoryPath;
         SetRequestSummary(request.SummaryTitle, request.SummaryItems);
@@ -608,7 +612,7 @@ public partial class PromptViewModel : ObservableRecipient
             if (result.Success)
             {
                 var parsed = parseResult!.Response;
-                _promptResultStore.SetResult(parsed.Tutorial, parsed.Files, WorkingDirectoryPath, result.SessionId);
+                _promptResultStore.SetResult(parsed.Tutorial, parsed.Files, WorkingDirectoryPath, result.SessionId, parsed.CompletedTasks);
 
                 var completionMessage = parsed.Files.Count > 0
                     ? string.Format("Prompt_RunCompletedWithFiles".Resolve(), parsed.Files.Count)
@@ -635,7 +639,7 @@ public partial class PromptViewModel : ObservableRecipient
             // PromptText (not fullPrompt) is also kept as RunSession.UserPromptText, for T7.2.3's
             // re-run/fork to reload into this same text box without it being sent through the
             // instruction template a second time.
-            _runSessionStore.RecordRun(fullPrompt, result.Output, PromptText);
+            _runSessionStore.RecordRun(fullPrompt, result.Output, PromptText, _runKind);
         }
         catch (OperationCanceledException)
         {

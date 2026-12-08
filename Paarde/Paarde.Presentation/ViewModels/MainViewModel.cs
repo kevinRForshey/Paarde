@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
+using Paarde.Presentation.ViewModels.Flow;
 using Paarde.Core.Git;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
@@ -76,8 +77,10 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
         PromptViewModel promptViewModel,
         IFlowCoordinator coordinator,
         IFolderPickerService folderPicker,
-        IGitService git)
+        IGitService git,
+        HowItWorksViewModel howItWorks)
     {
+        HowItWorks = howItWorks;
         _runSessionStore = runSessionStore;
         _localSettingsService = localSettingsService;
         _promptViewModel = promptViewModel;
@@ -101,6 +104,9 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
 
     public FlowStep FlowStep => FlowStep.Folder;
 
+    // R9.1: the How Paarde works card above the two choices.
+    public HowItWorksViewModel HowItWorks { get; }
+
     public bool HasRecentProjects => RecentProjects.Count > 0;
 
     public bool HasProject => !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath);
@@ -118,8 +124,9 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
     {
         ErrorMessage = string.Empty;
         RecentProjects.Clear();
+        _ = HowItWorks.LoadAsync();
 
-        // Newest first: the Compose page's recent folders, then folders past runs used.
+        // Newest first: the prompt panel's recent folders, then folders past runs used.
         var paths = _promptViewModel.RecentWorkingDirectories
             .Concat(_runSessionStore.ListSessions().Select(s => s.WorkingDirectoryPath))
             .Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p))

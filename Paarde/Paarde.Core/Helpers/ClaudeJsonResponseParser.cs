@@ -2,6 +2,7 @@ using Paarde.Core.Models;
 using Paarde.Core.ViewModels;
 
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Paarde.Core.Helpers;
 
@@ -169,7 +170,24 @@ public static class ClaudeJsonResponseParser
                 : MapContentModeFile(file))
             .ToList();
 
-        return new ClaudeParsedResponse(response.Tutorial!.Trim(), files);
+        return new ClaudeParsedResponse(response.Tutorial!.Trim(), files) { CompletedTasks = CompletedTasks(response.CompletedTasks) };
+    }
+
+    // R6.2: an array of IDs ("T3", "#4", or a bare 4). Anything else (a string, an object, nested
+    // arrays, blanks) is ignored rather than rejected: the field is advisory and the user confirms.
+    internal static IReadOnlyList<string> CompletedTasks(JToken? token)
+    {
+        if (token is not JArray array)
+        {
+            return [];
+        }
+
+        return array
+            .Where(t => t.Type is JTokenType.String or JTokenType.Integer)
+            .Select(t => t.ToString().Trim())
+            .Where(id => id.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private static ProposedFileChangeViewModel MapContentModeFile(ClaudeJsonFile file)

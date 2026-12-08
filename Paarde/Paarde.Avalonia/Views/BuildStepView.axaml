@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:views="using:Paarde.Avalonia.Views"
+             xmlns:specs="using:Paarde.Core.Specs"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:Class="Paarde.Avalonia.Views.BuildStepView"
              x:DataType="vm:BuildStepViewModel">
 
@@ -15,6 +17,23 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="20" />
         </Style>
+        <Style Selector="Border.chip">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="7,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.chip > TextBlock">
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="TextBlock.taskid">
+            <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,monospace" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
     </UserControl.Styles>
 
     <Grid Margin="24,16" RowDefinitions="Auto,*">
@@ -22,7 +41,39 @@
         <Border Grid.Row="0" Classes="card" IsVisible="{Binding IsReady}" MaxWidth="860">
             <StackPanel Spacing="10">
                 <TextBlock Text="{Binding SummaryTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <ItemsControl ItemsSource="{Binding Prompt.RequestSummaryItems}" IsVisible="{Binding HasSummary}" MaxHeight="260">
+                <!-- T20: the spec's open tasks with their IDs and the requirements they cover. -->
+                <ItemsControl ItemsSource="{Binding Tasks}" IsVisible="{Binding HasTasks}" MaxHeight="260">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="specs:BuildTask">
+                            <Grid ColumnDefinitions="56,*,Auto" Margin="0,3">
+                                <TextBlock Classes="taskid" Text="{Binding Id}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <ItemsControl Grid.Column="2" ItemsSource="{Binding Covers}" IsVisible="{Binding HasCovers}" Margin="8,0,0,0"
+                                              AutomationProperties.Name="{Binding CoversText, StringFormat='Covers {0}'}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Border Classes="chip">
+                                                <TextBlock Text="{Binding}" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl ItemsSource="{Binding Prompt.RequestSummaryItems}" MaxHeight="260">
+                    <ItemsControl.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="HasSummary" />
+                            <Binding Path="!HasTasks" />
+                        </MultiBinding>
+                    </ItemsControl.IsVisible>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">
                             <TextBlock Text="{Binding StringFormat='•  {0}'}" TextWrapping="Wrap" Margin="0,2" />
@@ -31,6 +82,8 @@
                 </ItemsControl>
                 <Button Content="Edit request" Command="{Binding EditRequestCommand}" HorizontalAlignment="Left"
                         IsVisible="{Binding HasSummary}" />
+                <ui:InfoBar IsOpen="{Binding IsBlocked}" IsClosable="False" Severity="Warning"
+                            Message="{Binding BlockedReason}" />
                 <TextBox Text="{Binding Prompt.PromptText}"
                          IsVisible="{Binding IsEditingRequest}"
                          AcceptsReturn="True"
@@ -72,7 +125,14 @@
 
         <!-- Review: the proposed changes (Apply is the footer's big button). -->
         <Panel Grid.Row="1" IsVisible="{Binding ShowChanges}">
-            <views:ReviewPanelControl DataContext="{Binding Review}" ShowApplyButton="False" IsVisible="{Binding $parent[UserControl].((vm:BuildStepViewModel)DataContext).IsReview}" />
+            <!-- A template, so the review panel never sees this page's view model as its own. -->
+            <ContentControl Content="{Binding Review}" IsVisible="{Binding IsReview}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:TutorialViewModel">
+                        <views:ReviewPanelControl ShowApplyButton="False" />
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
         </Panel>
     </Grid>
 </UserControl>

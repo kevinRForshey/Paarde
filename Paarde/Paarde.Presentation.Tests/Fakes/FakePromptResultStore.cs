@@ -18,14 +18,18 @@ public class FakePromptResultStore : IPromptResultStore
 
     public ObservableCollection<ProposedFileChangeViewModel> Files { get; } = new();
 
+    public IReadOnlyList<string> CompletedTasks { get; private set; } = [];
+
     public int SetResultCallCount { get; private set; }
 
     // Lets a test observe intermediate SetResult calls made while a prompt is still streaming,
     // not just the final one.
     public Action? OnSetResult { get; set; }
 
-    public void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null)
+    public void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null,
+        IReadOnlyList<string>? completedTasks = null)
     {
+        CompletedTasks = completedTasks ?? [];
         SetResultCallCount++;
         Tutorial = tutorial;
         WorkingDirectoryPath = workingDirectoryPath;

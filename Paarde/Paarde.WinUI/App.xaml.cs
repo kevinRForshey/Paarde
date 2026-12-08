@@ -189,17 +189,14 @@ public partial class App : Application
             // Restore the last recorded run before anything navigates.
             GetService<IRunSessionStore>().RestoreLastSession();
 
-            // AssistantPanelViewModel owns "a run finished -> show Review" (and, in FlowWizard mode,
-            // navigating to the Review page). It's a singleton otherwise only created by Explorer/
-            // History, so in FlowWizard mode - which starts on Home - a run from Compose went
-            // unnoticed. Created after RestoreLastSession so restoring doesn't itself count as a run.
+            // AssistantPanelViewModel owns "a run finished -> show Review" for Explorer's docked
+            // panel. Created after RestoreLastSession so restoring doesn't itself count as a run.
             GetService<AssistantPanelViewModel>();
 
-            // Which shell the app starts into.
+            // specs/sdd-workflow R8.1/R8.6: one shell, flow first; the old interface-mode key goes.
             var localSettingsService = GetService<ILocalSettingsService>();
-            var interfaceMode = await localSettingsService.ReadSettingAsync<InterfaceMode?>(InterfaceModeSettingsKeys.Mode) ?? InterfaceMode.EditorFocused;
-            var startupViewModelType = interfaceMode == InterfaceMode.FlowWizard ? typeof(MainViewModel) : typeof(ExplorerViewModel);
-            GetService<INavigationService>().NavigateTo(startupViewModelType.FullName!);
+            await LegacySettings.RemoveAsync(localSettingsService);
+            await GetService<IFlowCoordinator>().ResumeAsync();
 
             // Off by default.
             var transparencyEnabled = await localSettingsService.ReadSettingAsync<bool?>(AppearanceSettingsKeys.TransparencyEnabled) ?? false;

@@ -112,22 +112,20 @@
          (row 0) and output strip (row 2) are visible no matter which page is navigated to -
          R5.1/R5.2, the one piece of the broader "wizard -> IDE" problem this epic can't defer. -->
     <Grid RowDefinitions="Auto,*,Auto,Auto">
-        <!-- The way into the guided flow from any non-flow page (Explorer, Terminal, History,
-             Settings); hidden while you're on a flow step, where the rail and footer take over. -->
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" IsVisible="{Binding FlowGuide.IsNotInFlow}">
+        <!-- specs/sdd-workflow R8.3/R8.5: on a tools page (Explorer, Terminal, History, Settings),
+             "← Back to <step>" returns to the flow. The Build/Run toolbar shows on tools pages and
+             on the Test step only; the other flow steps keep the page to themselves. -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" IsVisible="{Binding FlowGuide.ShowRunTools}">
         <Button Grid.Column="0"
+                Name="BackToFlowButton"
                 Margin="8,8,0,8"
                 HorizontalAlignment="Left"
                 Classes="accent"
                 DataContext="{Binding FlowGuide}"
-                IsVisible="{Binding ShowStartFlow}"
-                Command="{Binding StartFlowCommand}"
-                ToolTip.Tip="Open the guided flow: Project → Spec → Build → Test → Save.">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-                <ui:SymbolIcon Symbol="Play" FontSize="14" />
-                <TextBlock Text="{Binding StartFlowLabel}" />
-            </StackPanel>
-        </Button>
+                IsVisible="{Binding ShowBackToFlow}"
+                Content="{Binding BackToFlowLabel}"
+                Command="{Binding BackToFlowCommand}"
+                ToolTip.Tip="Return to the step you were on: Project → Spec → Build → Test → Save." />
         <Grid Grid.Column="1"
               Name="ToolbarGrid"
               ColumnDefinitions="*,Auto,Auto,Auto,Auto"
@@ -187,29 +185,12 @@
                             AlwaysShowHeader="{Binding FlowGuide.IsNotInFlow}"
                             Header="{Binding Selected, Converter={StaticResource SelectedNavigationItemToHeaderConverter}}">
             <ui:NavigationView.MenuItems>
-                <!-- specs/spec-working-set R1/R2: Material Symbols glyphs from NavIcons. Flow/Wizard
-                     mode adds Home at the top and Compose/Review after ToDo (ShellView.axaml.cs).
-                     Specs goes before ToDo once its page exists (T13). -->
+                <!-- specs/sdd-workflow R8.2: the pane lists the tools pages only (it's hidden on
+                     flow pages, where the rail's Tools menu reaches them). Material Symbols glyphs
+                     from NavIcons (specs/spec-working-set R1/R2). -->
                 <ui:NavigationViewItem Content="Explorer" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.ExplorerViewModel">
                     <ui:NavigationViewItem.IconSource>
                         <ui:FontIconSource Glyph="{x:Static icons:NavIcons.Explorer}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </ui:NavigationViewItem.IconSource>
-                </ui:NavigationViewItem>
-                <!-- specs/spec-todo T18 -->
-                <ui:NavigationViewItem Content="ToDo" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.SpecTodoViewModel">
-                    <ui:NavigationViewItem.IconSource>
-                        <ui:FontIconSource Glyph="{x:Static icons:NavIcons.ToDo}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </ui:NavigationViewItem.IconSource>
-                </ui:NavigationViewItem>
-                <!-- Epic 35: the flow's Test and Git steps. -->
-                <ui:NavigationViewItem Content="Test" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.TestViewModel">
-                    <ui:NavigationViewItem.IconSource>
-                        <ui:FontIconSource Glyph="{x:Static icons:NavIcons.Test}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </ui:NavigationViewItem.IconSource>
-                </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="Git" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.GitViewModel">
-                    <ui:NavigationViewItem.IconSource>
-                        <ui:FontIconSource Glyph="{x:Static icons:NavIcons.Git}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </ui:NavigationViewItem.IconSource>
                 </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="Terminal" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.TerminalViewModel">
@@ -227,69 +208,93 @@
                  footer underneath. Both hide themselves on tools pages (Explorer, Terminal,
                  History, Settings), which aren't flow steps. -->
             <DockPanel>
+                <!-- R8.2: project name, the steps, the round arrow, and the Tools menu. -->
                 <Border DockPanel.Dock="Top"
                         Classes="flow-rail"
-                        DataContext="{Binding FlowRail}"
-                        IsVisible="{Binding IsVisible}">
-                    <StackPanel Spacing="6">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <ItemsControl Grid.Column="0" ItemsSource="{Binding Steps}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="flow:FlowRailStepViewModel">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Button Classes="flow-step"
-                                                    Classes.current="{Binding IsCurrent}"
-                                                    Classes.done="{Binding IsDone}"
-                                                    Command="{Binding GoCommand}"
-                                                    ToolTip.Tip="{Binding ToolTip}"
-                                                    AutomationProperties.Name="{Binding ToolTip}">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <Border Classes="flow-marker">
-                                                        <TextBlock Text="{Binding Marker}" />
-                                                    </Border>
-                                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                        IsVisible="{Binding FlowRail.IsVisible}">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" Margin="0,0,16,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding FlowRail.ContextText}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       ToolTip.Tip="{Binding FlowCoordinator.WorkingDirectoryPath}" />
+                            <Border Width="1" Height="18" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+                        </StackPanel>
+                        <ItemsControl Grid.Column="1" ItemsSource="{Binding FlowRail.Steps}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="flow:FlowRailStepViewModel">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Classes="flow-step"
+                                                Classes.current="{Binding IsCurrent}"
+                                                Classes.done="{Binding IsDone}"
+                                                Command="{Binding GoCommand}"
+                                                ToolTip.Tip="{Binding ToolTip}"
+                                                AutomationProperties.Name="{Binding ToolTip}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Border Classes="flow-marker">
+                                                    <TextBlock Text="{Binding Marker}" />
+                                                </Border>
+                                                <!-- R9.4: Spec's phase progress under its title. -->
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" />
+                                                    <TextBlock Text="{Binding SubText}" IsVisible="{Binding HasSubText}" FontSize="11" Opacity="0.7" />
                                                 </StackPanel>
-                                            </Button>
-                                            <Border Classes="flow-connector" IsVisible="{Binding !IsLast}" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                <Border Classes="flow-loop" IsVisible="{Binding ShowLoop}"
-                                        ToolTip.Tip="The flow looped back: test found something to fix, so this is another round.">
-                                    <TextBlock Text="{Binding LoopText}" />
-                                </Border>
-                                <TextBlock Text="{Binding ContextText}" Opacity="0.7" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
+                                            </StackPanel>
+                                        </Button>
+                                        <Border Classes="flow-connector" IsVisible="{Binding !IsLast}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Grid.Column="2" Classes="flow-loop" Margin="12,0" VerticalAlignment="Center"
+                                IsVisible="{Binding FlowRail.ShowLoop}"
+                                ToolTip.Tip="The flow looped back: test found something to fix, so this is another round.">
+                            <TextBlock Text="{Binding FlowRail.LoopText}" />
+                        </Border>
+                        <Button Grid.Column="3"
+                                Name="ToolsButton"
+                                Classes="subtle"
+                                VerticalAlignment="Center"
+                                Content="Tools ▾"
+                                DataContext="{Binding FlowGuide}"
+                                ToolTip.Tip="Explorer, the full task editor, Terminal, History and Settings. Back to the flow is one click from any of them.">
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="Explorer" Command="{Binding OpenToolCommand}" CommandParameter="Paarde.Presentation.ViewModels.ExplorerViewModel" />
+                                    <MenuItem Header="Task editor" Command="{Binding OpenToolCommand}" CommandParameter="Paarde.Presentation.ViewModels.SpecTodoViewModel" />
+                                    <MenuItem Header="Terminal" Command="{Binding OpenToolCommand}" CommandParameter="Paarde.Presentation.ViewModels.TerminalViewModel" />
+                                    <MenuItem Header="History" Command="{Binding OpenToolCommand}" CommandParameter="Paarde.Presentation.ViewModels.HistoryViewModel" />
+                                    <Separator />
+                                    <MenuItem Header="Settings" Command="{Binding OpenToolCommand}" CommandParameter="Paarde.Presentation.ViewModels.SettingsViewModel" />
+                                    <MenuItem Header="Help: How Paarde works" Command="{Binding ShowHelpCommand}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
                 </Border>
 
                 <!-- The page header: "Step 2 of 5 · Spec", one big sentence saying what to do now,
-                     and one help line. Exit flow leaves focus mode for the tools. -->
+                     one help line, and "Why this step?" (R9.2). -->
                 <Border DockPanel.Dock="Top"
                         Classes="flow-guide"
                         DataContext="{Binding FlowGuide}"
                         IsVisible="{Binding IsVisible}">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Grid.Column="0" Spacing="4">
-                            <TextBlock Text="{Binding StepLabel}" FontSize="12" Opacity="0.7" />
-                            <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding HelpText}" IsVisible="{Binding HasHelpText}" TextWrapping="Wrap" Opacity="0.8" />
-                        </StackPanel>
-                        <Button Grid.Column="1"
-                                VerticalAlignment="Top"
-                                Classes="subtle"
-                                Content="Exit flow"
-                                Command="{Binding ExitFlowCommand}"
-                                ToolTip.Tip="Leave the guided flow for the tools (Explorer, Terminal, History). Continue the flow brings you back." />
-                    </Grid>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding StepLabel}" FontSize="12" Opacity="0.7" />
+                        <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding HelpText}" IsVisible="{Binding HasHelpText}" TextWrapping="Wrap" Opacity="0.8" />
+                        <Expander Name="WhyThisStepExpander"
+                                  Header="Why this step?"
+                                  Padding="12,8"
+                                  Margin="0,4,0,0"
+                                  MaxWidth="720"
+                                  HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding WhyText}" TextWrapping="Wrap" />
+                        </Expander>
+                    </StackPanel>
                 </Border>
 
                 <Border DockPanel.Dock="Bottom"
@@ -422,7 +427,7 @@
              terminal's own natural size is a standard 80x24 grid, so this is what decides how
              many rows are actually usable (~22 at FontSize 14). FontSize is set here rather than
              left to the control's default so legibility is tunable without a recompile. -->
-        <Panel Grid.Row="2" IsVisible="{Binding FlowGuide.IsNotInFlow}">
+        <Panel Grid.Row="2" IsVisible="{Binding FlowGuide.ShowRunTools}">
         <Expander
                   Margin="8,0,8,8"
                   Header="Output"
