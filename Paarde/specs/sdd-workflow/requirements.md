@@ -2,7 +2,8 @@
 
 ## Status
 
-Draft, 2026-12-08. Proposed as Epic 36 (`ROADMAP.md`). Not started. Builds on Epic 35
+Built in Avalonia, 2026-12-08 (Epic 36, `ROADMAP.md`); manual pass (T33) and WinUI views (W1–W4)
+open. Builds on Epic 35
 (`specs/guided-flow/`: flow rail, footer, Project / Spec / Build / Test / Save steps), which is
 mostly built in the Avalonia front end. Where this spec and Epics 34–35 disagree, this spec wins.
 

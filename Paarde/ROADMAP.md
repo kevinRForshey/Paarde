@@ -3213,6 +3213,9 @@ navigation/menu scaffolding differs. Sequenced right after Epic 25 and before Ep
 those two add depth to Editor-focused mode specifically and should be built knowing a second mode
 exists. Full spec: `specs/interface-mode/requirements.md`.*
 
+> **Superseded 2026-12-08 by Epic 36 (R8):** the flow is now the only shell; `InterfaceMode`, its
+> setting and the Settings choice are gone, and the old saved key is cleared on startup.
+
 ---
 
 ### EPIC 27 — Editor intelligence depth: outline, breadcrumb, hover
@@ -3339,6 +3342,11 @@ claimed-done items are checked but not yet saved. The user unchecks anything not
 adds a note for the next run, and the loop repeats until the spec is finished. Full spec:
 `specs/spec-driven-flow/`.*
 
+> **Status 2026-12-08:** 🚧 Mostly built, much of it reshaped by Epics 35 and 36: Implement became
+> the flow's Build step, and the agent's claimed items became Test's confirm-to-tick list. Open:
+> the WinUI UI tests (T13) and the manual pass (T14, done with Epic 36 T33). Each task in
+> `specs/spec-driven-flow/tasks.md` says what became of it.
+
 ---
 
 ### EPIC 35 — Guided flow: Folder → Spec → Implement → Test → Git *(P1)*
@@ -3351,6 +3359,11 @@ the project's checks, verifies the agent's claimed items, and recommends what to
 re-implement, rework the spec, or continue); agent-assisted spec drafting and revision fed by test
 findings; and a new **Git** page (branch, stage, commit, push, optional PR; never destructive).
 Flow sessions are saved per folder so a flow can be resumed. Full spec: `specs/guided-flow/`.*
+
+> **Status 2026-12-08:** 🚧 Built in the Avalonia front end (rail, footer, Project / Spec / Build /
+> Test / Save steps, rework loop, Git page); Epic 36 reshaped the Spec step and the shell. Open: a
+> Settings ▸ Flow section (T2), WinUI UI tests (T29), the manual pass (T30, done with Epic 36
+> T33) and the WinUI views (T32). Each task in `specs/guided-flow/tasks.md` says what became of it.
 
 ---
 
@@ -3368,6 +3381,13 @@ before approval. Build asks the agent to report `completedTasks`, and Test offer
 confirm-to-tick list. The flow becomes the only shell (InterfaceMode removed), and Explorer,
 Terminal, History and Settings move to a Tools menu with "Back to <step>". Full spec:
 `specs/sdd-workflow/`.*
+
+> **Status 2026-12-08:** 🚧 Built in the Avalonia front end (Phases A–G): three-phase specs with
+> approval gates and `spec.json`, templates and agent drafting, traceability and coverage gaps,
+> agent-reported `completedTasks`, the flow as the only shell with a Tools menu, and in-app
+> guidance (How Paarde works, "Why this step?"). Verified by unit tests (coverage ≥ 90%) and a
+> headless render test of every flow page (`Paarde.Avalonia.RenderTests`). Open: the manual pass
+> (T33) and the WinUI views (W1–W4), which need Windows.
 
 ---
 
@@ -3492,7 +3512,12 @@ Terminal, History and Settings move to a Tools menu with "Back to <step>". Full 
     Symbols nav icons. Builds on Epic 32. Full spec: `specs/spec-working-set/`. Not started.
 34. **Epic 34** — Spec-driven flow: Implement tab and the Specs → ToDo → Implement → Verify loop,
     with agent-claimed items verified by the user. Builds on Epic 33. Full spec:
-    `specs/spec-driven-flow/`. Not started.
+    `specs/spec-driven-flow/`. 🚧 Mostly built, reshaped by Epics 35–36; see its status note.
 35. **Epic 35** — Guided flow: flow rail and footer, Test page (checks + verify + outcome), rework
     loop with agent spec revision, and a Git page to finish. Amends Epic 34; build order across
-    Epics 33–35 is in `specs/guided-flow/tasks.md`. Full spec: `specs/guided-flow/`. Not started.
+    Epics 33–35 is in `specs/guided-flow/tasks.md`. Full spec: `specs/guided-flow/`. 🚧 Built in
+    Avalonia; WinUI views and the manual pass open.
+36. **Epic 36** — Spec-driven development workflow: Requirements → Design → Tasks with approval
+    gates, traceability, agent-reported completion, and the flow as the only shell. Amends Epics
+    34–35. Full spec: `specs/sdd-workflow/`. 🚧 Built in Avalonia 2026-12-08; manual pass (T33)
+    and WinUI views (W1–W4) open.

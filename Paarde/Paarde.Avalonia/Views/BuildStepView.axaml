@@ -125,7 +125,14 @@
 
         <!-- Review: the proposed changes (Apply is the footer's big button). -->
         <Panel Grid.Row="1" IsVisible="{Binding ShowChanges}">
-            <views:ReviewPanelControl DataContext="{Binding Review}" ShowApplyButton="False" IsVisible="{Binding $parent[UserControl].((vm:BuildStepViewModel)DataContext).IsReview}" />
+            <!-- A template, so the review panel never sees this page's view model as its own. -->
+            <ContentControl Content="{Binding Review}" IsVisible="{Binding IsReview}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:TutorialViewModel">
+                        <views:ReviewPanelControl ShowApplyButton="False" />
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
         </Panel>
     </Grid>
 </UserControl>

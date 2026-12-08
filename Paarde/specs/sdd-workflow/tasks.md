@@ -84,14 +84,21 @@ covers. Each phase leaves the app building, tested and usable, and can ship on i
 
 ## Phase G — Verification and docs
 
-- [ ] T31 Headless render smoke tests in `Paarde.Avalonia.Tests` (`Avalonia.Headless` + Skia): each
+- [x] T31 Headless render smoke tests in `Paarde.Avalonia.Tests` (`Avalonia.Headless` + Skia): each
       flow page in its main states renders with no binding errors. _(NFR-1, NFR-4)_
-- [ ] T32 Coverage floors still pass (`coverage.runsettings`, 90%). _(NFR-1)_
+      _Built as `Paarde.Avalonia.RenderTests` (one UI thread per process). It found and fixed two
+      transient binding errors (Spec workspace, Build review panel). CI runs it on both jobs._
+- [x] T32 Coverage floors still pass (`coverage.runsettings`, 90%). _(NFR-1)_
+      _Core 92.5%, Presentation 92.5%._
 - [ ] T33 Manual: AC-1 with the real CLI on a throwaway folder; AC-2 to AC-6 by hand. _(AC-1–AC-6)_
-- [ ] T34 Bring `specs/spec-driven-flow/tasks.md` and `specs/guided-flow/tasks.md` checkboxes up to
+- [x] T34 Bring `specs/spec-driven-flow/tasks.md` and `specs/guided-flow/tasks.md` checkboxes up to
       date with what's built; check every existing spec still loads. _(R10.1, R10.2)_
-- [ ] T35 README (the SDD workflow up front, spec phases, `spec.json`, Tools menu, removal of
+      _Every task in both has a dated note; `RepoSpecsLoadTests` loads every `specs/` folder and
+      guards the notes._
+- [x] T35 README (the SDD workflow up front, spec phases, `spec.json`, Tools menu, removal of
       interface modes) and the `ROADMAP.md` Epic 36 status. _(R9)_
+      _README leads with the flow, phases, `spec.json` and Tools menu; ROADMAP has status notes for
+      Epics 34–36 and marks Epic 26 (interface modes) superseded._
 
 ## Follow-up (Windows; outside this epic's verification)
 

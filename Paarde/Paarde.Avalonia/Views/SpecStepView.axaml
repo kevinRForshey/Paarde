@@ -128,243 +128,250 @@
             </Grid>
 
             <!-- The open spec: phase bar (R3.1) and the selected phase. -->
-            <StackPanel Spacing="12" IsVisible="{Binding ShowWorkspace}">
-                <ItemsControl ItemsSource="{Binding Workspace.VisiblePhases}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" Spacing="6" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="flow:SpecPhaseViewModel">
-                            <Button Classes="phase"
-                                    Classes.selected="{Binding IsSelected}"
-                                    Command="{Binding SelectCommand}"
-                                    IsEnabled="{Binding CanSelect}"
-                                    AutomationProperties.Name="{Binding AccessibleName}"
-                                    ToolTip.Tip="{Binding StatusText}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{Binding StatusGlyph}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <ContentControl Content="{Binding Workspace.SelectedPhase}">
-                    <ContentControl.ContentTemplate>
-                        <DataTemplate x:DataType="flow:SpecPhaseViewModel">
-                            <Border Classes="card">
-                                <StackPanel Spacing="12">
-                                    <!-- Title, status line and the phase's actions. -->
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding StatusText}" Classes="muted" FontSize="12" />
+            <!-- A template, so nothing binds through Workspace while it is still null. -->
+            <ContentControl Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
+                        <StackPanel Spacing="12">
+                        <ItemsControl ItemsSource="{Binding VisiblePhases}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="flow:SpecPhaseViewModel">
+                                    <Button Classes="phase"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Command="{Binding SelectCommand}"
+                                            IsEnabled="{Binding CanSelect}"
+                                            AutomationProperties.Name="{Binding AccessibleName}"
+                                            ToolTip.Tip="{Binding StatusText}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding StatusGlyph}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                                            <Button Content="Edit" Command="{Binding EditCommand}">
-                                                <Button.IsVisible>
-                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                        <Binding Path="CanEdit" />
-                                                        <Binding Path="IsDocumentPhase" />
-                                                    </MultiBinding>
-                                                </Button.IsVisible>
-                                            </Button>
-                                            <Button Content="Edit tasks"
-                                                    Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).EditSpecCommand}"
-                                                    ToolTip.Tip="Open the task list in the editor to add, change, reorder or tick off tasks.">
-                                                <Button.IsVisible>
-                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                        <Binding Path="CanEdit" />
-                                                        <Binding Path="IsTasks" />
-                                                    </MultiBinding>
-                                                </Button.IsVisible>
-                                            </Button>
-                                            <Button Content="Use the full spec" Command="{Binding ConvertToFullCommand}"
-                                                    IsVisible="{Binding CanConvertToFull}"
-                                                    ToolTip.Tip="Add requirements and a design before these tasks. The tasks stay as they are." />
-                                            <Button Content="Unapprove" Command="{Binding UnapproveCommand}"
-                                                    IsVisible="{Binding CanUnapprove}"
-                                                    ToolTip.Tip="Back to draft. The document isn't changed." />
-                                        </StackPanel>
-                                    </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
-                                    <!-- R3.5: what this phase is for. -->
-                                    <TextBlock Text="{Binding Purpose}" Classes="muted" />
-
-                                    <ui:InfoBar Severity="Informational" IsClosable="False" IsOpen="{Binding IsLocked}"
-                                                Title="Not yet" Message="{Binding LockedReason}" />
-                                    <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding NeedsReview}"
-                                                Title="Needs review"
-                                                Message="An earlier phase changed after you approved this one. Check it still fits, then approve it again." />
-
-                                    <!-- The agent is drafting or revising this phase (R3.8): progress and Stop. -->
-                                    <Border Classes="card" IsVisible="{Binding IsBusy}" Padding="14">
-                                        <StackPanel Spacing="8">
+                        <ContentControl Content="{Binding SelectedPhase}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="flow:SpecPhaseViewModel">
+                                    <Border Classes="card">
+                                        <StackPanel Spacing="12">
+                                            <!-- Title, status line and the phase's actions. -->
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                                 <StackPanel Spacing="2">
-                                                    <TextBlock Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Workspace.DraftingText}" FontWeight="SemiBold" />
-                                                    <TextBlock Classes="muted" FontSize="12">
-                                                        <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.ElapsedTimeDisplay}" />
-                                                        <Run Text="  " />
-                                                        <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.StreamProgressDisplay}" />
-                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding StatusText}" Classes="muted" FontSize="12" />
                                                 </StackPanel>
-                                                <Button Grid.Column="1" Content="Stop" VerticalAlignment="Top"
-                                                        Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).CancelDraftCommand}" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                                                    <Button Content="Edit" Command="{Binding EditCommand}">
+                                                        <Button.IsVisible>
+                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                                <Binding Path="CanEdit" />
+                                                                <Binding Path="IsDocumentPhase" />
+                                                            </MultiBinding>
+                                                        </Button.IsVisible>
+                                                    </Button>
+                                                    <Button Content="Edit tasks"
+                                                            Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).EditSpecCommand}"
+                                                            ToolTip.Tip="Open the task list in the editor to add, change, reorder or tick off tasks.">
+                                                        <Button.IsVisible>
+                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                                <Binding Path="CanEdit" />
+                                                                <Binding Path="IsTasks" />
+                                                            </MultiBinding>
+                                                        </Button.IsVisible>
+                                                    </Button>
+                                                    <Button Content="Use the full spec" Command="{Binding ConvertToFullCommand}"
+                                                            IsVisible="{Binding CanConvertToFull}"
+                                                            ToolTip.Tip="Add requirements and a design before these tasks. The tasks stay as they are." />
+                                                    <Button Content="Unapprove" Command="{Binding UnapproveCommand}"
+                                                            IsVisible="{Binding CanUnapprove}"
+                                                            ToolTip.Tip="Back to draft. The document isn't changed." />
+                                                </StackPanel>
                                             </Grid>
-                                            <ProgressBar IsIndeterminate="True" />
-                                            <TextBox Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.AgentOutputText, Mode=OneWay}"
-                                                     IsReadOnly="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="240"
-                                                     AutomationProperties.Name="Agent output" />
-                                        </StackPanel>
-                                    </Border>
 
-                                    <!-- A draft that failed (R4.5): say why, and offer Try again or writing it by hand. -->
-                                    <ui:InfoBar Severity="Error" IsClosable="False" IsOpen="{Binding HasDraftError}"
-                                                Title="The agent didn't finish" Message="{Binding DraftError}">
-                                        <ui:InfoBar.ActionButton>
-                                            <Button Content="Try again" Command="{Binding TryAgainCommand}" />
-                                        </ui:InfoBar.ActionButton>
-                                    </ui:InfoBar>
+                                            <!-- R3.5: what this phase is for. -->
+                                            <TextBlock Text="{Binding Purpose}" Classes="muted" />
 
-                                    <!-- Not written yet: the agent drafts it, or start from the template. -->
-                                    <StackPanel Spacing="8">
-                                        <StackPanel.IsVisible>
-                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                <Binding Path="IsMissing" />
-                                                <Binding Path="!IsLocked" />
-                                                <Binding Path="!IsBusy" />
-                                            </MultiBinding>
-                                        </StackPanel.IsVisible>
-                                        <TextBlock Text="This hasn't been written yet. The agent can draft it from what's already approved, or you can start from a template with headings and hints." Classes="muted" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button Content="Draft with agent" Classes="accent" Command="{Binding DraftCommand}" IsVisible="{Binding CanDraft}" />
-                                            <Button Content="Write it myself" Command="{Binding WriteFromTemplateCommand}" />
-                                        </StackPanel>
-                                    </StackPanel>
+                                            <ui:InfoBar Severity="Informational" IsClosable="False" IsOpen="{Binding IsLocked}"
+                                                        Title="Not yet" Message="{Binding LockedReason}" />
+                                            <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding NeedsReview}"
+                                                        Title="Needs review"
+                                                        Message="An earlier phase changed after you approved this one. Check it still fits, then approve it again." />
 
-                                    <!-- The agent's changes to an existing document (R4.2, R4.3): accept or discard. -->
-                                    <StackPanel Spacing="8" IsVisible="{Binding HasProposal}">
-                                        <TextBlock Text="The agent's changes" FontWeight="SemiBold" />
-                                        <TextBlock Text="Lines marked + are added and lines marked - are removed. Nothing is saved until you accept." Classes="muted" />
-                                        <Border BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="4">
-                                            <ScrollViewer MaxHeight="480" HorizontalScrollBarVisibility="Auto">
-                                                <ItemsControl ItemsSource="{Binding ProposalDiff}" AutomationProperties.Name="Proposed changes">
+                                            <!-- The agent is drafting or revising this phase (R3.8): progress and Stop. -->
+                                            <Border Classes="card" IsVisible="{Binding IsBusy}" Padding="14">
+                                                <StackPanel Spacing="8">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                        <StackPanel Spacing="2">
+                                                            <TextBlock Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Workspace.DraftingText}" FontWeight="SemiBold" />
+                                                            <TextBlock Classes="muted" FontSize="12">
+                                                                <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.ElapsedTimeDisplay}" />
+                                                                <Run Text="  " />
+                                                                <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.StreamProgressDisplay}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Content="Stop" VerticalAlignment="Top"
+                                                                Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).CancelDraftCommand}" />
+                                                    </Grid>
+                                                    <ProgressBar IsIndeterminate="True" />
+                                                    <TextBox Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.AgentOutputText, Mode=OneWay}"
+                                                             IsReadOnly="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="240"
+                                                             AutomationProperties.Name="Agent output" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- A draft that failed (R4.5): say why, and offer Try again or writing it by hand. -->
+                                            <ui:InfoBar Severity="Error" IsClosable="False" IsOpen="{Binding HasDraftError}"
+                                                        Title="The agent didn't finish" Message="{Binding DraftError}">
+                                                <ui:InfoBar.ActionButton>
+                                                    <Button Content="Try again" Command="{Binding TryAgainCommand}" />
+                                                </ui:InfoBar.ActionButton>
+                                            </ui:InfoBar>
+
+                                            <!-- Not written yet: the agent drafts it, or start from the template. -->
+                                            <StackPanel Spacing="8">
+                                                <StackPanel.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="IsMissing" />
+                                                        <Binding Path="!IsLocked" />
+                                                        <Binding Path="!IsBusy" />
+                                                    </MultiBinding>
+                                                </StackPanel.IsVisible>
+                                                <TextBlock Text="This hasn't been written yet. The agent can draft it from what's already approved, or you can start from a template with headings and hints." Classes="muted" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Content="Draft with agent" Classes="accent" Command="{Binding DraftCommand}" IsVisible="{Binding CanDraft}" />
+                                                    <Button Content="Write it myself" Command="{Binding WriteFromTemplateCommand}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <!-- The agent's changes to an existing document (R4.2, R4.3): accept or discard. -->
+                                            <StackPanel Spacing="8" IsVisible="{Binding HasProposal}">
+                                                <TextBlock Text="The agent's changes" FontWeight="SemiBold" />
+                                                <TextBlock Text="Lines marked + are added and lines marked - are removed. Nothing is saved until you accept." Classes="muted" />
+                                                <Border BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="4">
+                                                    <ScrollViewer MaxHeight="480" HorizontalScrollBarVisibility="Auto">
+                                                        <ItemsControl ItemsSource="{Binding ProposalDiff}" AutomationProperties.Name="Proposed changes">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="core:DiffLine">
+                                                                    <Border Background="{Binding Kind, Converter={StaticResource DiffLineKindToBackgroundConverter}}">
+                                                                        <TextBlock FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextWrapping="Wrap">
+                                                                            <Run Text="{Binding Prefix}" />
+                                                                            <Run Text="{Binding Text}" />
+                                                                        </TextBlock>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </ScrollViewer>
+                                                </Border>
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Content="Accept the changes" Classes="accent" Command="{Binding AcceptProposalCommand}" />
+                                                    <Button Content="Discard" Command="{Binding DiscardProposalCommand}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <!-- Requirements / Design: rendered Markdown (R3.3). -->
+                                            <controls:MarkdownDocumentView Blocks="{Binding DocumentBlocks}"
+                                                                           AutomationProperties.Name="{Binding Title}">
+                                                <controls:MarkdownDocumentView.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="ShowDocument" />
+                                                        <Binding Path="IsDocumentPhase" />
+                                                    </MultiBinding>
+                                                </controls:MarkdownDocumentView.IsVisible>
+                                            </controls:MarkdownDocumentView>
+
+                                            <!-- Tasks: progress, coverage (R5.2) and the checklist with requirement chips (R3.4). -->
+                                            <StackPanel Spacing="10">
+                                                <StackPanel.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="ShowDocument" />
+                                                        <Binding Path="IsTasks" />
+                                                    </MultiBinding>
+                                                </StackPanel.IsVisible>
+                                                <TextBlock Text="{Binding ProgressText}" FontSize="16"
+                                                           IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                <TextBlock Text="{Binding CoverageText}" Classes="muted"
+                                                           IsVisible="{Binding !HasCoverageGaps}" />
+                                                <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding HasCoverageGaps}"
+                                                            Title="Coverage" Message="{Binding CoverageText}" />
+                                                <TextBlock IsVisible="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).IsReworking}"
+                                                           TextWrapping="Wrap"
+                                                           Text="The highlighted tasks are still open. Edit them so they say what you really want, then build again." />
+                                                <ItemsControl ItemsSource="{Binding Checklist}" AutomationProperties.Name="Tasks">
                                                     <ItemsControl.ItemTemplate>
-                                                        <DataTemplate x:DataType="core:DiffLine">
-                                                            <Border Background="{Binding Kind, Converter={StaticResource DiffLineKindToBackgroundConverter}}">
-                                                                <TextBlock FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextWrapping="Wrap">
-                                                                    <Run Text="{Binding Prefix}" />
-                                                                    <Run Text="{Binding Text}" />
-                                                                </TextBlock>
+                                                        <DataTemplate x:DataType="models:SpecChecklistRow">
+                                                            <Border Classes="checkrow" Classes.highlight="{Binding IsHighlighted}" CornerRadius="4" Padding="6,3">
+                                                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                                                                    <Border Width="{Binding IndentWidth}" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Glyph}" IsVisible="{Binding IsTask}" FontSize="15" />
+                                                                    <TextBlock Grid.Column="2" Text="{Binding Title}" TextWrapping="Wrap" Classes.heading="{Binding IsHeading}" />
+                                                                    <ItemsControl Grid.Column="3" ItemsSource="{Binding References}"
+                                                                                  IsVisible="{Binding HasReferences}"
+                                                                                  AutomationProperties.Name="{Binding ReferencesText, StringFormat='Covers {0}'}">
+                                                                        <ItemsControl.ItemsPanel>
+                                                                            <ItemsPanelTemplate>
+                                                                                <StackPanel Orientation="Horizontal" Spacing="4" />
+                                                                            </ItemsPanelTemplate>
+                                                                        </ItemsControl.ItemsPanel>
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate x:DataType="x:String">
+                                                                                <Border Classes="chip">
+                                                                                    <TextBlock Text="{Binding}" />
+                                                                                </Border>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                </Grid>
                                                             </Border>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                            </ScrollViewer>
-                                        </Border>
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button Content="Accept the changes" Classes="accent" Command="{Binding AcceptProposalCommand}" />
-                                            <Button Content="Discard" Command="{Binding DiscardProposalCommand}" />
+                                            </StackPanel>
+
+                                            <!-- Edit in place (R3.3). -->
+                                            <StackPanel Spacing="8" IsVisible="{Binding IsEditing}">
+                                                <TextBox Text="{Binding EditText}"
+                                                         AcceptsReturn="True"
+                                                         AcceptsTab="True"
+                                                         TextWrapping="Wrap"
+                                                         MinHeight="360"
+                                                         FontFamily="Cascadia Mono,Consolas,monospace"
+                                                         AutomationProperties.Name="{Binding Title, StringFormat='{}{0} (Markdown)'}" />
+                                                <TextBlock Text="{Binding SaveError}" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                           IsVisible="{Binding SaveError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Content="Save" Classes="accent" Command="{Binding SaveEditCommand}" HotKey="Ctrl+S" />
+                                                    <Button Content="Cancel" Command="{Binding CancelEditCommand}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <!-- R4.3: ask the agent to change the document; the result is shown as a diff. -->
+                                            <Expander Header="Ask the agent to change this" HorizontalAlignment="Stretch" IsVisible="{Binding CanRevise}">
+                                                <StackPanel Spacing="8">
+                                                    <TextBox Text="{Binding ReviseInstruction}"
+                                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"
+                                                             AutomationProperties.Name="What to change"
+                                                             Watermark="e.g. Add a requirement for exporting to CSV, and drop R3.2." />
+                                                    <Button Content="Revise" Command="{Binding ReviseCommand}" IsEnabled="{Binding CanSendRevision}" />
+                                                </StackPanel>
+                                            </Expander>
                                         </StackPanel>
-                                    </StackPanel>
-
-                                    <!-- Requirements / Design: rendered Markdown (R3.3). -->
-                                    <controls:MarkdownDocumentView Blocks="{Binding DocumentBlocks}"
-                                                                   AutomationProperties.Name="{Binding Title}">
-                                        <controls:MarkdownDocumentView.IsVisible>
-                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                <Binding Path="ShowDocument" />
-                                                <Binding Path="IsDocumentPhase" />
-                                            </MultiBinding>
-                                        </controls:MarkdownDocumentView.IsVisible>
-                                    </controls:MarkdownDocumentView>
-
-                                    <!-- Tasks: progress, coverage (R5.2) and the checklist with requirement chips (R3.4). -->
-                                    <StackPanel Spacing="10">
-                                        <StackPanel.IsVisible>
-                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                <Binding Path="ShowDocument" />
-                                                <Binding Path="IsTasks" />
-                                            </MultiBinding>
-                                        </StackPanel.IsVisible>
-                                        <TextBlock Text="{Binding ProgressText}" FontSize="16"
-                                                   IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                        <TextBlock Text="{Binding CoverageText}" Classes="muted"
-                                                   IsVisible="{Binding !HasCoverageGaps}" />
-                                        <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding HasCoverageGaps}"
-                                                    Title="Coverage" Message="{Binding CoverageText}" />
-                                        <TextBlock IsVisible="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).IsReworking}"
-                                                   TextWrapping="Wrap"
-                                                   Text="The highlighted tasks are still open. Edit them so they say what you really want, then build again." />
-                                        <ItemsControl ItemsSource="{Binding Checklist}" AutomationProperties.Name="Tasks">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="models:SpecChecklistRow">
-                                                    <Border Classes="checkrow" Classes.highlight="{Binding IsHighlighted}" CornerRadius="4" Padding="6,3">
-                                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
-                                                            <Border Width="{Binding IndentWidth}" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Glyph}" IsVisible="{Binding IsTask}" FontSize="15" />
-                                                            <TextBlock Grid.Column="2" Text="{Binding Title}" TextWrapping="Wrap" Classes.heading="{Binding IsHeading}" />
-                                                            <ItemsControl Grid.Column="3" ItemsSource="{Binding References}"
-                                                                          IsVisible="{Binding HasReferences}"
-                                                                          AutomationProperties.Name="{Binding ReferencesText, StringFormat='Covers {0}'}">
-                                                                <ItemsControl.ItemsPanel>
-                                                                    <ItemsPanelTemplate>
-                                                                        <StackPanel Orientation="Horizontal" Spacing="4" />
-                                                                    </ItemsPanelTemplate>
-                                                                </ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate x:DataType="x:String">
-                                                                        <Border Classes="chip">
-                                                                            <TextBlock Text="{Binding}" />
-                                                                        </Border>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </Grid>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-
-                                    <!-- Edit in place (R3.3). -->
-                                    <StackPanel Spacing="8" IsVisible="{Binding IsEditing}">
-                                        <TextBox Text="{Binding EditText}"
-                                                 AcceptsReturn="True"
-                                                 AcceptsTab="True"
-                                                 TextWrapping="Wrap"
-                                                 MinHeight="360"
-                                                 FontFamily="Cascadia Mono,Consolas,monospace"
-                                                 AutomationProperties.Name="{Binding Title, StringFormat='{}{0} (Markdown)'}" />
-                                        <TextBlock Text="{Binding SaveError}" TextWrapping="Wrap"
-                                                   Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                                                   IsVisible="{Binding SaveError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Button Content="Save" Classes="accent" Command="{Binding SaveEditCommand}" HotKey="Ctrl+S" />
-                                            <Button Content="Cancel" Command="{Binding CancelEditCommand}" />
-                                        </StackPanel>
-                                    </StackPanel>
-
-                                    <!-- R4.3: ask the agent to change the document; the result is shown as a diff. -->
-                                    <Expander Header="Ask the agent to change this" HorizontalAlignment="Stretch" IsVisible="{Binding CanRevise}">
-                                        <StackPanel Spacing="8">
-                                            <TextBox Text="{Binding ReviseInstruction}"
-                                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"
-                                                     AutomationProperties.Name="What to change"
-                                                     Watermark="e.g. Add a requirement for exporting to CSV, and drop R3.2." />
-                                            <Button Content="Revise" Command="{Binding ReviseCommand}" IsEnabled="{Binding CanSendRevision}" />
-                                        </StackPanel>
-                                    </Expander>
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ContentControl.ContentTemplate>
-                </ContentControl>
-            </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

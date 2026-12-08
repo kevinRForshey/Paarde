@@ -358,7 +358,10 @@ from a run are lost if Paarde restarts before Test.
   target; `InterfaceMode` removal.
 - **Avalonia**: a headless render smoke test per flow page in each main state (the approach used
   to audit the app for this spec: `Avalonia.Headless` + Skia, `CaptureRenderedFrame`) asserting
-  no binding errors and that key controls exist. This is added to `Paarde.Avalonia.Tests`.
+  no binding errors and that key controls exist. Built as its own project,
+  `Paarde.Avalonia.RenderTests`: Avalonia allows one UI thread per process, and the unit tests in
+  `Paarde.Avalonia.Tests` already claim it. It starts the real app (DI, settings, shell) headless
+  on a temp demo project and walks every flow page in one test.
 - **Manual**: AC-1 with the real CLI on a throwaway folder; AC-3 on this repo.
 
 ## Risks
