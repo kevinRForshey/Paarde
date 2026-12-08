@@ -10,12 +10,14 @@ namespace Paarde.Presentation.ViewModels.Flow;
 
 // The page header while you're in the flow: a small "Step 2 of 5 · Spec" label, one big sentence
 // saying what to do now, one help line, and (after a loop back) "Round 2: fix 2 failed checks".
-// Also owns focus mode: IsVisible is true on a flow page, which is when the shell hides its
-// toolbar, nav pane and Output dock; ExitFlow leaves for the tools.
+// Also owns the single shell's chrome (specs/sdd-workflow R8): IsVisible is true on a flow page,
+// where the nav pane is hidden; the Tools menu (OpenTool) leaves for a tools page, and Back to
+// <step> returns to the flow from one. ShowRunTools decides the Build/Run toolbar and Output dock.
 public sealed partial class FlowGuideViewModel : ObservableObject
 {
     private readonly IFlowCoordinator _coordinator;
     private readonly INavigationService _navigationService;
+    private readonly HowItWorksViewModel? _howItWorks;
     private IFlowStepPage? _page;
 
     [ObservableProperty]
@@ -40,18 +42,27 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     [ObservableProperty]
     private bool hasRoundText;
 
-    // "Start the flow": shown whenever the visible page isn't a flow step (Explorer, Terminal,
-    // History, Settings), so the guided flow is always one click away, in either interface mode.
+    // R9.2: the "Why this step?" expander under the headline.
     [ObservableProperty]
-    private bool showStartFlow;
+    private string whyText = string.Empty;
+
+    // "← Back to Spec": shown whenever the visible page isn't a flow step (Explorer, Terminal,
+    // History, Settings), so the flow is always one click away (R8.3).
+    [ObservableProperty]
+    private bool showBackToFlow;
 
     [ObservableProperty]
-    private string startFlowLabel = "Start the flow";
+    private string backToFlowLabel = "← Back to Project";
 
-    public FlowGuideViewModel(IFlowCoordinator coordinator, INavigationService navigationService)
+    // R8.5: the Build/Run toolbar and Output dock show on tools pages and the Test step only.
+    [ObservableProperty]
+    private bool showRunTools;
+
+    public FlowGuideViewModel(IFlowCoordinator coordinator, INavigationService navigationService, HowItWorksViewModel? howItWorks = null)
     {
         _coordinator = coordinator;
         _navigationService = navigationService;
+        _howItWorks = howItWorks;
         coordinator.PropertyChanged += OnCoordinatorPropertyChanged;
         coordinator.StateChanged += (_, _) => Refresh();
         AttachPage(coordinator.ActivePage);
@@ -93,37 +104,44 @@ public sealed partial class FlowGuideViewModel : ObservableObject
 
     private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
 
-    // Takes you into the flow where you left off: the Project step if no project is open, a fresh
-    // flow if the last one was finished, otherwise the current step.
+    // The step Back to <step> returns to: the Project step if no project is open, otherwise the
+    // step you left (Save, for a finished flow).
+    private FlowStep BackTarget =>
+        string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath) ? FlowStep.Folder
+        : _coordinator.CurrentStep == FlowStep.Done ? FlowStep.Git
+        : _coordinator.CurrentStep;
+
     [RelayCommand]
-    private void StartFlow()
+    private void BackToFlow() => _coordinator.GoTo(BackTarget);
+
+    // R8.2: the rail's Tools menu. pageKey is a page's view model type name (ExplorerViewModel, ...).
+    [RelayCommand]
+    private void OpenTool(string? pageKey)
     {
-        if (string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath))
+        if (!string.IsNullOrWhiteSpace(pageKey))
         {
-            _coordinator.GoTo(FlowStep.Folder);
-        }
-        else if (_coordinator.CurrentStep == FlowStep.Done)
-        {
-            _coordinator.StartNewFlow();
-        }
-        else
-        {
-            _coordinator.GoTo(_coordinator.CurrentStep);
+            _navigationService.NavigateTo(pageKey);
         }
     }
 
-    // Leaves focus mode for the tools (Explorer); "Continue the flow" brings you back.
+    // Tools ▸ Help: brings the How Paarde works card back and shows it on the Project step.
     [RelayCommand]
-    private void ExitFlow() => _navigationService.NavigateTo(typeof(ExplorerViewModel).FullName!);
+    private async Task ShowHelpAsync()
+    {
+        if (_howItWorks is not null)
+        {
+            await _howItWorks.ShowAsync();
+        }
+
+        _coordinator.GoTo(FlowStep.Folder);
+    }
 
     private void Refresh()
     {
         IsVisible = _page != null;
-        ShowStartFlow = _page is null;
-        var inProgress = _coordinator.CurrentStep is > FlowStep.Folder and < FlowStep.Done && !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath);
-        StartFlowLabel = inProgress
-            ? $"Continue the flow · {FlowCoordinator.DisplayName(_coordinator.CurrentStep)}"
-            : "Start the flow";
+        ShowBackToFlow = _page is null;
+        BackToFlowLabel = $"← Back to {FlowCoordinator.DisplayName(BackTarget)}";
+        ShowRunTools = _page is null || _page.FlowStep == FlowStep.Test;
 
         RoundText = RoundTextFor(_coordinator);
         HasRoundText = RoundText.Length > 0;
@@ -138,6 +156,7 @@ public sealed partial class FlowGuideViewModel : ObservableObject
             : $"Step {(int)_page.FlowStep + 1} of 5 · {FlowCoordinator.DisplayName(_page.FlowStep)}";
         Headline = _page.FlowInstruction ?? FlowGuidance.DefaultInstruction(finished ? FlowStep.Done : _page.FlowStep);
         HelpText = _page.FlowHelp ?? string.Empty;
+        WhyText = FlowGuidance.Why(finished ? FlowStep.Done : _page.FlowStep);
         HasHelpText = HelpText.Length > 0;
     }
 

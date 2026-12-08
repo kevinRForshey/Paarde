@@ -168,7 +168,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ExplorerViewModel>();
         services.AddSingleton<PromptViewModel>();
 
-        // FlowWizard mode's Home page - AddTransient like
+        // The flow's Project step page - AddTransient like
         // every other page-scoped view model above, since it isn't reachable from outside
         // navigation the way AssistantPanelViewModel/TutorialViewModel are.
         // Singleton: it is the flow's Project step and listens to the coordinator.
@@ -184,6 +184,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FlowCoordinator>();
         services.AddSingleton<IFlowCoordinator>(sp => sp.GetRequiredService<FlowCoordinator>());
         services.AddSingleton<FlowRailViewModel>();
+        services.AddSingleton<HowItWorksViewModel>();
         services.AddSingleton<FlowFooterViewModel>();
         services.AddSingleton<FlowGuideViewModel>();
         services.AddSingleton<TestViewModel>();

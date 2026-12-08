@@ -8,6 +8,7 @@ using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
 using Paarde.Core.Contracts.Services;
+using Paarde.Core.Flow;
 using Paarde.Core.Helpers;
 using Paarde.Core.Models;
 using Paarde.Core.ViewModels;
@@ -33,6 +34,15 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
     private readonly IDialogService _dialogService;
     private readonly ILanguageServerSessionManager _languageServerSessionManager;
     private readonly IFolderPickerService _folderPickerService;
+    private readonly IFlowCoordinator? _flowCoordinator;
+
+    // specs/sdd-workflow R8.4: with no project open, the empty state offers "Open a project"
+    // (the flow's Project step) instead of pointing at a page that no longer exists.
+    [ObservableProperty]
+    private bool hasNoProject;
+
+    [RelayCommand]
+    private void OpenProject() => _flowCoordinator?.GoTo(FlowStep.Folder);
     private readonly ILogger<ExplorerViewModel> _logger;
 
     // The docked Assistant panel - Review (TutorialViewModel) needs to see this
@@ -124,7 +134,8 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         IFolderPickerService folderPickerService,
         AssistantPanelViewModel assistantPanel,
         IUiDispatcher uiDispatcher,
-        ILogger<ExplorerViewModel>? logger = null)
+        ILogger<ExplorerViewModel>? logger = null,
+        IFlowCoordinator? flowCoordinator = null)
     {
         _uiDispatcher = uiDispatcher;
         _promptResultStore = promptResultStore;
@@ -134,6 +145,7 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         _dialogService = dialogService;
         _languageServerSessionManager = languageServerSessionManager;
         _folderPickerService = folderPickerService;
+        _flowCoordinator = flowCoordinator;
         _logger = logger ?? NullLogger<ExplorerViewModel>.Instance;
 
         AssistantPanel = assistantPanel;
@@ -503,8 +515,9 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         // Rebuilding Root below creates an entirely new node tree, so any previously selected node
         // would otherwise be left pointing at a stale, now-orphaned instance.
         SelectedNode = null;
+        HasNoProject = string.IsNullOrWhiteSpace(WorkingDirectoryPath);
 
-        if (string.IsNullOrWhiteSpace(WorkingDirectoryPath))
+        if (HasNoProject)
         {
             Root = null;
             StatusMessage = "Explorer_NoWorkingDirectory".Resolve();

@@ -14,4 +14,12 @@ public class FakeLocalSettingsService : ILocalSettingsService
         _values[key] = value!;
         return Task.CompletedTask;
     }
+
+    public Task RemoveSettingAsync(string key)
+    {
+        _values.Remove(key);
+        return Task.CompletedTask;
+    }
+
+    public bool Contains(string key) => _values.ContainsKey(key);
 }

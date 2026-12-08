@@ -237,18 +237,17 @@ public partial class App : Application
             // it whenever the user first visits them - a no-op if no run has ever been recorded.
             GetService<IRunSessionStore>().RestoreLastSession();
 
-            // AssistantPanelViewModel owns "a run finished -> show Review" (and, in FlowWizard mode,
-            // navigating to the Review page). It's a singleton otherwise only created by Explorer/
-            // History, so in FlowWizard mode - which starts on Home - a run from Compose went
-            // unnoticed. Created after RestoreLastSession so restoring doesn't itself count as a run.
+            // AssistantPanelViewModel owns "a run finished -> show Review" for Explorer's docked
+            // panel. It's a singleton otherwise only created by Explorer/History. Created after
+            // RestoreLastSession so restoring doesn't itself count as a run.
             GetService<AssistantPanelViewModel>();
 
-            // Which shell the app starts into - EditorFocused
-            // keeps today's Explorer-first behavior, FlowWizard starts on the Home/Compose/Review
-            // flow instead.
-            var interfaceMode = await GetService<ILocalSettingsService>().ReadSettingAsync<InterfaceMode?>(InterfaceModeSettingsKeys.Mode) ?? InterfaceMode.EditorFocused;
-            var startupViewModelType = interfaceMode == InterfaceMode.FlowWizard ? typeof(MainViewModel) : typeof(ExplorerViewModel);
-            GetService<INavigationService>().NavigateTo(startupViewModelType.FullName!);
+            // specs/sdd-workflow R8.6: the Editor-focused / Flow-Wizard switch is gone.
+            await LegacySettings.RemoveAsync(GetService<ILocalSettingsService>());
+
+            // R8.1: one shell, flow first - the Spec step if the last project is still on disk,
+            // otherwise the Project step.
+            await GetService<IFlowCoordinator>().ResumeAsync();
 
             // Off by default - see AppearanceSettingsKeys/
             // MainWindow.ApplyTransparency.
@@ -270,7 +269,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            GetService<ILogger<App>>().LogError(ex, "Failed to initialize theme/restore the last session/navigate to the Explorer page on startup.");
+            GetService<ILogger<App>>().LogError(ex, "Failed to initialize theme/restore the last session/open the flow on startup.");
         }
     }
 }

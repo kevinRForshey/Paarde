@@ -82,4 +82,21 @@ public class LocalSettingsService : ILocalSettingsService
             _lock.Release();
         }
     }
+
+    public async Task RemoveSettingAsync(string key)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            await InitializeAsync();
+            if (_settings.Remove(key))
+            {
+                await Task.Run(() => _fileService.Save(_applicationDataFolder, _localsettingsFile, _settings));
+            }
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
 }

@@ -83,6 +83,13 @@ public sealed partial class FlowRailStepViewModel : ObservableObject
     [ObservableProperty]
     private string marker = string.Empty;
 
+    // R9.4: Spec's phase progress under its title ("Design · 2/3", "Tasks 3/8"); empty elsewhere.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSubText))]
+    private string subText = string.Empty;
+
+    public bool HasSubText => SubText.Length > 0;
+
     public FlowRailStepViewModel(FlowStep step, IFlowCoordinator coordinator)
     {
         Step = step;
@@ -108,6 +115,7 @@ public sealed partial class FlowRailStepViewModel : ObservableObject
         IsCurrent = State == StepState.Current;
         IsDone = State == StepState.Done || (_coordinator.IsStepDone(Step) && IsCurrent);
         IsBlocked = State == StepState.Blocked;
+        SubText = Step == FlowStep.Spec ? _coordinator.SpecProgress ?? string.Empty : string.Empty;
         Marker = IsDone && !IsCurrent ? "✓" : Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         ToolTip = State switch
         {

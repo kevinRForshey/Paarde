@@ -595,6 +595,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private void UpdatePrimary()
     {
         FlowPrimaryPulse = false;
+        _coordinator.SetSpecProgress(FlowGuidance.SpecRailText(Workspace));
         if (IsDrafting)
         {
             Set("Stop", CancelDraftCommand, false);
@@ -651,7 +652,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         if (state.IsLocked)
         {
             Set($"Approve the {title} ✓", null, false);
-            FlowInstruction = $"The {title} for {name} has to wait.";
+            FlowInstruction = $"The {title} for {name} {(phase.IsTasks ? "have" : "has")} to wait.";
             FlowHelp = state.LockedReason;
             return;
         }

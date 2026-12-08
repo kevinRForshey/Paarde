@@ -26,9 +26,8 @@ public partial class ExplorerView : UserControl
 
     // Same ResizablePaneHelper as the tree pane, keyed to its own setting so
     // the two columns resize/persist independently. Not readonly/constructed eagerly like
-    // _paneHelper above - Epic 26 needs an InterfaceMode read (async)
-    // to pick the right first-run default before this can be constructed, so it's assigned later
-    // from InitializeAssistantPanelHelperAsync instead; null until that completes.
+    // _paneHelper above - it's assigned from InitializeAssistantPanelHelperAsync, which restores
+    // the saved width asynchronously; null until that completes.
     private ResizablePaneHelper? _assistantPanelHelper;
 
     // The secondary (split-right) TabView's column - starts
@@ -94,19 +93,16 @@ public partial class ExplorerView : UserControl
         KeyUp += OnViewKeyUp;
     }
 
-    // FlowWizard mode has no Compose/Review page reachable
-    // from here (they're separate navigation destinations in that mode, not a docked panel), so
-    // the Assistant panel starts collapsed (the Assistant button still reopens it at 280) - only affects
-    // users with no saved width yet, same as _paneHelper's own narrower default above.
+    // Prompts are written in the flow's Build step now, so the Assistant panel starts collapsed
+    // (the Assistant button still reopens it at 280) - only affects users with no saved width yet,
+    // same as _paneHelper's own narrower default above.
     private async Task InitializeAssistantPanelHelperAsync()
     {
         var localSettingsService = App.GetService<ILocalSettingsService>();
-        var interfaceMode = await localSettingsService.ReadSettingAsync<InterfaceMode?>(InterfaceModeSettingsKeys.Mode) ?? InterfaceMode.EditorFocused;
-
         // Narrower than the 360 this used to default to, so the
         // editor's * column visibly dominates a first-run window - only affects users with no
         // saved width yet, same as _paneHelper's own narrower default above.
-        _assistantPanelHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[4], localSettingsService, WorkspaceLayoutSettingsKeys.ExplorerAssistantPanelWidth, defaultWidth: 280, startsCollapsed: interfaceMode == InterfaceMode.FlowWizard);
+        _assistantPanelHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[4], localSettingsService, WorkspaceLayoutSettingsKeys.ExplorerAssistantPanelWidth, defaultWidth: 280, startsCollapsed: true);
         await _assistantPanelHelper.RestoreAsync();
     }
 

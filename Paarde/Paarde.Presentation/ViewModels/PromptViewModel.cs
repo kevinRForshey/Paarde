@@ -305,7 +305,7 @@ public partial class PromptViewModel : ObservableRecipient
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
         {
-            _logger.LogError(ex, "Failed to load saved settings for the Compose panel.");
+            _logger.LogError(ex, "Failed to load saved settings for the prompt panel.");
             StatusMessage = string.Format("Prompt_LoadSettingsFailed".Resolve(), ex.Message);
             StatusSeverity = NotificationSeverity.Error;
         }

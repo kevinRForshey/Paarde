@@ -21,7 +21,7 @@ public class PageService : IPageService
         Configure<SpecTodoViewModel, SpecTodoView>();
         Configure<SettingsViewModel, SettingsView>();
 
-        // FlowWizard mode's Home/Review pages.
+        // The flow's Project (Home) page and the standalone Review page.
         Configure<MainViewModel, MainView>();
         Configure<TutorialViewModel, ReviewView>();
         Configure<TestViewModel, TestView>();

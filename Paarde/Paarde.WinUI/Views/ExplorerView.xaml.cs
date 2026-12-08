@@ -105,10 +105,9 @@ public sealed partial class ExplorerView : Page
     private async Task InitializeAssistantPanelHelperAsync()
     {
         var localSettingsService = App.GetService<ILocalSettingsService>();
-        var interfaceMode = await localSettingsService.ReadSettingAsync<InterfaceMode?>(InterfaceModeSettingsKeys.Mode) ?? InterfaceMode.EditorFocused;
 
-        // FlowWizard mode has Compose/Review as pages of their own, so the panel starts shut there.
-        _assistantPanelHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[4], localSettingsService, WorkspaceLayoutSettingsKeys.ExplorerAssistantPanelWidth, defaultWidth: 280, startsCollapsed: interfaceMode == InterfaceMode.FlowWizard, pane: AssistantPanel);
+        // Prompts are written in the flow's Build step, so the panel starts shut.
+        _assistantPanelHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[4], localSettingsService, WorkspaceLayoutSettingsKeys.ExplorerAssistantPanelWidth, defaultWidth: 280, startsCollapsed: true, pane: AssistantPanel);
         await _assistantPanelHelper.RestoreAsync();
     }
 

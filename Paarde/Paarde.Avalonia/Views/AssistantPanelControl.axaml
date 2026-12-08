@@ -17,7 +17,7 @@
              through Content/ContentTemplate instead (the same pattern Selected/
              ReviewFileDetailControl already uses) makes the ContentPresenter assign DataContext
              atomically as part of realizing the template, so no child binding can see the old value. -->
-        <TabItem Header="Compose" Content="{Binding Compose}">
+        <TabItem Header="Prompt" Content="{Binding Compose}">
             <TabItem.ContentTemplate>
                 <DataTemplate x:DataType="vm:PromptViewModel">
                     <views:ComposePanelControl />

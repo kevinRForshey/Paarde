@@ -36,11 +36,6 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
     // edits what's configured for whichever one is currently selected on the Prompt page.
     private string _runConfigurationsWorkingDirectoryPath = string.Empty;
 
-    // The value loaded in OnNavigatedTo, compared against the
-    // live InterfaceMode property to decide InterfaceModeChangeRequiresRestart - switching modes
-    // changes which pages/startup view model the shell navigates to, which isn't something that
-    // can be re-applied live the way Theme can.
-    private InterfaceMode _loadedInterfaceMode;
 
     [ObservableProperty]
     private AppTheme _theme;
@@ -95,20 +90,11 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
     [ObservableProperty]
     private string anthropicApiModel = AnthropicModelCatalog.DefaultModelId;
 
-    // Which of the two top-level shells the app starts into.
-    // Loaded in OnNavigatedTo/persisted via OnInterfaceModeChanged like SelectedRunnerKind below -
-    // not a live-apply Command like SwitchThemeCommand, since this governs startup navigation and
-    // ShellView's menu items, not something applicable to the already-running shell.
-    [ObservableProperty]
-    private InterfaceMode interfaceMode = InterfaceMode.EditorFocused;
-
-    [ObservableProperty]
-    private bool interfaceModeChangeRequiresRestart;
 
     // Off by default - the Mica/Acrylic window backdrop is a visual
     // preference, not something that should turn on silently (same reasoning as AgentToolsEnabled
-    // above). Unlike InterfaceMode, this applies live to the already-running MainWindow instead of
-    // requiring a restart - see OnIsTransparencyEnabledChanged.
+    // above). It applies live to the already-running MainWindow - see
+    // OnIsTransparencyEnabledChanged.
     [ObservableProperty]
     private bool isTransparencyEnabled;
 
@@ -128,8 +114,6 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
 
     // specs/headroom-setup-flow R1: the inline setup panel "Check Headroom status now" opens.
     public HeadroomSetupViewModel HeadroomSetup { get; }
-
-    public IReadOnlyList<InterfaceMode> AvailableInterfaceModes { get; } = Enum.GetValues<InterfaceMode>();
 
     public IReadOnlyList<LlmRunnerKind> AvailableRunnerKinds { get; } = Enum.GetValues<LlmRunnerKind>();
 
@@ -245,10 +229,6 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
             var savedModel = await _localSettingsService.ReadSettingAsync<string>(AnthropicApiSettingsKeys.Model);
             AnthropicApiModel = string.IsNullOrWhiteSpace(savedModel) ? AnthropicModelCatalog.DefaultModelId : savedModel;
 
-            _loadedInterfaceMode = await _localSettingsService.ReadSettingAsync<InterfaceMode?>(InterfaceModeSettingsKeys.Mode) ?? InterfaceMode.EditorFocused;
-            InterfaceMode = _loadedInterfaceMode;
-            InterfaceModeChangeRequiresRestart = false;
-
             IsTransparencyEnabled = await _localSettingsService.ReadSettingAsync<bool?>(AppearanceSettingsKeys.TransparencyEnabled) ?? false;
 
             IsHeadroomIntegrationEnabled = await _localSettingsService.ReadSettingAsync<bool?>(HeadroomSettingsKeys.IntegrationEnabled) ?? false;
@@ -359,12 +339,6 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
     }
 
     partial void OnSelectedRunnerKindChanged(LlmRunnerKind value) => _localSettingsService.SaveSettingAsync(LlmRunnerSettingsKeys.SelectedRunner, value.ToString());
-
-    partial void OnInterfaceModeChanged(InterfaceMode value)
-    {
-        _localSettingsService.SaveSettingAsync(InterfaceModeSettingsKeys.Mode, value);
-        InterfaceModeChangeRequiresRestart = value != _loadedInterfaceMode;
-    }
 
     partial void OnAnthropicApiKeyChanged(string value) => _secureStorageService.SaveAsync(AnthropicApiSettingsKeys.ApiKey, value);
 

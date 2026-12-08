@@ -63,24 +63,24 @@ covers. Each phase leaves the app building, tested and usable, and can ship on i
 
 ## Phase E — One shell, flow first
 
-- [ ] T23 Remove `InterfaceMode` (enum, settings key use, Settings UI, `ShellView.axaml.cs`
+- [x] T23 Remove `InterfaceMode` (enum, settings key use, Settings UI, `ShellView.axaml.cs`
       insertion, mode branches); `ILocalSettingsService.RemoveSettingAsync`; clear the old key on
       startup; update tests. _(R8.2, R8.6)_
-- [ ] T24 Startup navigation: Spec step when the saved folder exists, otherwise Project. _(R8.1)_
-- [ ] T25 `FlowGuideViewModel`: Back to <step> on tools pages, `ShowRunTools`; rail Tools flyout,
+- [x] T24 Startup navigation: Spec step when the saved folder exists, otherwise Project. _(R8.1)_
+- [x] T25 `FlowGuideViewModel`: Back to <step> on tools pages, `ShowRunTools`; rail Tools flyout,
       project name moved; remove Exit flow; tests. _(R8.2, R8.3, R8.5)_
-- [ ] T26 Avalonia `ShellView`: Tools flyout, Back-to-flow button, toolbar/output visibility,
+- [x] T26 Avalonia `ShellView`: Tools flyout, Back-to-flow button, toolbar/output visibility,
       NavigationView items limited to tools. _(R8.2, R8.3, R8.5, NFR-4)_
-- [ ] T27 Stale-reference sweep: Explorer empty state with **Open a project**, plus every
+- [x] T27 Stale-reference sweep: Explorer empty state with **Open a project**, plus every
       user-visible "Prompt page" / "Compose" / "Assistant" string; add a test that greps view and
       string sources for them. _(R8.4, AC-7)_
 
 ## Phase F — Guidance
 
-- [ ] T28 `FlowGuidance.Why` / `PhasePurpose`; "Why this step?" expander in the step header. _(R9.2, R3.5)_
-- [ ] T29 How-it-works card on the Project step (`HasCompletedFirstSpec`, `HowItWorksDismissed`,
+- [x] T28 `FlowGuidance.Why` / `PhasePurpose`; "Why this step?" expander in the step header. _(R9.2, R3.5)_
+- [x] T29 How-it-works card on the Project step (`HasCompletedFirstSpec`, `HowItWorksDismissed`,
       Tools ▸ Help brings it back). _(R9.1)_
-- [ ] T30 Rail sub-text for Spec ("Design · 2/3", "Tasks 3/8"). _(R9.4)_
+- [x] T30 Rail sub-text for Spec ("Design · 2/3", "Tasks 3/8"). _(R9.4)_
 
 ## Phase G — Verification and docs
 
@@ -97,5 +97,6 @@ covers. Each phase leaves the app building, tested and usable, and can ship on i
 
 - [ ] W1 WinUI `SpecStepView` equivalent of T13/T18.
 - [ ] W2 WinUI `TestView` / `BuildStepView` equivalents of T22.
-- [ ] W3 WinUI shell equivalent of T26 (Tools flyout, Back to flow, mode removal), and how-it-works.
+- [ ] W3 WinUI shell equivalent of T26 (Tools flyout with Help, toolbar visibility), the "Why this
+      step?" expander, the rail sub-text and the How Paarde works card (T28–T30).
 - [ ] W4 `Paarde.WinUI.UiTests` updated for the single shell (no mode-specific nav tests).

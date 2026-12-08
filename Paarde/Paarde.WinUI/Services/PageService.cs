@@ -23,7 +23,7 @@ public class PageService : IPageService
         Configure<SpecTodoViewModel, SpecTodoView>();
         Configure<SettingsViewModel, SettingsView>();
 
-        // FlowWizard mode's Home/Review pages.
+        // The flow's Project (Home) page and the standalone Review page.
         Configure<MainViewModel, MainView>();
         Configure<TutorialViewModel, ReviewView>();
         // Epic 35: the guided flow's Test and Git steps.

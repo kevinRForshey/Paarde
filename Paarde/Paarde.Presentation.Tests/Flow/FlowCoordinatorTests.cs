@@ -236,22 +236,127 @@ public class FlowCoordinatorTests
         Assert.Equal("Round 2: fixing 2 failed checks", guide.RoundText);
     }
 
+    // specs/sdd-workflow R8.3: tools pages show "← Back to <step>".
     [Fact]
-    public void StartFlow_ShownOnToolsPages_GoesToFolderWhenNoneIsOpen()
+    public void BackToFlow_ShownOnToolsPages_GoesToProjectWhenNoneIsOpen()
     {
         var coordinator = Create();
         var guide = new FlowGuideViewModel(coordinator, _navigation);
 
-        Assert.True(guide.ShowStartFlow);
-        Assert.Equal("Start the flow", guide.StartFlowLabel);
+        Assert.True(guide.ShowBackToFlow);
+        Assert.Equal("← Back to Project", guide.BackToFlowLabel);
 
-        guide.StartFlowCommand.Execute(null);
+        guide.BackToFlowCommand.Execute(null);
         Assert.Equal(FlowStep.Folder, coordinator.CurrentStep);
+        Assert.Equal(FlowCoordinator.PageKeyFor(FlowStep.Folder), _navigation.LastPageKey);
 
         var vm = new object();
         _adapters.Pages[vm] = new StubPage(FlowStep.Folder);
         coordinator.SetActivePage(vm);
-        Assert.False(guide.ShowStartFlow);
+        Assert.False(guide.ShowBackToFlow);
+    }
+
+    [Fact]
+    public void BackToFlow_ReturnsToTheStepYouLeft()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
+        var vm = new object();
+        _adapters.Pages[vm] = new StubPage(FlowStep.Implement);
+        coordinator.SetActivePage(vm);
+
+        guide.OpenToolCommand.Execute(typeof(ExplorerViewModel).FullName);
+        coordinator.SetActivePage(new ExplorerLikePage());
+
+        Assert.Equal(typeof(ExplorerViewModel).FullName, _navigation.LastPageKey);
+        Assert.Equal("← Back to Build", guide.BackToFlowLabel);
+        guide.BackToFlowCommand.Execute(null);
+        Assert.Equal(FlowCoordinator.PageKeyFor(FlowStep.Implement), _navigation.LastPageKey);
+    }
+
+    [Fact]
+    public void BackToFlow_AfterAFinishedFlow_GoesToSave()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        coordinator.FinishFlow();
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
+
+        Assert.Equal("← Back to Save", guide.BackToFlowLabel);
+        guide.BackToFlowCommand.Execute(null);
+        Assert.Equal(FlowCoordinator.PageKeyFor(FlowStep.Git), _navigation.LastPageKey);
+    }
+
+    [Fact]
+    public void OpenTool_IgnoresAnEmptyKey()
+    {
+        var guide = new FlowGuideViewModel(Create(), _navigation);
+
+        guide.OpenToolCommand.Execute(" ");
+
+        Assert.Equal(0, _navigation.NavigateToCallCount);
+    }
+
+    // R8.5: the Build/Run toolbar and Output dock show on tools pages and the Test step only.
+    [Theory]
+    [InlineData(FlowStep.Folder, false)]
+    [InlineData(FlowStep.Spec, false)]
+    [InlineData(FlowStep.Implement, false)]
+    [InlineData(FlowStep.Test, true)]
+    [InlineData(FlowStep.Git, false)]
+    public void ShowRunTools_OnlyOnToolsPagesAndTest(FlowStep step, bool expected)
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
+        Assert.True(guide.ShowRunTools);
+
+        var vm = new object();
+        _adapters.Pages[vm] = new StubPage(step);
+        coordinator.SetActivePage(vm);
+
+        Assert.Equal(expected, guide.ShowRunTools);
+    }
+
+    // R8.1: where Paarde opens.
+    [Theory]
+    [InlineData(null, true, FlowStep.Folder)]
+    [InlineData("  ", true, FlowStep.Folder)]
+    [InlineData("/repo", false, FlowStep.Folder)]
+    [InlineData("/repo", true, FlowStep.Spec)]
+    public void StartupStep_IsSpecOnlyWhenTheSavedFolderExists(string? folder, bool exists, FlowStep expected) =>
+        Assert.Equal(expected, FlowCoordinator.StartupStep(folder, _ => exists));
+
+    [Fact]
+    public async Task ResumeAsync_OpensSpecForASavedFolderOnDisk()
+    {
+        var folder = Directory.CreateTempSubdirectory("PaardeResume_").FullName;
+        try
+        {
+            await _settings.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, folder);
+            var coordinator = Create();
+
+            await coordinator.ResumeAsync();
+
+            Assert.Equal(folder, coordinator.WorkingDirectoryPath);
+            Assert.Equal(FlowCoordinator.PageKeyFor(FlowStep.Spec), _navigation.LastPageKey);
+        }
+        finally
+        {
+            Directory.Delete(folder);
+        }
+    }
+
+    [Fact]
+    public async Task ResumeAsync_OpensProjectWhenTheSavedFolderIsGone()
+    {
+        await _settings.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, "/no/such/paarde/folder");
+        var coordinator = Create();
+
+        await coordinator.ResumeAsync();
+
+        Assert.Equal(FlowCoordinator.PageKeyFor(FlowStep.Folder), _navigation.LastPageKey);
     }
 
     [Fact]
@@ -291,6 +396,74 @@ public class FlowCoordinatorTests
         Assert.True(rail.Steps[1].IsCurrent);
         Assert.Equal("repo", rail.ContextText);
     }
+
+    // specs/sdd-workflow T30 (R9.4): the Spec step's progress shows under Spec on the rail only.
+    [Fact]
+    public void Rail_ShowsSpecProgressUnderSpec()
+    {
+        var coordinator = Create();
+        var rail = new FlowRailViewModel(coordinator);
+        var changes = 0;
+        coordinator.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(FlowCoordinator.SpecProgress) ? 1 : 0;
+
+        coordinator.SetSpecProgress("Design · 2/3");
+        coordinator.SetSpecProgress("Design · 2/3");
+
+        Assert.Equal(1, changes);
+        Assert.Equal("Design · 2/3", rail.Steps[1].SubText);
+        Assert.True(rail.Steps[1].HasSubText);
+        Assert.All(rail.Steps.Where(s => s.Step != FlowStep.Spec), s => Assert.False(s.HasSubText));
+
+        coordinator.SetSpecProgress(null);
+        Assert.False(rail.Steps[1].HasSubText);
+    }
+
+    // T28 (R9.2): the header's "Why this step?" follows the page's step.
+    [Fact]
+    public void Guide_WhyText_FollowsTheStep()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
+        var vm = new object();
+        _adapters.Pages[vm] = new StubPage(FlowStep.Test);
+
+        coordinator.SetActivePage(vm);
+
+        Assert.Equal(FlowGuidance.Why(FlowStep.Test), guide.WhyText);
+
+        coordinator.FinishFlow();
+        Assert.Equal(FlowGuidance.Why(FlowStep.Done), guide.WhyText);
+    }
+
+    // T29 (R9.1): Save's Finish records the first finished spec; Tools ▸ Help shows the card again.
+    [Fact]
+    public async Task FinishFlow_RecordsTheFirstFinishedSpec()
+    {
+        Create().FinishFlow();
+
+        Assert.True(await _settings.ReadSettingAsync<bool?>(FlowSettingsKeys.HasCompletedFirstSpec));
+    }
+
+    [Fact]
+    public async Task ShowHelp_ShowsHowItWorksOnTheProjectStep()
+    {
+        var coordinator = Create();
+        var howItWorks = new HowItWorksViewModel(_settings);
+        await howItWorks.DismissCommand.ExecuteAsync(null);
+        var guide = new FlowGuideViewModel(coordinator, _navigation, howItWorks);
+
+        await guide.ShowHelpCommand.ExecuteAsync(null);
+
+        Assert.True(howItWorks.IsVisible);
+        Assert.Equal(FlowCoordinator.PageKeyFor(FlowStep.Folder), _navigation.LastPageKey);
+
+        // Without the card (as in older tests) Help still goes to the Project step.
+        await new FlowGuideViewModel(coordinator, _navigation).ShowHelpCommand.ExecuteAsync(null);
+    }
+
+    // A page the adapter factory doesn't know, i.e. a tools page.
+    private sealed class ExplorerLikePage;
 
     private sealed class StubPage(FlowStep step) : IFlowStepPage
     {

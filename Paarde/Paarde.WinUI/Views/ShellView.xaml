@@ -53,18 +53,14 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <!-- Epic 35: one obvious way into the guided flow from any tools page (hidden while a
-                 flow step is showing - the footer drives it then). -->
+            <!-- specs/sdd-workflow R8.3: "← Back to <step>" from any tools page. (The full single
+                 shell - Tools menu, toolbar visibility - is follow-up W3.) -->
             <Button Grid.Column="0"
                     Style="{StaticResource AccentButtonStyle}"
-                    Command="{x:Bind ViewModel.FlowGuide.StartFlowCommand}"
-                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowGuide.ShowStartFlow), Mode=OneWay}"
-                    ToolTipService.ToolTip="Open the guided flow: Project, Spec, Build, Test, Save">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <SymbolIcon Symbol="Play" />
-                    <TextBlock Text="{x:Bind ViewModel.FlowGuide.StartFlowLabel, Mode=OneWay}" />
-                </StackPanel>
-            </Button>
+                    Command="{x:Bind ViewModel.FlowGuide.BackToFlowCommand}"
+                    Content="{x:Bind ViewModel.FlowGuide.BackToFlowLabel, Mode=OneWay}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowGuide.ShowBackToFlow), Mode=OneWay}"
+                    ToolTipService.ToolTip="Return to the step you were on: Project, Spec, Build, Test, Save" />
             <ComboBox Grid.Column="1"
                       AutomationProperties.Name="Run configuration"
                       ItemsSource="{x:Bind ViewModel.RunPanelViewModel.Configurations}"
@@ -235,7 +231,7 @@
                 </Border>
 
                 <!-- The page header: "Step 2 of 5 · Spec", one big sentence saying what to do now, and
-                     one help line. Exit flow leaves focus mode for the tools. -->
+                     one help line. -->
                 <Border Grid.Row="1"
                         Padding="24,14"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -255,9 +251,10 @@
                         </StackPanel>
                         <HyperlinkButton Grid.Column="1"
                                          VerticalAlignment="Top"
-                                         Content="Exit flow"
-                                         Command="{x:Bind ViewModel.FlowGuide.ExitFlowCommand}"
-                                         ToolTipService.ToolTip="Leave the guided flow for the tools (Explorer, Terminal, History). Continue the flow brings you back." />
+                                         Content="Explorer"
+                                         Command="{x:Bind ViewModel.FlowGuide.OpenToolCommand}"
+                                         CommandParameter="Paarde.Presentation.ViewModels.ExplorerViewModel"
+                                         ToolTipService.ToolTip="Open the tools (Explorer, Terminal, History). Back to the flow is one click from there." />
                     </Grid>
                 </Border>
 

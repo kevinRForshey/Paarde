@@ -275,32 +275,47 @@ from a run are lost if Paarde restarts before Test.
 
 ### Single shell (R8)
 
-- Delete `InterfaceMode`, `InterfaceModeSettingsKeys`, the Settings radio group, and
-  `ShellView.axaml.cs`'s `InsertFlowWizardMenuItemsIfNeededAsync`. On startup, call
-  `ILocalSettingsService.RemoveSettingAsync(InterfaceModeSettingsKeys.Mode)` once (keep the key
-  constant, marked obsolete, for that call; add `RemoveSettingAsync` if it doesn't exist).
-- Startup (`App.InitializeThemeAndNavigate`): navigate to the Project step, or to the Spec step if a
-  saved working directory exists and is still on disk. `FlowSettingsKeys.LastSpecByFolder`
-  (a `Dictionary<string,string>`) stores the selected spec path per folder (R8.1).
-- `FlowGuideViewModel`: `StartFlow` / `ShowStartFlow` become `BackToFlow` with label
-  `"← Back to {DisplayName(coordinator.CurrentStep)}"`, always visible on tools pages.
-  `ExitFlow` is removed from the step header, and the rail gets a **Tools ▾** `MenuFlyout`
-  (Explorer, ToDo editor, Terminal, History, Settings, Help: "How Paarde works") on the right,
-  where the project name sits today. The project name moves left of the steps.
-- NavigationView: the pane stays hidden on flow pages (as today) and shows only tools pages on
-  tools pages. Home/Compose/Review menu items are deleted. `ReviewView` remains reachable as a
-  sub-page of Build (`GoToPage`), as today.
-- Build/Run toolbar and Output dock visibility: `IsVisible="{Binding FlowGuide.ShowRunTools}"`,
-  which is true on tools pages and on the Test step (R8.5).
+- `InterfaceMode`, `InterfaceModeSettingsKeys`, the Settings radio group and `ShellView`'s
+  `InsertFlowWizardMenuItemsIfNeededAsync` are deleted. The retired key lives on only as
+  `LegacySettings.InterfaceModeKey`; `LegacySettings.RemoveAsync` calls the new
+  `ILocalSettingsService.RemoveSettingAsync` for each retired key on startup (R8.6).
+- Startup (`App.InitializeThemeAndNavigate`) calls `IFlowCoordinator.ResumeAsync()`, which waits
+  for the saved working directory to load and goes to `FlowCoordinator.StartupStep(folder,
+  Directory.Exists)`: Spec if the saved folder is still on disk, otherwise Project.
+  `FlowSettingsKeys.LastSpecByFolder` (a `Dictionary<string,string>`) reopens the last spec (R8.1).
+- `FlowGuideViewModel`: `StartFlow` / `ExitFlow` are gone. `ShowBackToFlow` (tools pages) shows
+  `"← Back to {step}"`, where the step is the one you left (Project if no folder is open, Save
+  after a finished flow). `OpenToolCommand(pageKey)` backs the rail's **Tools ▾** `MenuFlyout`
+  (Explorer, Task editor, Terminal, History, Settings; Help arrives with T29). The project name
+  sits left of the steps.
+- NavigationView: the pane stays hidden on flow pages and lists only the tools (Explorer,
+  Terminal, History, Settings) on tools pages. Home/Compose/Review/ToDo/Test/Git items are gone.
+  `ReviewView` stays reachable as a sub-page of Build (`GoToPage`).
+- Build/Run toolbar and Output dock: `IsVisible="{Binding FlowGuide.ShowRunTools}"`, true on
+  tools pages and on the Test step (R8.5).
+- Wording (R8.4, AC-7): Explorer's docked panel is the **Agent** panel with **Prompt** and
+  **Review** tabs; "pick one on the Prompt page" hints now point at the flow's Project step.
+  `StaleWordingTests` scans both shells' XAML text attributes and the string literals in
+  `Strings/Resources.cs` and the view models for "Prompt page", "Compose" and "Assistant".
+- WinUI got the matching text edits (mode code removed, Back to flow, `ResumeAsync`); its Tools
+  flyout, toolbar visibility and UI tests are W1–W4.
 
 ### Guidance (R9)
 
-- `FlowGuidance` gains `Why(FlowStep)` and `PhasePurpose(SpecPhase)`, all strings in one place
-  (`Strings/FlowStrings` if the resource pattern is in use, otherwise constants).
-- Project step: a `HowItWorks` card bound to `FlowSettingsKeys.HasCompletedFirstSpec` (set by
-  Save's Finish) and `HowItWorksDismissed`.
-- Rail: `FlowRailStepViewModel.SubText`, set for Spec only from the open workspace: "Design · 2/3"
-  or "Tasks 3/8".
+- `FlowGuidance` holds all the flow's explaining text as constants: `DefaultInstruction`,
+  `Why(FlowStep)` (two sentences at most, R9.2), `PhasePurpose(SpecPhase)` (R3.5), the
+  `HowItWorks` lines (`HowItWorksLine(Marker, Title, Text, IsPhase)`) and `SpecRailText`.
+- "Why this step?": `FlowGuideViewModel.WhyText`, an `Expander` (collapsed) under the help line
+  in the step header.
+- How Paarde works (R9.1): `HowItWorksViewModel`, a singleton shared by `MainViewModel.HowItWorks`
+  (the card above the two choices) and `FlowGuideViewModel.ShowHelpCommand` (Tools ▸ Help: How
+  Paarde works). Visible = not `HowItWorksDismissed` and (asked for by Help, or not
+  `HasCompletedFirstSpec`). `FlowCoordinator.FinishFlow` sets `HasCompletedFirstSpec`; Dismiss sets
+  `HowItWorksDismissed`; Help clears it and goes to the Project step.
+- Rail (R9.4): `SpecStepViewModel.UpdatePrimary` pushes `FlowGuidance.SpecRailText(Workspace)`
+  into `IFlowCoordinator.SetSpecProgress`; `FlowRailStepViewModel.SubText` shows
+  `coordinator.SpecProgress` under Spec only: "{Phase} · {n}/{visible phases}" before the task
+  list, "Tasks {done}/{total}" (leaf tasks, `SpecPhaseViewModel.DoneTaskCount/TaskCount`) on it.
 - `SpecTemplates.Requirements/Design/Tasks(name, description)`: the R9.5 skeletons, with
   `<!-- … -->` guidance comments that the checklist view ignores.
 
@@ -321,8 +336,10 @@ from a run are lost if Paarde restarts before Test.
 - **`BuildStepView`**: task IDs and requirement chips in the card.
 - **`ShellView`**: Tools flyout, Back-to-flow button, toolbar/output visibility, deleted mode
   code.
-- **`ExplorerView`**: empty state with an **Open a project** button (R8.4).
-- **`MainView`**: the How-it-works card.
+- **`ExplorerView`**: empty state "No project open." with an **Open a project** `InfoBar` action
+  button (`ExplorerViewModel.HasNoProject` / `OpenProjectCommand` → Project step) (R8.4).
+- **`MainView`**: the How Paarde works card (numbered steps, the three phases indented under
+  Spec, Dismiss).
 
 ## Testing
 

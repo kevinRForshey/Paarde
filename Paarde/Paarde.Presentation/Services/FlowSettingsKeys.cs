@@ -22,5 +22,11 @@ public static class FlowSettingsKeys
     // file of a single-document spec). specs/sdd-workflow T10.
     public const string LastSpecByFolder = "FlowLastSpecByFolder";
 
+    // bool?; set by Save's Finish. Until then the Project step shows How Paarde works (R9.1).
+    public const string HasCompletedFirstSpec = "FlowHasCompletedFirstSpec";
+
+    // bool?; the How Paarde works card's Dismiss. Tools ▸ Help clears it.
+    public const string HowItWorksDismissed = "FlowHowItWorksDismissed";
+
     public const int DefaultCheckTimeoutSeconds = 300;
 }

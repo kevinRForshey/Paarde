@@ -115,6 +115,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal(SpecKind.Quick, h.Sut.Workspace!.Kind);
         Assert.Equal(SpecPhase.Tasks, h.Sut.Workspace.SelectedPhase.Phase);
         Assert.Equal("2 of 4 done", h.Sut.ProgressText);
+        Assert.Equal("Tasks 2/4", h.Coordinator.SpecProgress);
         Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
         Assert.False(h.Sut.FlowPrimaryIsNavigationOnly);
         Assert.Equal("Review the tasks for demo.", h.Sut.FlowInstruction);
@@ -151,6 +152,7 @@ public class SpecStepViewModelTests : IDisposable
 
         Assert.Equal("Requirements ● · Design ○ · Tasks ● 0/1", h.Sut.SelectedSpec?.Summary);
         Assert.Equal(SpecPhase.Requirements, ws.SelectedPhase.Phase);
+        Assert.Equal("Requirements · 1/3", h.Coordinator.SpecProgress);
         Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
         Assert.Equal(FlowGuidance.PhasePurpose(SpecPhase.Requirements), h.Sut.FlowHelp);
 
@@ -162,6 +164,8 @@ public class SpecStepViewModelTests : IDisposable
 
         ws.SelectedPhase = ws[SpecPhase.Tasks];
 
+        Assert.Equal("Tasks 0/1", h.Coordinator.SpecProgress);
+        Assert.Equal("The tasks for todo have to wait.", h.Sut.FlowInstruction);
         Assert.Equal("Approve the tasks ✓", h.Sut.FlowPrimaryLabel);
         Assert.Null(h.Sut.FlowPrimaryCommand);
         Assert.Equal(SpecGate.ApproveDesignFirst, h.Sut.FlowHelp);

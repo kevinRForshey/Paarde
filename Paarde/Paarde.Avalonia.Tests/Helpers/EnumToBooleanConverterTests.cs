@@ -14,24 +14,24 @@ public class EnumToBooleanConverterTests
     [Fact]
     public void Convert_MatchingMember_ReturnsTrue()
     {
-        Assert.Equal(true, _converter.Convert(InterfaceMode.FlowWizard, typeof(bool?), "FlowWizard", CultureInfo.InvariantCulture));
+        Assert.Equal(true, _converter.Convert(AppTheme.Dark, typeof(bool?), "Dark", CultureInfo.InvariantCulture));
     }
 
     [Fact]
     public void Convert_OtherMember_ReturnsFalse()
     {
-        Assert.Equal(false, _converter.Convert(InterfaceMode.FlowWizard, typeof(bool?), "EditorFocused", CultureInfo.InvariantCulture));
+        Assert.Equal(false, _converter.Convert(AppTheme.Dark, typeof(bool?), "Light", CultureInfo.InvariantCulture));
     }
 
     [Fact]
     public void ConvertBack_Checked_ReturnsTheButtonsMember()
     {
-        Assert.Equal(InterfaceMode.FlowWizard, _converter.ConvertBack(true, typeof(InterfaceMode), "FlowWizard", CultureInfo.InvariantCulture));
+        Assert.Equal(AppTheme.Dark, _converter.ConvertBack(true, typeof(AppTheme), "Dark", CultureInfo.InvariantCulture));
     }
 
     [Fact]
     public void ConvertBack_Unchecked_LeavesThePropertyAlone()
     {
-        Assert.Same(BindingOperations.DoNothing, _converter.ConvertBack(false, typeof(InterfaceMode), "EditorFocused", CultureInfo.InvariantCulture));
+        Assert.Same(BindingOperations.DoNothing, _converter.ConvertBack(false, typeof(AppTheme), "Light", CultureInfo.InvariantCulture));
     }
 }

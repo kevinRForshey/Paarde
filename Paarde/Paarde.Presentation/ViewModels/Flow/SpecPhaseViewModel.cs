@@ -94,6 +94,11 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     [ObservableProperty]
     private string? progressText;
 
+    // Tasks phase: leaf tasks done / in all (the rail's "Tasks 3/8", R9.4).
+    public int DoneTaskCount { get; private set; }
+
+    public int TaskCount { get; private set; }
+
     [ObservableProperty]
     private string? saveError;
 
@@ -227,7 +232,9 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         }
 
         var leaves = tasksDoc is null ? [] : TaskIdAssigner.LeafTasks(tasksDoc);
-        ProgressText = leaves.Count == 0 ? null : $"{leaves.Count(t => t.Status == SpecItemStatus.Done)} of {leaves.Count} done";
+        TaskCount = leaves.Count;
+        DoneTaskCount = leaves.Count(t => t.Status == SpecItemStatus.Done);
+        ProgressText = leaves.Count == 0 ? null : $"{DoneTaskCount} of {TaskCount} done";
 
         UncoveredRequirements.Clear();
         UnknownReferences.Clear();

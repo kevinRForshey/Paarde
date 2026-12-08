@@ -1,6 +1,4 @@
 using Paarde.Presentation.Contracts.Services;
-using Paarde.Presentation.Models;
-using Paarde.Presentation.Services;
 using Paarde.Core.Contracts.Services;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -14,9 +12,6 @@ namespace Paarde.Presentation.ViewModels;
 // ExplorerView ever having been constructed.
 public partial class AssistantPanelViewModel : ObservableObject
 {
-    private readonly ILocalSettingsService _localSettingsService;
-    private readonly INavigationService _navigationService;
-
     [ObservableProperty]
     private int selectedTabIndex; // 0 = Compose, 1 = Review
 
@@ -24,29 +19,19 @@ public partial class AssistantPanelViewModel : ObservableObject
 
     public TutorialViewModel Review { get; }
 
-    public AssistantPanelViewModel(PromptViewModel compose, TutorialViewModel review, IPromptResultStore promptResultStore, ILocalSettingsService localSettingsService, INavigationService navigationService)
+    public AssistantPanelViewModel(PromptViewModel compose, TutorialViewModel review, IPromptResultStore promptResultStore)
     {
         Compose = compose;
         Review = review;
-        _localSettingsService = localSettingsService;
-        _navigationService = navigationService;
 
         // A finished run (successful or not - IPromptResultStore.Tutorial is set either way)
         // should put the narrative in front of the user without them having to click anything.
-        // In EditorFocused mode ShowReview() alone is enough (the docked panel already lives on
-        // whichever page is open); in FlowWizard mode there is
-        // no docked panel, so this also has to navigate to the separate Review page.
-        promptResultStore.PropertyChanged += async (_, e) =>
+        // The docked panel lives on Explorer; a run from the flow's Build step shows its own review.
+        promptResultStore.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(IPromptResultStore.Tutorial))
             {
                 ShowReview();
-
-                var interfaceMode = await _localSettingsService.ReadSettingAsync<InterfaceMode?>(InterfaceModeSettingsKeys.Mode) ?? InterfaceMode.EditorFocused;
-                if (interfaceMode == InterfaceMode.FlowWizard)
-                {
-                    _navigationService.NavigateTo(typeof(TutorialViewModel).FullName!);
-                }
             }
         };
     }

@@ -88,7 +88,7 @@
                 <Button Name="OpenInReviewButton"
                         Content="Open in Review"
                         Click="OnOpenInReviewButtonClick"
-                        ToolTip.Tip="Switch the Assistant panel to Review for this file." />
+                        ToolTip.Tip="Show this file's changes in the agent panel's Review tab." />
             </StackPanel>
         </Border>
 

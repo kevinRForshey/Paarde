@@ -257,53 +257,6 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public void InterfaceMode_DefaultsToEditorFocused()
-    {
-        var sut = CreateSut();
-
-        Assert.Equal(InterfaceMode.EditorFocused, sut.InterfaceMode);
-    }
-
-    [Fact]
-    public async Task InterfaceMode_WhenChanged_PersistsToSettings()
-    {
-        var sut = CreateSut();
-        sut.InterfaceMode = InterfaceMode.FlowWizard;
-
-        Assert.Equal(InterfaceMode.FlowWizard, await _localSettingsService.ReadSettingAsync<InterfaceMode?>("Interface.Mode"));
-    }
-
-    [Fact]
-    public async Task OnNavigatedTo_RestoresSavedInterfaceMode()
-    {
-        await _localSettingsService.SaveSettingAsync("Interface.Mode", InterfaceMode.FlowWizard);
-        var sut = CreateSut();
-
-        sut.OnNavigatedTo(null!);
-        await Task.Yield();
-
-        Assert.Equal(InterfaceMode.FlowWizard, sut.InterfaceMode);
-    }
-
-    [Fact]
-    public async Task InterfaceModeChangeRequiresRestart_FalseUntilChangedAwayFromTheLoadedValue()
-    {
-        var sut = CreateSut();
-        sut.OnNavigatedTo(null!);
-        await Task.Yield();
-
-        Assert.False(sut.InterfaceModeChangeRequiresRestart);
-
-        sut.InterfaceMode = InterfaceMode.FlowWizard;
-
-        Assert.True(sut.InterfaceModeChangeRequiresRestart);
-
-        sut.InterfaceMode = InterfaceMode.EditorFocused;
-
-        Assert.False(sut.InterfaceModeChangeRequiresRestart);
-    }
-
-    [Fact]
     public async Task IsHeadroomIntegrationEnabled_DefaultsToFalse()
     {
         var sut = CreateSut();
