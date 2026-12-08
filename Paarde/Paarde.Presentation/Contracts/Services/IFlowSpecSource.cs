@@ -1,3 +1,4 @@
+using Paarde.Core.Specs;
 using Paarde.Presentation.Models;
 
 namespace Paarde.Presentation.Contracts.Services;
@@ -12,6 +13,25 @@ public interface IFlowSpecSource
     IReadOnlyList<string> GetOpenItemTitles();
 
     IReadOnlyList<string> GetDoneItemTitles();
+
+    // specs/sdd-workflow T20: the gate, the open tasks with IDs, and the requirements and design.
+    // Null when no spec is open.
+    SpecBuildContext? GetBuildContext();
+
+    // specs/sdd-workflow T21 (R6.3): the open tasks the agent's completedTasks IDs name, in the
+    // order reported. Unknown IDs and tasks already done are left out.
+    IReadOnlyList<BuildTask> ResolveTasks(IReadOnlyList<string> ids);
+
+    // R6.4: ticks the tasks with these IDs and saves the task list. Returns how many were ticked.
+    Task<int> MarkTasksDoneAsync(IReadOnlyList<string> ids);
+}
+
+public static class FlowSpecSourceExtensions
+{
+    // The open tasks with their IDs; without a build context, the open titles without IDs.
+    public static IReadOnlyList<BuildTask> GetOpenTasks(this IFlowSpecSource spec) =>
+        spec.GetBuildContext()?.OpenTasks
+        ?? spec.GetOpenItemTitles().Select(t => new BuildTask(string.Empty, t, [])).ToList();
 }
 
 // Epic 35: prefills Compose (implemented by PromptViewModel).

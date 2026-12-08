@@ -234,27 +234,44 @@ label them "Spec draft" and Re-run/Fork still work (R4.4). Older sessions deseri
 
 ### Build step (R5.5, R6.1)
 
-`BuildStepViewModel.PrepareFromSpec()` now takes the `SpecWorkspaceViewModel`:
-- Items come from `TaskIdAssigner` (ID plus title). The card lists `T3 Add item command · R1.1`.
-- The prompt (`FlowPrompts.Implement`) lists `- [T3] Add item command (covers R1.1)`, names
-  `requirements.md` and `design.md`, includes their contents within the cap, and ends with: "When
-  you finish a task completely, include its ID in `completedTasks`."
-- It refuses to prepare (and shows `BuildBlockedReason`) unless `GateResult.CanBuild`.
+`Paarde.Core/Specs/SpecBuildContext` gathers what Build needs from a `tasks.md` path (or a single
+document): the `SpecFolder`, the `GateResult` from `spec.json`, the open tasks as
+`BuildTask(Id, Title, Covers)` (from `TaskIdAssigner` plus `TraceabilityReport.ExtractReferences`;
+`DisplayTitle` strips the leading ID and trailing reference group), and the text of
+`requirements.md` / `design.md` when present. `IFlowSpecSource` exposes it as
+`GetBuildContext()`, plus `ResolveTasks(ids)` and `MarkTasksDoneAsync(ids)`;
+`GetOpenTasks()` falls back to ID-less titles when there is no context.
+
+`BuildStepViewModel.PrepareFromSpec()`:
+- `Tasks` holds the open `BuildTask`s. The card titled "Build N tasks from {name}" lists each as
+  ID, title and requirement chips (`T3 Add item command · R1.1` in plain-text summaries).
+- The prompt (`FlowPrompts.Implement`) lists `- [T3] Add item command (covers R1.1)`, includes the
+  requirements and design contents within `SpecPrompts` cap (or tells the agent to read them from
+  the folder), and, when any task has an ID, ends with: "When you finish a task completely,
+  include its ID in `completedTasks`." `FlowPrompts.Fix` lists the still-open tasks the same way.
+- When the gate says `!CanBuild`, `BlockedReason` is set, the card reads "Nothing to build yet"
+  with a warning InfoBar, and the primary becomes **← Back to Spec** (`BackToSpecCommand`).
 
 ### Test step (R6.3–R6.6)
 
-`CompletionClaimsViewModel` (owned by `TestViewModel`):
-- `Claims: ObservableCollection<ClaimRow>` (Id, Title, IsConfirmed = true), built from
-  `IPromptResultStore.CompletedTasks` mapped through `TaskIdAssigner.Find` on the current
-  `tasks.md`. Unknown IDs are dropped.
-- `MarkDone` applies `SpecEditor.SetChecked` to every confirmed item, then saves through
-  `SpecTodoViewModel`'s existing write path, which uses the minimal-diff serializer. `Dismiss`
-  clears the list. Either one sets `IsResolved`.
-- `ChecksFailedWarning` is shown when any check failed (R6.5).
-- `TestViewModel`'s Continue / outcome logic treats unresolved claims as "one more thing to do":
-  primary = **Mark N tasks done** while claims are pending (R6.4).
+`CompletionClaimsViewModel` (owned by `TestViewModel`, which now takes `IPromptResultStore`):
+- `Claims: ObservableCollection<ClaimRow>` (Id, Title, Covers, IsConfirmed = true), built from
+  `IPromptResultStore.CompletedTasks` through `IFlowSpecSource.ResolveTasks` (`TaskIdAssigner.Find`
+  on the current `tasks.md`). Unknown, duplicate and already-ticked IDs are dropped. The same
+  result list isn't loaded twice, so a resolved list stays resolved when you return to Test.
+- **Mark N tasks done** applies `SpecEditor.SetChecked` to each confirmed item and saves through
+  `SpecTodoViewModel`'s minimal-diff write path. **Don't mark them** leaves the file alone. Either
+  one sets `IsResolved` and a `ResultText`.
+- `ChecksFailedWarning` is shown while pending when any check failed (R6.5).
+- While claims are pending they take over the footer: primary = **Mark N tasks done** (or
+  "Leave them open" when every row is unticked), instruction "The agent says it finished N
+  tasks." (prefixed with the failed-check count), other option "Don't mark them" (R6.4).
+- The open-items card lists tasks as `T3 Title · R1.1`.
 
 This replaces the "Tick them off on the Spec step" text.
+
+Known limit: `CompletedTasks` lives in the in-memory result store, not `RunSession`, so claims
+from a run are lost if Paarde restarts before Test.
 
 ### Single shell (R8)
 

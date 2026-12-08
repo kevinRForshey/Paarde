@@ -11,6 +11,7 @@ using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
+using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -27,6 +28,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     private readonly IPromptLauncher _promptLauncher;
     private readonly IDialogService _dialogService;
     private readonly INavigationService _navigationService;
+    private readonly IPromptResultStore _results;
     private CancellationTokenSource? _runCancellation;
     private int _checksRunForRun;
 
@@ -116,6 +118,9 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
     public FlowStep FlowStep => FlowStep.Test;
 
+    // specs/sdd-workflow T21: the tasks the agent says it finished, to confirm or dismiss.
+    public CompletionClaimsViewModel Claims { get; }
+
     public TestViewModel(
         IFlowCoordinator coordinator,
         IBuildTestRunner runner,
@@ -123,7 +128,8 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         IFlowSpecSource spec,
         IPromptLauncher promptLauncher,
         IDialogService dialogService,
-        INavigationService navigationService)
+        INavigationService navigationService,
+        IPromptResultStore results)
     {
         _coordinator = coordinator;
         _runner = runner;
@@ -132,6 +138,9 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         _promptLauncher = promptLauncher;
         _dialogService = dialogService;
         _navigationService = navigationService;
+        _results = results;
+        Claims = new CompletionClaimsViewModel(spec);
+        Claims.Changed += (_, _) => OnClaimsChanged();
         coordinator.StateChanged += (_, _) => OnRunNumberMaybeChanged();
         OtherOptions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasOtherOptions));
         UpdateOutcome();
@@ -165,6 +174,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
 
         await LoadChecksAsync();
+        Claims.Load(_results.CompletedTasks);
         RefreshOpenItems();
         UpdateOutcome();
 
@@ -336,15 +346,17 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     private void FixAndReimplement()
     {
         var failures = Checks.Where(c => c.IsFailed).Select(c => (c.Name, c.Excerpt)).ToList();
+        var context = _spec.GetBuildContext();
+        var tasks = _spec.GetOpenTasks();
         var prompt = failures.Count > 0
-            ? FlowPrompts.Fix(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, failures, _spec.GetOpenItemTitles())
-            : FlowPrompts.Implement(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, _spec.GetOpenItemTitles());
+            ? FlowPrompts.Fix(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, failures, tasks)
+            : FlowPrompts.Implement(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, tasks, context?.RequirementsText, context?.DesignText);
         var title = failures.Count > 0
             ? $"Fix {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}"
             : "Build the remaining items";
         var items = failures.Count > 0
             ? failures.Select(f => $"{f.Name} failed: {FirstLine(f.Excerpt)}").ToList()
-            : _spec.GetOpenItemTitles().ToList();
+            : tasks.Select(FlowPrompts.SummaryLine).ToList();
         _promptLauncher.LoadLaunchRequest(new PromptLaunchRequest(prompt, _coordinator.WorkingDirectoryPath, AutoRun: false, title, items));
         Timeline.Insert(0, $"Round {_coordinator.RunNumber} · sent back to fix");
         _coordinator.StartNextRun(FlowEntryReason.Fix, failures.Count > 0
@@ -355,10 +367,11 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     [RelayCommand]
     private void NextRun()
     {
-        var open = _spec.GetOpenItemTitles();
-        var prompt = FlowPrompts.Implement(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, open);
+        var context = _spec.GetBuildContext();
+        var open = _spec.GetOpenTasks();
+        var prompt = FlowPrompts.Implement(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, open, context?.RequirementsText, context?.DesignText);
         var title = $"Build the {open.Count} remaining item{(open.Count == 1 ? "" : "s")}";
-        _promptLauncher.LoadLaunchRequest(new PromptLaunchRequest(prompt, _coordinator.WorkingDirectoryPath, AutoRun: false, title, open));
+        _promptLauncher.LoadLaunchRequest(new PromptLaunchRequest(prompt, _coordinator.WorkingDirectoryPath, AutoRun: false, title, open.Select(FlowPrompts.SummaryLine).ToList()));
         Timeline.Insert(0, $"Round {_coordinator.RunNumber} · continuing with the open items");
         _coordinator.StartNextRun(FlowEntryReason.Next, $"building the {open.Count} remaining item{(open.Count == 1 ? "" : "s")}");
     }
@@ -479,12 +492,25 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
     }
 
+    private void OnClaimsChanged()
+    {
+        if (Claims.IsResolved)
+        {
+            RefreshOpenItems();
+            UpdateOutcome();
+        }
+        else
+        {
+            UpdatePrimary();
+        }
+    }
+
     private void RefreshOpenItems()
     {
         OpenItems.Clear();
-        foreach (var title in _spec.GetOpenItemTitles())
+        foreach (var task in _spec.GetOpenTasks())
         {
-            OpenItems.Add(title);
+            OpenItems.Add(FlowPrompts.SummaryLine(task));
         }
 
         HasOpenItems = OpenItems.Count > 0;
@@ -493,11 +519,12 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             ? "No spec is open, so there's nothing to verify against."
             : OpenItems.Count == 0
                 ? $"Every item in {_spec.OpenSpecDisplayName} is done ({done})."
-                : $"{OpenItems.Count} item(s) in {_spec.OpenSpecDisplayName} are still open ({done} done). Tick them off on the Spec step as they're finished.";
+                : $"{OpenItems.Count} item(s) in {_spec.OpenSpecDisplayName} are still open ({done} done).";
     }
 
     private void UpdateOutcome()
     {
+        Claims.ChecksFailed = Checks.Any(c => c.IsFailed);
         if (HasChecks && !HasRunThisRun)
         {
             Outcome = null;
@@ -565,10 +592,33 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             return;
         }
 
+        var failed = Checks.Count(c => c.IsFailed);
+
+        // R6.4: the agent's completion claims are confirmed or dismissed before moving on.
+        if (Claims.IsPending)
+        {
+            var confirmed = Claims.ConfirmedCount;
+            FlowPrimaryLabel = confirmed > 0 ? Claims.MarkDoneLabel : "Leave them open";
+            FlowPrimaryCommand = confirmed > 0 ? Claims.MarkDoneCommand : Claims.DismissCommand;
+            FlowPrimaryIsNavigationOnly = false;
+            FlowInstruction = failed > 0
+                ? $"{failed} check{(failed == 1 ? "" : "s")} failed. The agent says it finished {Claims.Claims.Count} task{(Claims.Claims.Count == 1 ? "" : "s")}."
+                : $"The agent says it finished {Claims.Claims.Count} task{(Claims.Claims.Count == 1 ? "" : "s")}.";
+            FlowHelp = failed > 0
+                ? CompletionClaimsViewModel.ChecksFailedWarning
+                : "Untick any that aren't really done, then mark the rest done in the task list.";
+            FlowStatus = FlowHelp;
+            if (confirmed > 0)
+            {
+                OtherOptions.Add(new FlowOption("Don't mark them", "Leave the task list as it is.", Claims.DismissCommand));
+            }
+
+            return;
+        }
+
         FlowPrimaryIsNavigationOnly = true;
         FlowPrimaryPulse = true;
         FlowStatus = OutcomeReason;
-        var failed = Checks.Count(c => c.IsFailed);
         var open = OpenItems.Count;
         switch (Outcome)
         {

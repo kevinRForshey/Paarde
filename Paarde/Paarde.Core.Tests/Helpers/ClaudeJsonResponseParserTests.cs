@@ -330,4 +330,29 @@ public class ClaudeJsonResponseParserTests : IDisposable
         var file = Assert.Single(response!.Files);
         Assert.Equal("one\nTWO\nthree", file.ProposedContent);
     }
+
+    // specs/sdd-workflow T19 (R6.2): the optional completedTasks list.
+    [Fact]
+    public void TryParse_CompletedTasks_AreReadTrimmedAndDeduplicated()
+    {
+        const string json = """
+            {"responseType": "development", "tutorial": "Done.", "files": [],
+             "completedTasks": [" T3 ", "t3", 4, "", "T10a", null, {"id": "T9"}, true]}
+            """;
+
+        Assert.True(ClaudeJsonResponseParser.TryParse(json, out var response, out _));
+        Assert.Equal(["T3", "4", "T10a"], response!.CompletedTasks);
+    }
+
+    [Theory]
+    [InlineData("""{"responseType": "development", "tutorial": "x", "files": []}""")]
+    [InlineData("""{"responseType": "development", "tutorial": "x", "files": [], "completedTasks": "T3"}""")]
+    [InlineData("""{"responseType": "development", "tutorial": "x", "files": [], "completedTasks": {"T3": true}}""")]
+    [InlineData("""{"responseType": "development", "tutorial": "x", "files": [], "completedTasks": null}""")]
+    [InlineData("""{"responseType": "answer", "answer": "x", "completedTasks": ["T3"]}""")]
+    public void TryParse_CompletedTasks_MissingOrMalformed_IsEmpty(string json)
+    {
+        Assert.True(ClaudeJsonResponseParser.TryParse(json, out var response, out var error), error);
+        Assert.Empty(response!.CompletedTasks);
+    }
 }

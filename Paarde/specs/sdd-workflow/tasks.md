@@ -50,16 +50,16 @@ covers. Each phase leaves the app building, tested and usable, and can ship on i
 
 ## Phase D — Build reports, Test confirms
 
-- [ ] T19 `ClaudeJsonResponse.CompletedTasks` → `ClaudeParsedResponse.CompletedTasks` →
+- [x] T19 `ClaudeJsonResponse.CompletedTasks` → `ClaudeParsedResponse.CompletedTasks` →
       `IPromptResultStore.CompletedTasks`; prompt template field; parser tests (present, absent,
       wrong type). _(R6.2)_
-- [ ] T20 `BuildStepViewModel.PrepareFromSpec` uses `TaskIdAssigner`, shows covered requirements,
+- [x] T20 `BuildStepViewModel.PrepareFromSpec` uses `TaskIdAssigner`, shows covered requirements,
       refuses without `CanBuild`; `FlowPrompts.Implement` with IDs, requirement/design contents and
       the completion instruction; tests. _(R2.4, R5.5, R6.1)_
-- [ ] T21 `CompletionClaimsViewModel` (map IDs, confirm list, MarkDone via `SpecEditor.SetChecked` +
+- [x] T21 `CompletionClaimsViewModel` (map IDs, confirm list, MarkDone via `SpecEditor.SetChecked` +
       the existing save path, Dismiss, failing-checks warning); `TestViewModel` primary while claims
       are pending; tests. _(R6.3–R6.6)_
-- [ ] T22 Avalonia: claims card on `TestView`, IDs and chips on `BuildStepView`. _(R6.3, R5.5)_
+- [x] T22 Avalonia: claims card on `TestView`, IDs and chips on `BuildStepView`. _(R6.3, R5.5)_
 
 ## Phase E — One shell, flow first
 

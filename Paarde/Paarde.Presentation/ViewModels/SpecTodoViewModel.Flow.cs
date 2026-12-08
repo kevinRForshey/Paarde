@@ -1,3 +1,4 @@
+using Paarde.Core.Specs;
 using Paarde.Core.SpecTodo;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
@@ -13,6 +14,48 @@ public partial class SpecTodoViewModel : IFlowSpecSource
     public IReadOnlyList<string> GetOpenItemTitles() => LeafItems(done: false);
 
     public IReadOnlyList<string> GetDoneItemTitles() => LeafItems(done: true);
+
+    public SpecBuildContext? GetBuildContext() =>
+        _specPath is null ? null : SpecBuildContext.Load(_specPath, _document);
+
+    public IReadOnlyList<BuildTask> ResolveTasks(IReadOnlyList<string> ids)
+    {
+        if (_document is null || ids.Count == 0)
+        {
+            return [];
+        }
+
+        var assigner = TaskIdAssigner.Assign(_document);
+        var result = new List<BuildTask>();
+        foreach (var id in ids)
+        {
+            if (assigner.Find(id) is { Checked: not true } item && !result.Any(t => ReferenceEquals(t.Item, item)))
+            {
+                result.Add(SpecBuildContext.BuildTaskOf(assigner.IdOf(item)!, item));
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<int> MarkTasksDoneAsync(IReadOnlyList<string> ids)
+    {
+        var tasks = ResolveTasks(ids);
+        if (_editor is null || tasks.Count == 0)
+        {
+            return 0;
+        }
+
+        var ticked = tasks.Count(t => _editor.SetChecked(t.Item!, true));
+        if (ticked > 0)
+        {
+            RebuildRows(SelectedItem?.Item, null);
+            UpdatePendingState();
+            await SaveCoreAsync();
+        }
+
+        return ticked;
+    }
 
     // A readable name for the open spec: its folder for the usual specs/<name>/tasks.md layout,
     // otherwise the file name without extension.

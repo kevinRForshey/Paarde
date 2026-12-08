@@ -1,3 +1,4 @@
+using Paarde.Core.Specs;
 using Paarde.Core.Git;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
@@ -31,6 +32,52 @@ public class FakeFlowSpecSource : IFlowSpecSource
     public IReadOnlyList<string> GetOpenItemTitles() => Open;
 
     public IReadOnlyList<string> GetDoneItemTitles() => Done;
+
+    // Open tasks with IDs; when empty, GetBuildContext returns null and the titles in Open are used.
+    public List<BuildTask> Tasks { get; } = new();
+
+    public bool CanBuild { get; set; } = true;
+
+    public string? BuildBlockedReason { get; set; }
+
+    public string? RequirementsText { get; set; }
+
+    public string? DesignText { get; set; }
+
+    public List<string> MarkedDone { get; } = new();
+
+    public SpecBuildContext? GetBuildContext()
+    {
+        if (Tasks.Count == 0 && CanBuild)
+        {
+            return null;
+        }
+
+        var spec = SpecFolder.ForFolder("/repo/specs/demo");
+        var phases = Enum.GetValues<SpecPhase>().Select(p => new PhaseState(p, PhaseStatus.Approved, false, null, false, null)).ToList();
+        var gate = new GateResult(SpecKind.Full, phases, SpecPhase.Tasks, CanBuild, BuildBlockedReason, Tasks.Count, Tasks.Count + Done.Count);
+        return new SpecBuildContext(spec, gate, Tasks.ToList(), RequirementsText, DesignText);
+    }
+
+    public IReadOnlyList<BuildTask> ResolveTasks(IReadOnlyList<string> ids) =>
+        ids.Select(id => Tasks.FirstOrDefault(t => string.Equals(t.Id, id.Trim(), StringComparison.OrdinalIgnoreCase)))
+            .OfType<BuildTask>()
+            .Distinct()
+            .ToList();
+
+    public Task<int> MarkTasksDoneAsync(IReadOnlyList<string> ids)
+    {
+        var tasks = ResolveTasks(ids);
+        foreach (var task in tasks)
+        {
+            Tasks.Remove(task);
+            Open.Remove(task.Title);
+            Done.Add(task.Title);
+            MarkedDone.Add(task.Id);
+        }
+
+        return Task.FromResult(tasks.Count);
+    }
 }
 
 public class FakePromptLauncher : IPromptLauncher

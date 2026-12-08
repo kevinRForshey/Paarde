@@ -134,7 +134,7 @@ public class SpecStepViewModelTests : IDisposable
         await h.Sut.BuildCommand.ExecuteAsync(null);
 
         Assert.Equal(FlowStep.Implement, h.Coordinator.CurrentStep);
-        Assert.Equal("Build 2 items from demo", h.Build.SummaryTitle);
+        Assert.Equal("Build 2 tasks from demo", h.Build.SummaryTitle);
         Assert.Contains("Pick columns", h.Prompt.PromptText);
     }
 
@@ -570,5 +570,37 @@ public class SpecStepViewModelTests : IDisposable
     private sealed class EmptyServiceProvider : IServiceProvider
     {
         public object? GetService(Type serviceType) => null;
+    }
+
+    // specs/sdd-workflow T20/T21: the open spec's build context, and ticking the agent's claims in tasks.md.
+    [Fact]
+    public async Task TheOpenSpec_ResolvesAndTicksClaimedTasks()
+    {
+        var path = WriteSpec(text: "# Demo\n\n## Tasks\n\n- [x] **T1** Parse the CSV\n- [ ] **T2** Write the JSON _(R1.1)_\n- [ ] Add a --help flag\n");
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+
+        var context = h.Spec.GetBuildContext()!;
+        Assert.Equal(["T2", "#3"], context.OpenTasks.Select(t => t.Id));
+        Assert.Equal(["R1.1"], context.OpenTasks[0].Covers);
+
+        var resolved = h.Spec.ResolveTasks(["**t2**", "3", "T1", "T2", "T9"]);
+        Assert.Equal(["T2", "#3"], resolved.Select(t => t.Id));
+        Assert.Empty(h.Spec.ResolveTasks([]));
+
+        Assert.Equal(1, await h.Spec.MarkTasksDoneAsync(["T2"]));
+        Assert.Contains("- [x] **T2** Write the JSON _(R1.1)_", File.ReadAllText(path));
+        Assert.Contains("- [ ] Add a --help flag", File.ReadAllText(path));
+        Assert.Equal(0, await h.Spec.MarkTasksDoneAsync(["T2"]));
+    }
+
+    [Fact]
+    public async Task WithNoSpecOpen_ThereIsNoBuildContext()
+    {
+        var h = await CreateAsync();
+
+        Assert.Null(h.Spec.GetBuildContext());
+        Assert.Empty(h.Spec.ResolveTasks(["T1"]));
+        Assert.Equal(0, await h.Spec.MarkTasksDoneAsync(["T1"]));
     }
 }

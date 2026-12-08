@@ -86,4 +86,17 @@ public class PromptResultStoreTests
 
         Assert.Equal("session-1", store.SessionId);
     }
+
+    // specs/sdd-workflow T19: the agent's completedTasks are kept with the result and replaced by the next one.
+    [Fact]
+    public void SetResult_StoresCompletedTasksAndClearsThemNextTime()
+    {
+        var store = new PromptResultStore();
+
+        store.SetResult("t", [], "/w", completedTasks: ["T1", "T2"]);
+        Assert.Equal(["T1", "T2"], store.CompletedTasks);
+
+        store.SetResult("t", [], "/w");
+        Assert.Empty(store.CompletedTasks);
+    }
 }

@@ -612,7 +612,7 @@ public partial class PromptViewModel : ObservableRecipient
             if (result.Success)
             {
                 var parsed = parseResult!.Response;
-                _promptResultStore.SetResult(parsed.Tutorial, parsed.Files, WorkingDirectoryPath, result.SessionId);
+                _promptResultStore.SetResult(parsed.Tutorial, parsed.Files, WorkingDirectoryPath, result.SessionId, parsed.CompletedTasks);
 
                 var completionMessage = parsed.Files.Count > 0
                     ? string.Format("Prompt_RunCompletedWithFiles".Resolve(), parsed.Files.Count)

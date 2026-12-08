@@ -1,3 +1,5 @@
+using Newtonsoft.Json.Linq;
+
 namespace Paarde.Core.Models;
 
 // Wire format requested by PromptViewModel's JSON-based TutorialInstructionPrompt,
@@ -14,6 +16,10 @@ public class ClaudeJsonResponse
     public string? Tutorial { get; set; }
 
     public List<ClaudeJsonFile>? Files { get; set; }
+
+    // specs/sdd-workflow R6.2: the IDs of the spec tasks this change finishes. Optional, and kept as
+    // a raw token so a wrongly-typed value is ignored instead of failing the whole response.
+    public JToken? CompletedTasks { get; set; }
 }
 
 public class ClaudeJsonFile

@@ -24,8 +24,12 @@ public interface IPromptResultStore : INotifyPropertyChanged
 
     ObservableCollection<ProposedFileChangeViewModel> Files { get; }
 
+    // specs/sdd-workflow R6.2: the spec task IDs the agent says the current result completes.
+    IReadOnlyList<string> CompletedTasks { get; }
+
     // sessionId is optional because the streaming (partial-result) call from PromptViewModel has no
     // session id yet - passing null there leaves SessionId as whatever it already was rather than
     // clearing it mid-run.
-    void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null);
+    void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null,
+        IReadOnlyList<string>? completedTasks = null);
 }

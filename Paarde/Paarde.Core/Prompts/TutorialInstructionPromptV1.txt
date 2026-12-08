@@ -35,7 +35,8 @@ what kind of request the user made below:
            }
          ]
        }
-     ]
+     ],
+     "completedTasks": ["<only if the request lists spec tasks with IDs: the IDs of the tasks this change fully completes, e.g. \"T3\". Otherwise leave this field out>"]
    }
    Use "edits" for every change to a file that already exists in the working directory - never
    repeat a whole file's contents just to change a few lines of it. Use "content" only when

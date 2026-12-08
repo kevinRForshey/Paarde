@@ -1336,4 +1336,21 @@ public class PromptViewModelTests
         Assert.Empty(sut.SuggestedRelevantFiles);
         Assert.Empty(sut.AttachedPaths);
     }
+
+    // specs/sdd-workflow T19: completedTasks from the response reach the result store.
+    [Fact]
+    public async Task RunPromptAsync_PassesCompletedTasksToTheStore()
+    {
+        var sut = CreateSut();
+        sut.PromptText = "Build T1";
+        _llmRunner.ResultToReturn = new LlmRunResult
+        {
+            Success = true,
+            Output = """{"responseType": "development", "tutorial": "Built it.", "files": [], "completedTasks": ["T1"]}""",
+        };
+
+        await sut.RunPromptCommand.ExecuteAsync(null);
+
+        Assert.Equal(["T1"], _promptResultStore.CompletedTasks);
+    }
 }
