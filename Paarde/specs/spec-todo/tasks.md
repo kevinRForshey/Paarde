@@ -85,7 +85,7 @@ can open.
   made public. _(R9.2, R9.3)_
   - Done.
 - [x] T25 `SpecTodoWorkspaceState` fields (`SpecFolder`, `ShowSpecFiles`, `ShowDocument`,
-  `DocumentAsSource`) and resource strings. _(R8.1, R8.6, R9.2, R9.4)_
+  `Do4cumentAsSource`) and resource strings. _(R8.1, R8.6, R9.2, R9.4)_
   - Done.
 - [x] T26 `SpecFileNodeViewModel`; `SpecTodoViewModel` spec folder (`ChooseSpecFolder`,
   `UseWorkingDirectoryFolder`, `RefreshSpecFiles`), `SpecTree` with filter / count / selection

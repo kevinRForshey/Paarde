@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -148,8 +150,11 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
 
     public FlowStep FlowStep => FlowStep.Git;
 
-    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec)
+    private readonly ILogger<GitViewModel> _logger;
+
+    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, ILogger<GitViewModel>? logger = null)
     {
+        _logger = logger ?? NullLogger<GitViewModel>.Instance;
         _git = git;
         _coordinator = coordinator;
         _dialogService = dialogService;
@@ -171,8 +176,10 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         {
             await RefreshAsync();
         }
+        // Boundary: git runs as an external process and can fail in many ways. Logged, and shown on the page.
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Reading the repository failed.");
             SetStatus($"Couldn't read the repository: {ex.Message}", isError: true);
         }
     }

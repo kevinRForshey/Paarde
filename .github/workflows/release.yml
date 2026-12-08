@@ -67,7 +67,8 @@ jobs:
           name: Paarde-${{ matrix.rid }}
           path: Paarde-${{ steps.version.outputs.version }}-${{ matrix.rid }}.*
 
-  # The WinUI 3 front end only builds on Windows. It's a folder publish rather than single-file:
+  # The WinUI 3 front end only builds on Windows. It ships as a preview (Paarde/docs/adr/0003): the
+  # asset name says so, and the release notes get a note about it. It's a folder publish rather than single-file:
   # the self-contained Windows App SDK runtime, its .pri resource files and Monaco's Editor/vs
   # folder all have to sit next to the exe.
   publish-winui:
@@ -99,12 +100,12 @@ jobs:
       - name: Archive (zip)
         run: |
           cd publish/winui-win-x64
-          7z a -tzip "$GITHUB_WORKSPACE/Paarde-WinUI-${{ steps.version.outputs.version }}-win-x64.zip" .
+          7z a -tzip "$GITHUB_WORKSPACE/Paarde-WinUI-preview-${{ steps.version.outputs.version }}-win-x64.zip" .
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Paarde-WinUI-win-x64
-          path: Paarde-WinUI-${{ steps.version.outputs.version }}-win-x64.zip
+          name: Paarde-WinUI-preview-win-x64
+          path: Paarde-WinUI-preview-${{ steps.version.outputs.version }}-win-x64.zip
 
   release:
     needs: [publish, publish-winui]
@@ -125,6 +126,14 @@ jobs:
       # previous tag) - pull that back out here so it becomes the release notes.
       - name: Extract changelog from tag
         run: git tag -l --format='%(contents)' "${{ github.ref_name }}" > changelog.md
+
+      - name: Note the WinUI preview
+        run: |
+          {
+            echo
+            echo "> **Paarde-WinUI-preview** is a preview of the native Windows front end. The full"
+            echo "> spec-driven workflow is in the cross-platform builds (Paarde-<version>-win-x64, linux-x64, osx-x64, osx-arm64)."
+          } >> changelog.md
 
       # If a release for this tag was already created by hand (e.g. in the GitHub UI while the
       # build was running), attach the binaries to it and leave its title/notes alone rather than

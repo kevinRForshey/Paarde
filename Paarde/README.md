@@ -11,6 +11,8 @@ and selectively apply before anything touches disk.
 It's built for learning *with* an LLM, not just accepting its output blindly. Specs are plain
 Markdown in your repository, so they outlive the chat and get committed with the code.
 
+![The five-step flow: an approved spec, its tasks, Build, Test and Save](docs/images/flow.gif)
+
 ## How it works
 
 Paarde opens on a guided flow. A rail across the top shows the five steps, and each page has one
@@ -41,6 +43,12 @@ main button for what to do next.
    tick off, and recommends what's next: fix and build again, rework the spec, or continue.
 5. **Save** — commit the work on a branch (with a drafted commit message) and optionally push.
    Nothing destructive, and nothing is committed until you say so.
+
+| Spec: approved requirements | Spec: tasks traced to requirements |
+|---|---|
+| ![Spec step, Requirements phase](docs/images/spec-requirements.png) | ![Spec step, Tasks phase](docs/images/spec-tasks.png) |
+| **Build: what the agent will do** | **Test: checks, then the tasks the agent says it finished** |
+| ![Build step](docs/images/build.png) | ![Test step](docs/images/test.png) |
 
 The **How Paarde works** card on the Project step explains this in one screen, and each step has a
 **Why this step?** note. Explorer, the task editor, Terminal, History and Settings are under the
@@ -88,7 +96,7 @@ a modern desktop app on any of the three.
 | Domain/shared logic | `Paarde.Core` — parsing, diffing, apply orchestration, session persistence; UI-framework-agnostic so it's unit-testable without Avalonia |
 | LLM integration | Shells out to the `claude` CLI (`Paarde.Core/Services/ClaudeCliRunner.cs`), streaming NDJSON (`stream-json`) for live progress |
 | Code intelligence | Shells out to a Language Server Protocol server over stdio (`Paarde.Core/Services/StdioLanguageServerClient.cs`, `csharp-ls` by default) for Explorer's diagnostics/go-to-definition/find-references |
-| Presentation logic | `Paarde.Presentation` — view models, settings/navigation contracts and non-UI app services; references no UI framework, so any front end (Avalonia today, WinUI 3 planned) can host it |
+| Presentation logic | `Paarde.Presentation` — view models, settings/navigation contracts and non-UI app services; references no UI framework, so any front end (Avalonia, plus WinUI 3 as a preview) can host it |
 | Tests | xUnit (`Paarde.Core.Tests`, `Paarde.Presentation.Tests`, `Paarde.Avalonia.Tests`), plus a headless render test of every flow page (`Paarde.Avalonia.RenderTests`, `Avalonia.Headless` + Skia) |
 
 ### Project layout
@@ -151,10 +159,13 @@ dotnet test Paarde.Avalonia.RenderTests   # headless; no display needed
 
 Paarde runs the same way on Windows, Linux, and macOS — there's no platform-specific build step.
 
-### Windows front end (WinUI 3)
+### Windows front end (WinUI 3) — preview
 
-`Paarde.WinUI` is a second, Windows-only front end over the same `Paarde.Presentation` view models,
-with the same pages and features as the Avalonia app. Its code editor is
+`Paarde.WinUI` is a second, Windows-only front end over the same `Paarde.Presentation` view models.
+**It's a preview:** the Epic 36 spec-driven flow (phase tabs, the Tools menu, agent-finished
+tasks on Test) is built and tested in the Avalonia app first, and the WinUI pages still need
+that pass (tasks W1–W4 in [`specs/sdd-workflow/tasks.md`](specs/sdd-workflow/tasks.md)). Use the
+Avalonia app on Windows for the full workflow. Its code editor is
 [Monaco](https://github.com/microsoft/monaco-editor) in WebView2. It lives in its own solution,
 `Paarde.Windows.slnx`, which holds everything in `Paarde.slnx` plus the WinUI projects, so
 `Paarde.slnx` still builds on Linux and macOS.
@@ -324,7 +335,9 @@ Every run is persisted automatically. Select a past session from the list to see
 ## Project status
 
 Paarde is under active development. See [ROADMAP.md](ROADMAP.md) for a detailed, honest breakdown
-of what's implemented, what's partial, and what's planned next.
+of what's implemented, what's partial, and what's planned next. [ARCHITECTURE.md](ARCHITECTURE.md)
+explains how the code is layered, [docs/adr/](docs/adr/) records the decisions behind it, and
+[CONTRIBUTING.md](CONTRIBUTING.md) covers commits and tests.
 
 ## License
 

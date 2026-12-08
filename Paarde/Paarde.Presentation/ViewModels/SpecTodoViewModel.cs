@@ -15,6 +15,7 @@ using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
+using Paarde.Presentation.ViewModels.SpecTodo;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -47,7 +48,8 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private readonly IUiTimer _externalChangeTimer;
     private readonly IUiTimer _settingsSaveTimer;
 
-    private Dictionary<string, SpecTodoWorkspaceState>? _workspaces;
+    private readonly SpecTodoWorkspaceStore _workspaces;
+    private readonly SpecTodoRowBuilder _rowBuilder;
     private SpecTodoWorkspaceState _state = new();
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
 
@@ -193,6 +195,8 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         _navigationService = navigationService;
         _uiDispatcher = uiDispatcher;
         _logger = logger ?? NullLogger<SpecTodoViewModel>.Instance;
+        _workspaces = new SpecTodoWorkspaceStore(localSettingsService, _logger);
+        _rowBuilder = new SpecTodoRowBuilder(Toggle, OnRowExpandedChanged);
 
         _externalChangeTimer = uiDispatcher.CreateTimer(ExternalChangeDebounce, OnExternalChangeTimerTick);
         _settingsSaveTimer = uiDispatcher.CreateTimer(SettingsSaveDebounce, OnSettingsSaveTimerTick);
@@ -336,7 +340,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             workingDirectory = string.Empty;
         }
 
-        if (_workspaces is not null && SamePath(workingDirectory, WorkingDirectoryPath) && (_specPath is not null || HasCustomSpecFolder))
+        if (_workspaces.IsLoaded && SamePath(workingDirectory, WorkingDirectoryPath) && (_specPath is not null || HasCustomSpecFolder))
         {
             await RefreshAvailableSpecsAsync();
             return;
@@ -348,7 +352,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private void OnWorkingDirectoryChanged(string path) =>
         _uiDispatcher.Post(() =>
         {
-            if (!SamePath(path, WorkingDirectoryPath) || _workspaces is null)
+            if (!SamePath(path, WorkingDirectoryPath) || !_workspaces.IsLoaded)
             {
                 Track(SwitchWorkingDirectoryAsync(path));
             }
@@ -369,10 +373,10 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             }
         }
 
-        await EnsureWorkspacesLoadedAsync();
+        await _workspaces.LoadAsync();
 
         WorkingDirectoryPath = workingDirectory;
-        _state = string.IsNullOrWhiteSpace(workingDirectory) ? new SpecTodoWorkspaceState() : GetOrCreateState(workingDirectory);
+        _state = string.IsNullOrWhiteSpace(workingDirectory) ? new SpecTodoWorkspaceState() : _workspaces.For(workingDirectory);
 
         _restoring = true;
         try
@@ -439,7 +443,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             return;
         }
 
-        await SetSpecFolderAsync(SamePath(folder, WorkingDirectoryPath) ? null : NormalizePath(folder));
+        await SetSpecFolderAsync(SamePath(folder, WorkingDirectoryPath) ? null : SpecPaths.Normalize(folder));
     }
 
     [RelayCommand(CanExecute = nameof(HasCustomSpecFolder))]
@@ -743,7 +747,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
             if (_document is not null)
             {
-                var rows = ViewMode == SpecTodoViewMode.ByKind ? BuildByKind() : BuildHierarchy();
+                var rows = _rowBuilder.Build(_document, new SpecTodoRowQuery(ViewMode, Filter, SearchText), _collapsed);
                 foreach (var row in rows)
                 {
                     RootItems.Add(row);
@@ -767,104 +771,6 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     }
 
     private void RebuildKeepingSelection() => RebuildRows(SelectedItem?.Item, null);
-
-    private List<SpecTodoItemViewModel> BuildHierarchy()
-    {
-        var searching = !string.IsNullOrWhiteSpace(SearchText);
-        var rows = new List<SpecTodoItemViewModel>();
-        foreach (var item in _document!.Root.ChildItems)
-        {
-            if (BuildRow(item, searching) is { } row)
-            {
-                rows.Add(row);
-            }
-        }
-
-        return rows;
-    }
-
-    private SpecTodoItemViewModel? BuildRow(SpecItem item, bool searching)
-    {
-        var children = new List<SpecTodoItemViewModel>();
-        foreach (var child in item.ChildItems)
-        {
-            if (BuildRow(child, searching) is { } row)
-            {
-                children.Add(row);
-            }
-        }
-
-        if (!Matches(item) && children.Count == 0)
-        {
-            return null;
-        }
-
-        var result = SpecTodoItemViewModel.ForItem(item, showPath: false, Toggle, OnRowExpandedChanged);
-        result.CanLocate = CanLocate(item);
-        foreach (var child in children)
-        {
-            result.Children.Add(child);
-        }
-
-        // Ancestors of search matches are expanded (R3.6) without touching the remembered state.
-        result.SetExpandedSilently(children.Count > 0 && (searching || !_collapsed.Contains(result.Key)));
-        return result;
-    }
-
-    private List<SpecTodoItemViewModel> BuildByKind()
-    {
-        var rows = new List<SpecTodoItemViewModel>();
-        var items = _document!.AllItems().ToList();
-        foreach (var kind in Enum.GetValues<SpecItemKind>())
-        {
-            var matches = items.Where(i => i.Kind == kind && Matches(i)).ToList();
-            if (matches.Count == 0)
-            {
-                continue;
-            }
-
-            var group = SpecTodoItemViewModel.ForGroup(
-                kind,
-                done: matches.Count(i => i.Status == SpecItemStatus.Done),
-                total: matches.Count(i => i.Status != SpecItemStatus.None),
-                OnRowExpandedChanged);
-            foreach (var item in matches)
-            {
-                var row = SpecTodoItemViewModel.ForItem(item, showPath: true, Toggle, OnRowExpandedChanged);
-                row.CanLocate = CanLocate(item);
-                group.Children.Add(row);
-            }
-
-            group.SetExpandedSilently(!string.IsNullOrWhiteSpace(SearchText) || !_collapsed.Contains(group.Key));
-            rows.Add(group);
-        }
-
-        return rows;
-    }
-
-    // Filter (R3.5) and search (R3.6) on the item itself; ancestors are kept by the builders.
-    private bool Matches(SpecItem item)
-    {
-        var status = item.Status;
-        var filterMatch = Filter switch
-        {
-            SpecTodoFilter.Open => status is SpecItemStatus.Open or SpecItemStatus.Partial,
-            SpecTodoFilter.Done => status == SpecItemStatus.Done,
-            _ => true,
-        };
-        if (!filterMatch)
-        {
-            return false;
-        }
-
-        var search = SearchText.Trim();
-        return search.Length == 0
-            || item.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
-            || item.Kind.DisplayName().Contains(search, StringComparison.OrdinalIgnoreCase);
-    }
-
-    // Line numbers come from the last parse, so they go stale once lines are added or removed.
-    private bool CanLocate(SpecItem item) => item.SourceLine >= 0 && _document is { StructureModified: false };
 
     private void UpdateProgress()
     {
@@ -1466,69 +1372,17 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     private void RebuildSpecTree()
     {
-        var filter = SpecFileFilter.Trim();
-        var filtering = filter.Length > 0;
-        var folder = SpecFolderPath;
-
         _syncingSpecTree = true;
         try
         {
+            var (nodes, shown) = SpecFileTreeBuilder.Build(AvailableSpecs, SpecFolderPath, SpecFileFilter, _collapsedFolders, OnSpecFolderExpandedChanged);
             SpecTree.Clear();
-            var folders = new Dictionary<string, SpecFileNodeViewModel>(StringComparer.Ordinal);
-            var roots = new List<SpecFileNodeViewModel>();
-            SpecFileNodeViewModel? other = null;
-            var shown = 0;
-
-            foreach (var option in AvailableSpecs)
-            {
-                if (filtering && !option.DisplayPath.Contains(filter, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                shown++;
-                if (string.IsNullOrWhiteSpace(folder) || !IsUnder(option.FullPath, folder))
-                {
-                    // Browsed files from elsewhere.
-                    other ??= SpecFileNodeViewModel.ForFolder("SpecTodo_OtherFiles".Resolve(), "\u0000other", null, OnSpecFolderExpandedChanged);
-                    other.Children.Add(SpecFileNodeViewModel.ForFile(option, option.FullPath, other));
-                    continue;
-                }
-
-                var parts = option.DisplayPath.Split('/');
-                SpecFileNodeViewModel? parent = null;
-                for (var p = 0; p < parts.Length - 1; p++)
-                {
-                    var path = string.Join('/', parts, 0, p + 1);
-                    if (!folders.TryGetValue(path, out var node))
-                    {
-                        node = SpecFileNodeViewModel.ForFolder(parts[p], path, parent, OnSpecFolderExpandedChanged);
-                        folders[path] = node;
-                        (parent?.Children ?? (IList<SpecFileNodeViewModel>)roots).Add(node);
-                    }
-
-                    parent = node;
-                }
-
-                (parent?.Children ?? (IList<SpecFileNodeViewModel>)roots).Add(SpecFileNodeViewModel.ForFile(option, parts[^1], parent));
-            }
-
-            foreach (var node in SortNodes(roots))
+            foreach (var node in nodes)
             {
                 SpecTree.Add(node);
             }
 
-            if (other is not null)
-            {
-                SpecTree.Add(other);
-            }
-
-            foreach (var node in SpecTree.SelectMany(n => n.SelfAndDescendants()).Where(n => n.IsFolder))
-            {
-                node.SetExpandedSilently(filtering || !_collapsedFolders.Contains(node.Path));
-            }
-
-            SpecFileCountText = filtering
+            SpecFileCountText = !string.IsNullOrWhiteSpace(SpecFileFilter)
                 ? string.Format("SpecTodo_SpecFileCountFiltered".Resolve(), shown, AvailableSpecs.Count)
                 : AvailableSpecs.Count == 1 ? "SpecTodo_SpecFileCountOne".Resolve()
                 : string.Format("SpecTodo_SpecFileCount".Resolve(), AvailableSpecs.Count);
@@ -1539,26 +1393,6 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         }
 
         SyncSpecTreeSelection();
-    }
-
-    // Folders first, then files, each alphabetically, at every level.
-    private static IEnumerable<SpecFileNodeViewModel> SortNodes(IEnumerable<SpecFileNodeViewModel> nodes)
-    {
-        var sorted = nodes
-            .OrderBy(n => n.IsFile)
-            .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        foreach (var node in sorted.Where(n => n.IsFolder))
-        {
-            var children = SortNodes(node.Children).ToList();
-            node.Children.Clear();
-            foreach (var child in children)
-            {
-                node.Children.Add(child);
-            }
-        }
-
-        return sorted;
     }
 
     // Selects the open spec's row, expanding its folders, without reopening it.
@@ -1596,37 +1430,6 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     // ---------------------------------------------------------------- settings
 
-    private async Task EnsureWorkspacesLoadedAsync()
-    {
-        if (_workspaces is not null)
-        {
-            return;
-        }
-
-        try
-        {
-            _workspaces = await _localSettingsService.ReadSettingAsync<Dictionary<string, SpecTodoWorkspaceState>>(SpecTodoSettingsKeys.Workspaces);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
-        {
-            _logger.LogError(ex, "Failed to load Spec ToDo settings.");
-        }
-
-        _workspaces ??= new Dictionary<string, SpecTodoWorkspaceState>();
-    }
-
-    private SpecTodoWorkspaceState GetOrCreateState(string workingDirectory)
-    {
-        var key = NormalizePath(workingDirectory);
-        if (!_workspaces!.TryGetValue(key, out var state))
-        {
-            state = new SpecTodoWorkspaceState();
-            _workspaces[key] = state;
-        }
-
-        return state;
-    }
-
     private void PersistStateNow()
     {
         _settingsSaveTimer.Stop();
@@ -1639,22 +1442,8 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         Track(SaveSettingsAsync());
     }
 
-    private async Task SaveSettingsAsync()
-    {
-        if (_workspaces is null || string.IsNullOrWhiteSpace(WorkingDirectoryPath))
-        {
-            return;
-        }
-
-        try
-        {
-            await _localSettingsService.SaveSettingAsync(SpecTodoSettingsKeys.Workspaces, _workspaces);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogError(ex, "Failed to save Spec ToDo settings.");
-        }
-    }
+    private Task SaveSettingsAsync() =>
+        string.IsNullOrWhiteSpace(WorkingDirectoryPath) ? Task.CompletedTask : _workspaces.SaveAsync();
 
     // ---------------------------------------------------------------- helpers
 
@@ -1685,45 +1474,11 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     }
 
     // Relative to the spec folder when the file is inside it.
-    private string DisplayPathFor(string path)
-    {
-        if (string.IsNullOrWhiteSpace(SpecFolderPath))
-        {
-            return path;
-        }
+    private string DisplayPathFor(string path) => SpecPaths.Display(path, SpecFolderPath);
 
-        var relative = Path.GetRelativePath(SpecFolderPath, path);
-        return relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)
-            ? path
-            : relative.Replace('\\', '/');
-    }
+    private static bool IsUnder(string path, string folder) => SpecPaths.IsUnder(path, folder);
 
-    private static string NormalizePath(string path) =>
-        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-
-    private static bool IsUnder(string path, string folder)
-    {
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            return false;
-        }
-
-        var relative = Path.GetRelativePath(NormalizePath(folder), NormalizePath(path));
-        return !relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
-    }
-
-    private static bool SamePath(string? a, string? b)
-    {
-        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
-        {
-            return string.IsNullOrWhiteSpace(a) && string.IsNullOrWhiteSpace(b);
-        }
-
-        return string.Equals(
-            NormalizePath(a),
-            NormalizePath(b),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-    }
+    private static bool SamePath(string? a, string? b) => SpecPaths.Same(a, b);
 
     private void SetStatus(string message, NotificationSeverity severity)
     {

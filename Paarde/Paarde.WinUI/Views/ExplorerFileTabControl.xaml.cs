@@ -315,34 +315,50 @@ public sealed partial class ExplorerFileTabControl : UserControl
 
     private async void OnGoToDefinitionRequested(object? sender, CodeNavigationRequestedEventArgs e)
     {
-        if (ViewModel is not { } tab || Explorer is not { } explorer)
+        try
         {
-            return;
+            if (ViewModel is not { } tab || Explorer is not { } explorer)
+            {
+                return;
+            }
+
+            await explorer.GoToDefinitionAsync(tab.FilePath, e.Position);
+
+            // Same-file target: no tab switch happens, so nothing else applies it.
+            ApplyPendingCaretTarget();
         }
-
-        await explorer.GoToDefinitionAsync(tab.FilePath, e.Position);
-
-        // Same-file target: no tab switch happens, so nothing else applies it.
-        ApplyPendingCaretTarget();
+        // Boundary: async void event handler; the view model logs language-server failures, this only stops anything else crashing the app.
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Go to definition failed: {ex.Message}");
+        }
     }
 
     private async void OnFindReferencesRequested(object? sender, CodeNavigationRequestedEventArgs e)
     {
-        if (ViewModel is not { } tab || Explorer is not { } explorer)
+        try
         {
-            return;
-        }
+            if (ViewModel is not { } tab || Explorer is not { } explorer)
+            {
+                return;
+            }
 
-        var locations = await explorer.FindReferencesAsync(tab.FilePath, e.Position);
-        if (locations.Count == 0)
+            var locations = await explorer.FindReferencesAsync(tab.FilePath, e.Position);
+            if (locations.Count == 0)
+            {
+                return;
+            }
+
+            ReferencesList.ItemsSource = locations
+                .Select(location => new ReferenceListItem($"{Path.GetFileName(location.FilePath)}:{location.Position.Line + 1}", location))
+                .ToArray();
+            FlyoutBase.ShowAttachedFlyout(Editor);
+        }
+        // Boundary: async void event handler; the view model logs language-server failures, this only stops anything else crashing the app.
+        catch (Exception ex)
         {
-            return;
+            System.Diagnostics.Trace.TraceWarning($"Find references failed: {ex.Message}");
         }
-
-        ReferencesList.ItemsSource = locations
-            .Select(location => new ReferenceListItem($"{Path.GetFileName(location.FilePath)}:{location.Position.Line + 1}", location))
-            .ToArray();
-        FlyoutBase.ShowAttachedFlyout(Editor);
     }
 
     private void OnReferenceClicked(object sender, ItemClickEventArgs e)

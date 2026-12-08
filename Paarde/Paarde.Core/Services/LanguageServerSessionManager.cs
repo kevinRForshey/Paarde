@@ -91,6 +91,7 @@ public class LanguageServerSessionManager : ILanguageServerSessionManager
                 await client.StartAsync(isDetected ? languageRootPath! : workingDirectoryPath, cancellationToken);
                 _clientsByServerGroup[options.LanguageId] = client;
             }
+            // Boundary: a language server is an external process; one that fails to start only loses that language's features.
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to start the {LanguageId} language server for {WorkingDirectoryPath}.", options.LanguageId, workingDirectoryPath);
@@ -115,6 +116,7 @@ public class LanguageServerSessionManager : ILanguageServerSessionManager
             {
                 await client.StopAsync();
             }
+            // Boundary: stopping is best effort; the process is killed either way.
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to stop a language server cleanly.");

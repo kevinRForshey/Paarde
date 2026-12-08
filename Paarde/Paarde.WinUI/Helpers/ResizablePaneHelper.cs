@@ -45,12 +45,31 @@ public sealed class ResizablePaneHelper
 
     public async void OnSplitterDragCompleted()
     {
-        UpdatePaneVisibility(_column.ActualWidth);
-        await _settingsService.SaveSettingAsync(_widthSettingKey, _column.ActualWidth);
+        try
+        {
+            UpdatePaneVisibility(_column.ActualWidth);
+            await _settingsService.SaveSettingAsync(_widthSettingKey, _column.ActualWidth);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A width that fails to save only means the pane opens at its old width next time.
+            System.Diagnostics.Trace.TraceWarning($"Saving the pane width failed: {ex.Message}");
+        }
     }
 
     // After a toggle rather than a drag: layout hasn't run yet, so ActualWidth is still the old width.
-    public async void PersistWidth() => await _settingsService.SaveSettingAsync(_widthSettingKey, _column.Width.Value);
+    public async void PersistWidth()
+    {
+        try
+        {
+            await _settingsService.SaveSettingAsync(_widthSettingKey, _column.Width.Value);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A width that fails to save only means the pane opens at its old width next time.
+            System.Diagnostics.Trace.TraceWarning($"Saving the pane width failed: {ex.Message}");
+        }
+    }
 
     public bool IsCollapsed => _column.Width.Value <= 0;
 

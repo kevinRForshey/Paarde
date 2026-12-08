@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Paarde.Core.Models;
 using Paarde.Core.Contracts.Services;
 using Paarde.Presentation.Models;
@@ -16,8 +18,10 @@ public sealed record SpecDraftResult(string? Content, string? Error, bool Cancel
 // shared prompt runner and takes the agent's proposed document. Nothing is written here: the
 // caller decides whether to write the file or show a diff first. Afterwards the prompt and the
 // proposals are cleared, so a draft never shows up in Review or the Build step.
-public sealed class SpecDraftRunner(PromptViewModel prompt, IPromptResultStore results)
+public sealed class SpecDraftRunner(PromptViewModel prompt, IPromptResultStore results, ILogger? logger = null)
 {
+    private readonly ILogger _logger = logger ?? NullLogger.Instance;
+
     // The live run, for progress (elapsed time, streamed characters, the agent's text).
     public PromptViewModel Prompt { get; } = prompt;
 
@@ -48,8 +52,10 @@ public sealed class SpecDraftRunner(PromptViewModel prompt, IPromptResultStore r
                 ? Prompt.StatusMessage
                 : $"The agent didn't write {fileName}. Try again, or write it yourself.");
         }
+        // Boundary: the whole Claude Code run plus reading what it wrote. Logged; the message goes back to the page.
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Drafting {FileName} failed.", fileName);
             return new SpecDraftResult(null, $"Couldn't draft {fileName}: {ex.Message}");
         }
         finally

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text;
@@ -88,6 +90,8 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     [ObservableProperty]
     private bool flowPrimaryPulse;
 
+    private readonly ILogger<SpecStepViewModel> _logger;
+
     public SpecStepViewModel(
         IFlowCoordinator coordinator,
         SpecTodoViewModel spec,
@@ -97,8 +101,10 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         IDialogService dialogs,
         IUiDispatcher dispatcher,
         Func<ISpecFolderWatcher> watcherFactory,
-        ILocalSettingsService settings)
+        ILocalSettingsService settings,
+        ILogger<SpecStepViewModel>? logger = null)
     {
+        _logger = logger ?? NullLogger<SpecStepViewModel>.Instance;
         _coordinator = coordinator;
         _spec = spec;
         _prompt = prompt;
@@ -108,7 +114,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         _dispatcher = dispatcher;
         _watcherFactory = watcherFactory;
         _settings = settings;
-        _drafter = new SpecDraftRunner(prompt, results);
+        _drafter = new SpecDraftRunner(prompt, results, _logger);
         _spec.PropertyChanged += OnSpecPropertyChanged;
         _coordinator.StateChanged += (_, _) => OnCoordinatorStateChanged();
         UpdatePrimary();
@@ -143,8 +149,10 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             await RefreshAsync();
         }
+        // Boundary: discovery reads every spec folder and file. Logged, and shown on the page.
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Reading the specs failed.");
             DraftError = $"Couldn't read the specs: {ex.Message}";
         }
     }
@@ -438,8 +446,10 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
             _justDrafted = true;
         }
+        // Boundary: drafting runs Claude Code and writes the result. Logged, and shown on the page.
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Drafting the spec failed.");
             DraftError = $"Couldn't draft the spec: {ex.Message}";
         }
         finally
@@ -519,8 +529,10 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
                 ws.SelectedPhase.EditCommand.Execute(null);
             }
         }
+        // Boundary: creating a spec writes a folder and files. Logged, and shown on the page.
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Creating the spec failed.");
             DraftError = $"Couldn't create the spec: {ex.Message}";
         }
         finally

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Avalonia.Controls;
 
 using Paarde.Presentation.Contracts.Services;
@@ -33,7 +35,19 @@ public sealed class ResizablePaneHelper
         _column.Width = new GridLength(Math.Max(width, 0));
     }
 
-    public async void OnSplitterDragCompleted() => await _settingsService.SaveSettingAsync(_widthSettingKey, _column.Width.Value);
+    // async void because it's a UI event handler. A width that fails to save only means the pane
+    // opens at its old width next time, so the failure is traced rather than surfaced.
+    public async void OnSplitterDragCompleted()
+    {
+        try
+        {
+            await _settingsService.SaveSettingAsync(_widthSettingKey, _column.Width.Value);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Couldn't save pane width '{_widthSettingKey}': {ex.Message}");
+        }
+    }
 
     public bool IsCollapsed => _column.Width.Value <= 0;
 
