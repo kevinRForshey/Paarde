@@ -105,6 +105,8 @@ Rules:
   `GateResult.Kind` into the new `spec.json`.
 - **Status:** file missing → `Missing`; quick spec and phase ≠ Tasks → `Skipped`; no approval →
   `Draft`; approval hash == current hash → `Approved`; otherwise `Changed`.
+  The Tasks hash (`SpecContentHash.ComputeFor`) treats `[x]` as `[ ]`, so ticking tasks off
+  during Build doesn't un-approve the task list; adding, removing or rewording a task does.
 - **Locked** (R2.3): Design is locked unless Requirements is Approved / Changed / Skipped. Tasks is
   locked unless Design is Approved / Changed / Skipped. A *locked* phase whose file already exists
   can still be *viewed and edited* (existing specs, R2.8). Lock only disables **Draft with agent**
@@ -183,12 +185,21 @@ IsDrafting)`:
 | State | Headline | Primary |
 |---|---|---|
 | No specs | "What do you want to build?" | Draft requirements with agent |
-| Phase Missing, unlocked | "Write the {phase} for {name}." | Draft {phase} with agent |
-| Phase Draft / Changed | "Review the {phase} for {name}." | Approve {phase} ✓ |
-| Phase Approved, next phase exists | "{Phase} approved." | {Next phase} → (selects it; drafts if Missing) |
-| Tasks Approved, open items | "Ready to build {name}." | Build N tasks → |
-| Tasks all done | "Every task in {name} is done." | Go to Save → |
 | Drafting | "The agent is writing the {phase}…" | Cancel |
+| Editing a phase | "Editing the {phase} for {name}." | Save the {phase} |
+| Phase locked | (phase headline) | Approve the {phase} ✓, disabled; `FlowHelp` = `LockedReason` |
+| Phase Missing, unlocked | "Write the {phase} for {name}." | Draft {phase} with agent (Phase B: **Write the {phase} →**, which starts from the template and opens the editor) |
+| Phase Draft / Changed | "Review the {phase} for {name}." | Approve {phase} ✓ |
+| Phase Approved, needs review | "Review the {phase} for {name}." | Approve {phase} again ✓ |
+| Phase Approved, next phase exists | "{Phase} approved." | {Next phase} → (selects it; drafts if Missing) |
+| Tasks Approved (or Changed), open items | "Ready to build {name}." | Build N tasks → (Changed tasks still build; `FlowHelp` warns) |
+| Tasks all done | "Every task in {name} is done." | Test it → |
+| Tasks can't build | (phase headline) | Build, disabled; `FlowHelp` = `BuildBlockedReason` |
+
+A single document (no folder) skips approval: Draft tasks go straight to the build rows. The picker
+lists `SpecPickerOption`s (name plus a one-line phase summary such as
+"Requirements ● · Design ○ · Tasks ● 0/1"), and the last spec open in each project folder is
+remembered in `FlowSettingsKeys.LastSpecByFolder`.
 
 `FlowHelp` (the line under a disabled primary, R9.3) carries `LockedReason` /
 `BuildBlockedReason`.

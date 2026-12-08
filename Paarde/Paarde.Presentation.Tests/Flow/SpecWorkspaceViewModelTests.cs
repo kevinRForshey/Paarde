@@ -1,0 +1,313 @@
+using Paarde.Core.Specs;
+using Paarde.Presentation.Tests.Fakes;
+using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Flow;
+
+namespace Paarde.Presentation.Tests.Flow;
+
+// specs/sdd-workflow T9, T11, T12: the open spec's workspace and phases, over a temp folder.
+public class SpecWorkspaceViewModelTests : IDisposable
+{
+    private const string Requirements = "# R\n### R1 — List\n- **R1.1** Show.\n- **R1.2** Add.\n";
+    private const string Design = "# D\nA list.\n";
+    private const string Tasks = "# Tasks\n- [x] T1 Show _(R1.1)_\n- [ ] T2 Add _(R1.2, R9)_\n";
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 8, 14, 3, 0, TimeSpan.Zero);
+
+    private readonly string _folder = Path.Combine(Directory.CreateTempSubdirectory("PaardeWorkspace_").FullName, "todo");
+    private readonly FakeDialogService _dialog = new();
+    private readonly FakeUiDispatcher _dispatcher = new();
+    private readonly FakeSpecFolderWatcher _watcher = new();
+
+    public SpecWorkspaceViewModelTests() => Directory.CreateDirectory(_folder);
+
+    public void Dispose() => Directory.Delete(Path.GetDirectoryName(_folder)!, recursive: true);
+
+    private SpecFolder Spec => SpecFolder.ForFolder(_folder);
+
+    private void Write(SpecPhase phase, string text) => File.WriteAllText(Spec.PathFor(phase)!, text);
+
+    private SpecWorkspaceViewModel Open() => new(Spec, _dialog, _dispatcher, _watcher, () => Now);
+
+    private static Task Approve(SpecPhaseViewModel phase) => phase.ApproveCommand.ExecuteAsync(null);
+
+    [Fact]
+    public async Task ApprovingWritesSpecJsonAndUnlocksTheNextPhase()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        using var ws = Open();
+        var req = ws[SpecPhase.Requirements];
+
+        Assert.Same(req, ws.SelectedPhase);
+        Assert.True(req.IsSelected);
+        Assert.Equal(_folder, _watcher.WatchedFolder);
+        Assert.Equal("●", req.StatusGlyph);
+        Assert.Equal("Requirements, draft", req.AccessibleName);
+        Assert.Equal("Draft – not approved yet", req.StatusText);
+        Assert.True(req.CanApprove);
+        Assert.False(req.CanUnapprove);
+        Assert.True(ws[SpecPhase.Design].IsLocked);
+        Assert.Equal("🔒", ws[SpecPhase.Design].StatusGlyph);
+        Assert.Equal("Design, locked", ws[SpecPhase.Design].AccessibleName);
+        Assert.NotEmpty(req.DocumentBlocks);
+
+        await Approve(req);
+
+        var status = SpecStatusFile.Read(_folder);
+        Assert.Equal(SpecKind.Full, status.Kind);
+        Assert.Equal(Now, status.GetApproval(SpecPhase.Requirements)?.ApprovedAt);
+        Assert.Equal(PhaseStatus.Approved, req.Status);
+        Assert.Equal("✓", req.StatusGlyph);
+        Assert.Equal("Requirements, approved", req.AccessibleName);
+        Assert.StartsWith("Approved ", req.StatusText);
+        Assert.False(ws[SpecPhase.Design].IsLocked);
+        Assert.True(ws[SpecPhase.Design].IsMissing);
+        Assert.Equal("○", ws[SpecPhase.Design].StatusGlyph);
+        Assert.Equal("Not written yet", ws[SpecPhase.Design].StatusText);
+        Assert.False(await ws.ApproveAsync(SpecPhase.Requirements));
+    }
+
+    [Fact]
+    public async Task UnapproveReturnsToDraftWithoutTouchingTheDocument()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        using var ws = Open();
+        await Approve(ws[SpecPhase.Requirements]);
+
+        ws[SpecPhase.Requirements].UnapproveCommand.Execute(null);
+
+        Assert.Equal(PhaseStatus.Draft, ws[SpecPhase.Requirements].Status);
+        Assert.Equal(Requirements, File.ReadAllText(Spec.RequirementsPath));
+        Assert.Null(SpecStatusFile.Read(_folder).GetApproval(SpecPhase.Requirements));
+        ws.Unapprove(SpecPhase.Design);
+    }
+
+    [Fact]
+    public async Task ApprovingBelowAChangedPhaseAsksFirst()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Design, Design);
+        using var ws = Open();
+        await Approve(ws[SpecPhase.Requirements]);
+        await Approve(ws[SpecPhase.Design]);
+        Write(SpecPhase.Design, Design + "More.\n");
+        Write(SpecPhase.Tasks, "# Tasks\n- [ ] T1 _(R1)_\n");
+        Write(SpecPhase.Requirements, Requirements + "- **R1.3** Remove.\n");
+        ws.Reload();
+
+        Assert.Equal("!", ws[SpecPhase.Design].StatusGlyph);
+        Assert.EndsWith("changed since", ws[SpecPhase.Design].StatusText);
+        Assert.Equal("Design, changed since approval", ws[SpecPhase.Design].AccessibleName);
+
+        _dialog.ConfirmResultToReturn = false;
+        Assert.False(await ws.ApproveAsync(SpecPhase.Tasks));
+        Assert.Equal("Requirements and Design have changed since you approved them. Approve tasks anyway?", _dialog.LastConfirmMessage);
+
+        _dialog.ConfirmResultToReturn = true;
+        Assert.True(await ws.ApproveAsync(SpecPhase.Design));
+        Assert.Equal("Requirements has changed since you approved it. Approve design anyway?", _dialog.LastConfirmMessage);
+    }
+
+    [Fact]
+    public async Task ReapprovingAnUpstreamPhaseAsksForReviewDownstream()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Design, Design);
+        var clock = Now;
+        using var ws = new SpecWorkspaceViewModel(Spec, _dialog, _dispatcher, null, () => clock = clock.AddMinutes(1));
+        await ws.ApproveAsync(SpecPhase.Requirements);
+        await ws.ApproveAsync(SpecPhase.Design);
+        ws.Unapprove(SpecPhase.Requirements);
+        await ws.ApproveAsync(SpecPhase.Requirements);
+        var design = ws[SpecPhase.Design];
+
+        Assert.True(design.NeedsReview);
+        Assert.Equal("!", design.StatusGlyph);
+        Assert.Contains("review it", design.StatusText);
+        Assert.Equal("Design, approved, needs review", design.AccessibleName);
+        Assert.True(design.CanApprove);
+
+        await Approve(design);
+
+        Assert.False(design.NeedsReview);
+    }
+
+    [Fact]
+    public async Task TasksShowReferencesAndCoverage()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Tasks, Tasks);
+        using var ws = Open();
+        var tasks = ws[SpecPhase.Tasks];
+
+        Assert.True(tasks.IsTasks);
+        Assert.False(tasks.IsDocumentPhase);
+        Assert.Equal("1 of 2 done", tasks.ProgressText);
+        var t2 = tasks.Checklist.Single(r => r.Title.StartsWith("T2"));
+        Assert.Equal(["R1.2", "R9"], t2.References);
+        Assert.True(t2.HasReferences);
+        Assert.Equal("R1.2 R9", t2.ReferencesText);
+        Assert.True(tasks.HasCoverageGaps);
+        Assert.Equal("2 of 2 requirements covered. Unknown references: R9.", tasks.CoverageText);
+        Assert.Empty(tasks.UncoveredRequirements);
+        Assert.Equal(["R9 (in “T2 Add _(R1.2, R9)_”)"], tasks.UnknownReferences);
+
+        ws.HighlightOpenTasks = true;
+
+        Assert.True(tasks.Checklist.Single(r => r.Title.StartsWith("T2")).IsHighlighted);
+        Assert.True(await ws.ApproveAsync(SpecPhase.Tasks) is false);
+    }
+
+    [Fact]
+    public void TasksWithoutRequirementsHaveNoCoverage()
+    {
+        Write(SpecPhase.Tasks, "# T\n- [ ] One\n");
+        using var ws = Open();
+
+        Assert.Equal(SpecKind.Quick, ws.Kind);
+        Assert.Null(ws[SpecPhase.Tasks].CoverageText);
+        Assert.False(ws[SpecPhase.Tasks].HasCoverageGaps);
+        Assert.Equal("–", ws[SpecPhase.Requirements].StatusGlyph);
+        Assert.Equal("Skipped (quick spec)", ws[SpecPhase.Requirements].StatusText);
+        Assert.Equal("Requirements, skipped", ws[SpecPhase.Requirements].AccessibleName);
+        Assert.Equal([SpecPhase.Tasks], ws.VisiblePhases.Select(p => p.Phase));
+        Assert.True(ws[SpecPhase.Tasks].CanConvertToFull);
+    }
+
+    [Fact]
+    public async Task QuickSpecsConvertToFull()
+    {
+        Write(SpecPhase.Tasks, "# T\n- [ ] One\n");
+        using var ws = Open();
+        await Approve(ws[SpecPhase.Tasks]);
+        Assert.Equal(SpecKind.Quick, SpecStatusFile.Read(_folder).Kind);
+
+        ws[SpecPhase.Tasks].ConvertToFullCommand.Execute(null);
+
+        Assert.Equal(SpecKind.Full, ws.Kind);
+        Assert.Equal(SpecKind.Full, SpecStatusFile.Read(_folder).Kind);
+        Assert.Equal(SpecPhase.Requirements, ws.SelectedPhase.Phase);
+        Assert.True(ws[SpecPhase.Tasks].IsLocked);
+
+        ws.ConvertToFull();
+    }
+
+    [Fact]
+    public void EditSaveAndCancel()
+    {
+        using var ws = Open();
+        var req = ws[SpecPhase.Requirements];
+        var changes = 0;
+        ws.Changed += (_, _) => changes++;
+
+        Assert.True(req.IsMissing);
+        Assert.False(req.ShowDocument);
+        Assert.False(req.CanEdit);
+
+        req.WriteFromTemplateCommand.Execute(null);
+
+        Assert.True(File.Exists(Spec.RequirementsPath));
+        Assert.True(req.IsEditing);
+        Assert.Contains("Requirements — todo", req.EditText);
+        Assert.False(req.CanApprove);
+
+        req.EditText = "# Mine\n";
+        req.SaveEditCommand.Execute(null);
+
+        Assert.False(req.IsEditing);
+        Assert.True(req.ShowDocument);
+        Assert.Equal("# Mine\n", File.ReadAllText(Spec.RequirementsPath));
+        Assert.Equal("# Mine\n", req.DocumentText);
+
+        req.EditCommand.Execute(null);
+        req.EditText = "thrown away";
+        req.CancelEditCommand.Execute(null);
+
+        Assert.Equal("# Mine\n", File.ReadAllText(Spec.RequirementsPath));
+        Assert.True(changes >= 4);
+
+        ws[SpecPhase.Design].EditCommand.Execute(null);
+        Assert.False(ws[SpecPhase.Design].IsEditing);
+        ws[SpecPhase.Design].WriteFromTemplateCommand.Execute(null);
+        Assert.False(File.Exists(Spec.DesignPath));
+    }
+
+    [Fact]
+    public void ASaveThatFailsSaysSo()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        using var ws = Open();
+        var req = ws[SpecPhase.Requirements];
+        req.EditCommand.Execute(null);
+        Directory.Delete(_folder, recursive: true);
+        File.WriteAllText(_folder, "a file where the folder was");
+
+        req.SaveEditCommand.Execute(null);
+
+        Assert.True(req.IsEditing);
+        Assert.StartsWith("Couldn't save requirements.md", req.SaveError);
+        File.Delete(_folder);
+        Directory.CreateDirectory(_folder);
+    }
+
+    [Fact]
+    public void FolderChangesReloadOnTheUiThread()
+    {
+        using var ws = Open();
+        Write(SpecPhase.Requirements, Requirements);
+
+        _watcher.RaiseChanged();
+
+        Assert.True(ws[SpecPhase.Requirements].IsMissing);
+        _dispatcher.RunPending();
+        Assert.Equal(PhaseStatus.Draft, ws[SpecPhase.Requirements].Status);
+
+        ws.Dispose();
+        Assert.True(_watcher.IsDisposed);
+    }
+
+    [Fact]
+    public async Task ASingleDocumentIsNeverApproved()
+    {
+        var path = Path.Combine(_folder, "ROADMAP.md");
+        File.WriteAllText(path, "# Roadmap\n- [ ] Ship\n");
+        using var ws = new SpecWorkspaceViewModel(SpecFolder.ForDocument("ROADMAP.md", path), _dialog, _dispatcher, _watcher);
+        var tasks = ws[SpecPhase.Tasks];
+
+        Assert.Equal("Task list", tasks.StatusText);
+        Assert.False(tasks.CanApprove);
+        Assert.Null(_watcher.WatchedFolder);
+        Assert.False(await ws.ApproveAsync(SpecPhase.Tasks));
+        ws.Unapprove(SpecPhase.Tasks);
+        ws.ConvertToFull();
+        Assert.Equal(SpecKind.SingleDocument, ws.Kind);
+
+        tasks.EditCommand.Execute(null);
+        tasks.SaveEditCommand.Execute(null);
+        Assert.Null(tasks.SaveError);
+        Assert.Equal("This document has no separate phases.", ws.WritePhase(SpecPhase.Design, "x"));
+    }
+
+    [Fact]
+    public void PhaseTitlesAndPurposes()
+    {
+        Assert.Equal("Design", SpecPhaseViewModel.PhaseTitle(SpecPhase.Design));
+        Assert.All(Enum.GetValues<SpecPhase>(), p => Assert.False(string.IsNullOrWhiteSpace(FlowGuidance.PhasePurpose(p))));
+    }
+
+    [Fact]
+    public void PickerSummaries()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        var gate = SpecGate.Evaluate(Spec, SpecStatusFile.Read(_folder));
+
+        Assert.Equal("Requirements ● · Design ○ · Tasks ○", SpecPickerOption.Summarize(gate));
+
+        var option = new SpecPickerOption(Spec, gate);
+        Assert.Equal("todo", option.ToString());
+        Assert.Equal(_folder, option.FullPath);
+
+        var empty = SpecGate.Evaluate(SpecFolder.ForDocument("x.md", "x.md"), new SpecStatus(), _ => "# none\n");
+        Assert.Equal("No tasks", SpecPickerOption.Summarize(empty));
+    }
+}

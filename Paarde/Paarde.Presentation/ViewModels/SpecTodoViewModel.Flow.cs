@@ -1,6 +1,7 @@
 using Paarde.Core.SpecTodo;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
+using Paarde.Presentation.Services;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -33,38 +34,8 @@ public partial class SpecTodoViewModel : IFlowSpecSource
     // The open spec as a plain checklist for the flow's Spec step: headings and checkbox items in
     // document order, indented by depth. Open items are highlighted when highlightOpen is set
     // (the spec is being reworked after a failed test).
-    public IReadOnlyList<SpecChecklistRow> GetChecklist(bool highlightOpen = false)
-    {
-        if (_document is null)
-        {
-            return [];
-        }
-
-        var rows = new List<SpecChecklistRow>();
-        void Walk(SpecItem item, int depth)
-        {
-            foreach (var child in item.ChildItems)
-            {
-                if (child.HasOwnCheckbox || child.IsHeading || child.IsCheckbox)
-                {
-                    var done = child.Status == SpecItemStatus.Done;
-                    var isLeafTask = child.HasOwnCheckbox && child.CheckableItems().Count() == 1;
-                    rows.Add(new SpecChecklistRow(
-                        child.Title,
-                        child.HasOwnCheckbox,
-                        done,
-                        child.IsHeading && !child.HasOwnCheckbox,
-                        depth,
-                        highlightOpen && isLeafTask && !done));
-                }
-
-                Walk(child, child.IsHeading ? depth : depth + 1);
-            }
-        }
-
-        Walk(_document.Root, 0);
-        return rows;
-    }
+    public IReadOnlyList<SpecChecklistRow> GetChecklist(bool highlightOpen = false) =>
+        _document is null ? [] : SpecChecklistBuilder.Build(_document, highlightOpen);
 
     // Opens a spec file by path (the flow's Spec step picker and New spec), asking first when the
     // open spec has unsaved edits.

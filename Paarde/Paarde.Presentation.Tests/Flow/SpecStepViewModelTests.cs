@@ -1,5 +1,6 @@
 using Paarde.Core.Flow;
 using Paarde.Core.Services;
+using Paarde.Core.Specs;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
@@ -9,7 +10,7 @@ using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.Tests.Flow;
 
-// The guided flow's Spec step (describe → draft, or pick → checklist → Build), the open spec's
+// The guided flow's Spec step (describe → draft, or pick → phases → approve → Build), the open spec's
 // read-only flow views (SpecTodoViewModel.Flow) and the full editor's flow footer (SpecEditorFlowPage).
 public class SpecStepViewModelTests : IDisposable
 {
@@ -62,7 +63,7 @@ public class SpecStepViewModelTests : IDisposable
         var spec = new SpecTodoViewModel(new FakeSpecFileService(), () => new FakeSpecFileWatcher(), _settings, _workingDirectory, new FakeFilePickerService(), new FakeFolderPickerService(), _dialog, _navigation, new FakeUiDispatcher());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
         var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results);
-        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build);
+        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings);
         if (workingDirectory)
         {
             _workingDirectory.SetCurrent(_root);
@@ -91,8 +92,11 @@ public class SpecStepViewModelTests : IDisposable
         Assert.True(h.Sut.DraftSpecCommand.CanExecute(null));
     }
 
+    private static async Task ApproveSelectedAsync(Harness h) =>
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)h.Sut.Workspace!.SelectedPhase.ApproveCommand).ExecuteAsync(null);
+
     [Fact]
-    public async Task AnExistingSpec_OpensWithItsChecklistAndBuildsTheOpenItems()
+    public async Task ATaskListOnItsOwn_IsAQuickSpecToApproveThenBuild()
     {
         var path = WriteSpec();
         var h = await CreateAsync();
@@ -100,22 +104,147 @@ public class SpecStepViewModelTests : IDisposable
         await h.Sut.RefreshAsync();
 
         Assert.True(h.Sut.ShowPicker);
+        Assert.True(h.Sut.ShowWorkspace);
         Assert.True(h.Sut.ShowChecklist);
-        Assert.Equal(path, h.Sut.SelectedSpec?.FullPath);
+        Assert.Equal(Path.GetDirectoryName(path), h.Sut.SelectedSpec?.FullPath);
         Assert.Equal("demo", h.Sut.SelectedSpec?.DisplayPath);
-        Assert.Equal("2 of 5 done", h.Sut.ProgressText);
-        Assert.Equal("Build 2 items →", h.Sut.FlowPrimaryLabel);
-        Assert.True(h.Sut.FlowPrimaryIsNavigationOnly);
-        Assert.Equal("Check the plan for demo.", h.Sut.FlowInstruction);
+        Assert.Equal("Quick · Tasks ● 2/4", h.Sut.SelectedSpec?.Summary);
+        Assert.Equal(SpecKind.Quick, h.Sut.Workspace!.Kind);
+        Assert.Equal(SpecPhase.Tasks, h.Sut.Workspace.SelectedPhase.Phase);
+        Assert.Equal("2 of 4 done", h.Sut.ProgressText);
+        Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.FlowPrimaryIsNavigationOnly);
+        Assert.Equal("Review the tasks for demo.", h.Sut.FlowInstruction);
         Assert.Contains(h.Sut.Checklist, r => r.Title == "Tasks" && r.IsHeading);
         Assert.Contains(h.Sut.Checklist, r => r.Title == "Pick columns" && r.Depth == 1 && r.IsTask && !r.IsDone);
         Assert.DoesNotContain(h.Sut.Checklist, r => r.IsHighlighted);
+        Assert.Equal(path, h.Spec.OpenSpecPath);
 
-        h.Sut.BuildCommand.Execute(null);
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)h.Sut.FlowPrimaryCommand!).ExecuteAsync(null);
+
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(path)!, "spec.json")));
+        Assert.Equal("Build 2 tasks →", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.FlowPrimaryIsNavigationOnly);
+        Assert.Equal("Ready to build demo.", h.Sut.FlowInstruction);
+        Assert.Equal("Quick · Tasks ✓ 2/4", h.Sut.SelectedSpec?.Summary);
+
+        await h.Sut.BuildCommand.ExecuteAsync(null);
 
         Assert.Equal(FlowStep.Implement, h.Coordinator.CurrentStep);
         Assert.Equal("Build 2 items from demo", h.Build.SummaryTitle);
         Assert.Contains("Pick columns", h.Prompt.PromptText);
+    }
+
+    [Fact]
+    public async Task AFullSpec_WalksThroughEachGate()
+    {
+        var folder = Path.Combine(_root, "specs", "todo");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "requirements.md"), "# R\n### R1 — List\n- **R1.1** Show items.\n- **R1.2** Add items.\n");
+        File.WriteAllText(Path.Combine(folder, "tasks.md"), "# Tasks\n- [ ] T1 Show _(R1.1)_\n");
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+        var ws = h.Sut.Workspace!;
+
+        Assert.Equal("Requirements ● · Design ○ · Tasks ● 0/1", h.Sut.SelectedSpec?.Summary);
+        Assert.Equal(SpecPhase.Requirements, ws.SelectedPhase.Phase);
+        Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
+        Assert.Equal(FlowGuidance.PhasePurpose(SpecPhase.Requirements), h.Sut.FlowHelp);
+
+        await ApproveSelectedAsync(h);
+
+        Assert.Equal("Requirements approved.", h.Sut.FlowInstruction);
+        Assert.Equal("Design →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Next, write the design.", h.Sut.FlowHelp);
+
+        ws.SelectedPhase = ws[SpecPhase.Tasks];
+
+        Assert.Equal("Approve the tasks ✓", h.Sut.FlowPrimaryLabel);
+        Assert.Null(h.Sut.FlowPrimaryCommand);
+        Assert.Equal(SpecGate.ApproveDesignFirst, h.Sut.FlowHelp);
+
+        ws.SelectedPhase = ws[SpecPhase.Requirements];
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.Equal(SpecPhase.Design, ws.SelectedPhase.Phase);
+        Assert.Equal("Write the design →", h.Sut.FlowPrimaryLabel);
+
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.True(ws.SelectedPhase.IsEditing);
+        Assert.Contains("Design — todo", ws.SelectedPhase.EditText);
+        Assert.Equal("Save the design", h.Sut.FlowPrimaryLabel);
+
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.False(ws.SelectedPhase.IsEditing);
+        Assert.Equal("Approve design ✓", h.Sut.FlowPrimaryLabel);
+        await ApproveSelectedAsync(h);
+        h.Sut.NextPhaseCommand.Execute(null);
+
+        Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("1 of 2 requirements covered. Not covered: R1.2.", h.Sut.FlowHelp);
+
+        _dialog.ConfirmResultQueue.Enqueue(false);
+        await ApproveSelectedAsync(h);
+
+        Assert.Equal("Approve tasks with gaps?", _dialog.LastConfirmTitle);
+        Assert.Equal(PhaseStatus.Draft, ws.SelectedPhase.Status);
+
+        await ApproveSelectedAsync(h);
+
+        Assert.Equal("Build 1 task →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Requirements ✓ · Design ✓ · Tasks ✓ 0/1", h.Sut.SelectedSpec?.Summary);
+    }
+
+    [Fact]
+    public async Task ATaskListFile_BuildsWithoutApproval()
+    {
+        File.WriteAllText(Path.Combine(_root, "ROADMAP.md"), "# Roadmap\n\n- [ ] Ship it\n");
+        var h = await CreateAsync();
+
+        await h.Sut.RefreshAsync();
+
+        Assert.Equal(SpecKind.SingleDocument, h.Sut.Workspace!.Kind);
+        Assert.Equal("ROADMAP.md", h.Sut.SelectedSpec?.Name);
+        Assert.Equal("0/1 done", h.Sut.SelectedSpec?.Summary);
+        Assert.Equal("Build 1 task →", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.Workspace.SelectedPhase.CanApprove);
+    }
+
+    [Fact]
+    public async Task AnApprovedTaskListWithNoTasks_SaysWhyItCannotBuild()
+    {
+        WriteSpec(text: "# Demo\n\n## Tasks\n\n- [ ] One\n");
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+        await ApproveSelectedAsync(h);
+        File.WriteAllText(h.Sut.Workspace!.Spec.TasksPath, "# Demo\n\n## Tasks\n");
+
+        h.Sut.Workspace.Reload();
+
+        Assert.Equal("Build", h.Sut.FlowPrimaryLabel);
+        Assert.Null(h.Sut.FlowPrimaryCommand);
+        Assert.Equal("The task list has no tasks yet.", h.Sut.FlowHelp);
+    }
+
+    [Fact]
+    public async Task ReopeningTheStep_ReturnsToTheLastSpecOpenInThisProject()
+    {
+        WriteSpec();
+        var other = WriteSpec("other", "# Other\n\n- [ ] One\n");
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+        Assert.Equal("demo", h.Sut.SelectedSpec?.Name);
+
+        h.Sut.SelectedSpec = h.Sut.Specs.Single(s => s.Name == "other");
+        await Task.Delay(50);
+
+        var again = await CreateAsync();
+        await again.Sut.RefreshAsync();
+
+        Assert.Equal("other", again.Sut.SelectedSpec?.Name);
+        Assert.Equal(other, again.Spec.OpenSpecPath);
     }
 
     [Fact]
@@ -156,13 +285,13 @@ public class SpecStepViewModelTests : IDisposable
         var h = await CreateAsync();
         await h.Sut.RefreshAsync();
 
-        h.Sut.SelectedSpec = h.Sut.Specs.Single(s => s.FullPath == other);
+        h.Sut.SelectedSpec = h.Sut.Specs.Single(s => s.Name == "other");
         await h.Spec.LastOperation;
         await Task.Delay(50);
 
         Assert.Equal(other, h.Spec.OpenSpecPath);
         Assert.Equal("0 of 1 done", h.Sut.ProgressText);
-        Assert.Equal("Build 1 item →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
     }
 
     [Fact]
@@ -171,9 +300,10 @@ public class SpecStepViewModelTests : IDisposable
         WriteSpec(text: "# Demo\n\n- [x] Done already\n");
         var h = await CreateAsync();
         await h.Sut.RefreshAsync();
+        await ApproveSelectedAsync(h);
 
         Assert.Equal("Test it →", h.Sut.FlowPrimaryLabel);
-        Assert.Equal("Every item in demo is done.", h.Sut.FlowInstruction);
+        Assert.Equal("Every task in demo is done.", h.Sut.FlowInstruction);
 
         h.Sut.GoToTestCommand.Execute(null);
 
@@ -197,10 +327,11 @@ public class SpecStepViewModelTests : IDisposable
 
         Assert.False(h.Sut.ShowDescribe);
         Assert.True(h.Sut.ShowChecklist);
+        Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
     }
 
     [Fact]
-    public async Task WriteItMyself_CreatesABlankSpecAndOpensTheEditor()
+    public async Task WriteItMyself_StartsAFullSpecWithRequirements()
     {
         var h = await CreateAsync();
         await h.Sut.RefreshAsync();
@@ -208,13 +339,28 @@ public class SpecStepViewModelTests : IDisposable
 
         await h.Sut.WriteSpecMyselfCommand.ExecuteAsync(null);
 
-        var path = Path.Combine(_root, "specs", "add-a-login-page", "tasks.md");
+        var path = Path.Combine(_root, "specs", "add-a-login-page", "requirements.md");
         Assert.True(File.Exists(path));
-        Assert.StartsWith("# Add a login page", File.ReadAllText(path));
-        Assert.Equal(path, h.Spec.OpenSpecPath);
+        Assert.Contains("Add a login page", File.ReadAllText(path));
+        Assert.StartsWith("# Requirements — add-a-login-page", File.ReadAllText(path));
         Assert.False(h.Sut.ShowDescribe);
         Assert.Equal(string.Empty, h.Sut.FeatureDescription);
-        Assert.Equal(typeof(SpecTodoViewModel).FullName, _navigation.LastPageKey);
+        var phase = h.Sut.Workspace!.SelectedPhase;
+        Assert.Equal(SpecPhase.Requirements, phase.Phase);
+        Assert.True(phase.IsEditing);
+        Assert.Equal("Save the requirements", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Editing the requirements for add-a-login-page.", h.Sut.FlowInstruction);
+
+        phase.CancelEditCommand.Execute(null);
+
+        Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
+    }
+
+    [Fact]
+    public void RequirementsStarter_KeepsTheTemplateWhenThereIsNoDescription()
+    {
+        Assert.Equal(SpecTemplates.Requirements("x"), SpecStepViewModel.RequirementsStarter("x", "  "));
+        Assert.Contains("Because.", SpecStepViewModel.RequirementsStarter("x", "Because."));
     }
 
     [Fact]
@@ -240,6 +386,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal(path, h.Spec.OpenSpecPath);
         Assert.False(h.Sut.IsDrafting);
         Assert.True(h.Sut.FlowPrimaryPulse);
+        Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
         Assert.Equal("Here's the plan for csv-to-json. Does it look right?", h.Sut.FlowInstruction);
         Assert.Empty(_results.Files);
         Assert.Equal(string.Empty, h.Prompt.PromptText);
@@ -265,6 +412,7 @@ public class SpecStepViewModelTests : IDisposable
         WriteSpec();
         var h = await CreateAsync();
         await h.Sut.RefreshAsync();
+        await ApproveSelectedAsync(h);
 
         h.Coordinator.ReworkSpec("tests failed");
         await h.Sut.RefreshAsync();
@@ -298,6 +446,8 @@ public class SpecStepViewModelTests : IDisposable
         Assert.False(h.Sut.WriteSpecMyselfCommand.CanExecute(null));
         h.Sut.CancelDraftCommand.Execute(null);
         h.Sut.OnNavigatedFrom();
+        Assert.Equal("Draft spec with the agent", h.Sut.FlowPrimaryLabel);
+        h.Sut.Dispose();
     }
 
     [Fact]

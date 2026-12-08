@@ -21,17 +21,17 @@ covers. Each phase leaves the app building, tested and usable, and can ship on i
 
 ## Phase B — Spec step: phases and approval
 
-- [ ] T9 `SpecWorkspaceViewModel` (load spec, evaluate gate, Approve / Unapprove / ConvertToFull,
+- [x] T9 `SpecWorkspaceViewModel` (load spec, evaluate gate, Approve / Unapprove / ConvertToFull,
       debounced folder watcher) and `SpecPhaseViewModel` (status text, purpose, view/edit/save);
       tests with temp folders. _(R2.1–R2.9, R3.1–R3.5)_
-- [ ] T10 `SpecStepViewModel`: picker over grouped specs with a phase summary, uses the workspace,
+- [x] T10 `SpecStepViewModel`: picker over grouped specs with a phase summary, uses the workspace,
       and implements the headline/primary table from `design.md`, including `FlowHelp` for disabled
       primaries; remember the last spec per folder (`FlowSettingsKeys.LastSpecByFolder`); tests per
       table row. _(R1.3, R2.4, R3.6, R8.1, R9.3)_
-- [ ] T11 Approve confirmations: upstream Changed (R2.5) and coverage gaps on Tasks (R5.3), through
+- [x] T11 Approve confirmations: upstream Changed (R2.5) and coverage gaps on Tasks (R5.3), through
       `IDialogService`. _(R2.5, R5.3)_
-- [ ] T12 Tasks phase: reference chips and coverage summary. _(R3.4, R5.2)_
-- [ ] T13 Avalonia `SpecStepView` rewrite: picker, phase bar with accessible names, read/edit modes,
+- [x] T12 Tasks phase: reference chips and coverage summary. _(R3.4, R5.2)_
+- [x] T13 Avalonia `SpecStepView` rewrite: picker, phase bar with accessible names, read/edit modes,
       Tasks checklist with chips and coverage InfoBar, status line. _(R3.1–R3.5, NFR-4)_
 
 ## Phase C — Agent drafting per phase

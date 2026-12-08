@@ -7,24 +7,30 @@ using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Helpers;
+using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.ViewModels;
 
-// The guided flow's Spec step: one simple screen. With no specs yet it asks for a few sentences
-// and has the agent draft a checklist spec; otherwise it's a picker, a plain read-only checklist
-// of the chosen spec, New spec, and Edit spec (the full ToDo editor). Its big button builds the
-// open items.
-public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage, INavigationAware
+// The guided flow's Spec step (specs/sdd-workflow R2, R3). With no specs yet it asks for a few
+// sentences and has the agent draft a task list; otherwise it's a picker over the project's specs,
+// the open spec's phase bar (Requirements → Design → Tasks) and the selected phase's document. Its
+// big button is always the next gate action: write, approve, move on, and finally build.
+public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage, INavigationAware, IDisposable
 {
     private readonly IFlowCoordinator _coordinator;
     private readonly SpecTodoViewModel _spec;
     private readonly PromptViewModel _prompt;
     private readonly IPromptResultStore _results;
     private readonly BuildStepViewModel _build;
+    private readonly IDialogService _dialogs;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly Func<ISpecFolderWatcher> _watcherFactory;
+    private readonly ILocalSettingsService _settings;
     private bool _syncingSelection;
     private bool _justDrafted;
 
@@ -33,11 +39,11 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private bool hasSpecs;
 
     [ObservableProperty]
-    private SpecFileOption? selectedSpec;
+    private SpecPickerOption? selectedSpec;
 
     // "Describe the feature" panel: shown when there are no specs, or after New spec.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPicker), nameof(ShowChecklist))]
+    [NotifyPropertyChangedFor(nameof(ShowPicker), nameof(ShowChecklist), nameof(ShowWorkspace))]
     private bool showDescribe;
 
     [ObservableProperty]
@@ -45,7 +51,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private string featureDescription = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPicker), nameof(ShowChecklist))]
+    [NotifyPropertyChangedFor(nameof(ShowPicker), nameof(ShowChecklist), nameof(ShowWorkspace))]
     [NotifyCanExecuteChangedFor(nameof(DraftSpecCommand), nameof(WriteSpecMyselfCommand))]
     private bool isDrafting;
 
@@ -53,11 +59,8 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private string draftError = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowChecklist))]
-    private bool hasChecklist;
-
-    [ObservableProperty]
-    private string progressText = string.Empty;
+    [NotifyPropertyChangedFor(nameof(ShowWorkspace), nameof(ShowChecklist), nameof(Checklist), nameof(ProgressText), nameof(HasSpecOpen))]
+    private SpecWorkspaceViewModel? workspace;
 
     [ObservableProperty]
     private string flowPrimaryLabel = string.Empty;
@@ -85,15 +88,23 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         SpecTodoViewModel spec,
         PromptViewModel prompt,
         IPromptResultStore results,
-        BuildStepViewModel build)
+        BuildStepViewModel build,
+        IDialogService dialogs,
+        IUiDispatcher dispatcher,
+        Func<ISpecFolderWatcher> watcherFactory,
+        ILocalSettingsService settings)
     {
         _coordinator = coordinator;
         _spec = spec;
         _prompt = prompt;
         _results = results;
         _build = build;
+        _dialogs = dialogs;
+        _dispatcher = dispatcher;
+        _watcherFactory = watcherFactory;
+        _settings = settings;
         _spec.PropertyChanged += OnSpecPropertyChanged;
-        _coordinator.StateChanged += (_, _) => UpdatePrimary();
+        _coordinator.StateChanged += (_, _) => OnCoordinatorStateChanged();
         UpdatePrimary();
     }
 
@@ -102,13 +113,21 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     // The agent's live output while it drafts a spec.
     public PromptViewModel Prompt => _prompt;
 
-    public ObservableCollection<SpecFileOption> Specs { get; } = new();
-
-    public ObservableCollection<SpecChecklistRow> Checklist { get; } = new();
+    public ObservableCollection<SpecPickerOption> Specs { get; } = new();
 
     public bool ShowPicker => HasSpecs && !ShowDescribe && !IsDrafting;
 
-    public bool ShowChecklist => HasChecklist && !ShowDescribe && !IsDrafting;
+    public bool HasSpecOpen => Workspace is not null;
+
+    // The phase bar and the selected phase's document.
+    public bool ShowWorkspace => Workspace is not null && !ShowDescribe && !IsDrafting;
+
+    // The open spec's task checklist (the Tasks phase), for hosts that show it on its own.
+    public IReadOnlyList<SpecChecklistRow> Checklist => Workspace?[SpecPhase.Tasks].Checklist ?? (IReadOnlyList<SpecChecklistRow>)[];
+
+    public bool ShowChecklist => ShowWorkspace && Checklist.Count > 0;
+
+    public string ProgressText => Workspace?[SpecPhase.Tasks].ProgressText ?? string.Empty;
 
     public bool IsReworking => _coordinator.LastEntryReason == FlowEntryReason.Rework && _coordinator.CurrentStep == FlowStep.Spec;
 
@@ -128,55 +147,79 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     {
     }
 
+    public void Dispose() => Workspace?.Dispose();
+
     public async Task RefreshAsync()
     {
         await _spec.RefreshAsync();
         RefreshSpecList();
         if (!HasSpecs)
         {
+            CloseWorkspace();
             ShowDescribe = true;
-        }
-        else if (_spec.OpenSpecPath is null && Specs.FirstOrDefault() is { } first)
-        {
-            await _spec.OpenSpecFileAsync(first.FullPath);
+            UpdatePrimary();
+            return;
         }
 
-        SyncSelection();
-        RefreshChecklist();
+        var current = Workspace is { } open ? Specs.FirstOrDefault(o => o.Key == SpecKey(open.Spec)) : null;
+        if (current is not null)
+        {
+            Workspace!.HighlightOpenTasks = IsReworking;
+            Workspace.Reload();
+            SyncSelection();
+        }
+        else
+        {
+            var remembered = await RememberedSpecAsync();
+            var choice = Specs.FirstOrDefault(o => o.Key == remembered)
+                ?? Specs.FirstOrDefault(o => _spec.OpenSpecPath is { } p && PathEquals(o.Spec.TasksPath, p))
+                ?? Specs[0];
+            await OpenAsync(choice.Spec, remember: false);
+        }
+
+        UpdatePrimary();
     }
 
     private void RefreshSpecList()
     {
         var folder = _coordinator.WorkingDirectoryPath;
-        var found = string.IsNullOrWhiteSpace(folder) ? [] : SpecFileDiscovery.Discover(folder);
-        if (_spec.OpenSpecPath is { } open && File.Exists(open) && !found.Contains(open))
+        var found = string.IsNullOrWhiteSpace(folder) ? [] : SpecFolderDiscovery.Group(folder, SpecFileDiscovery.Discover(folder));
+        if (Workspace?.Spec is { } open && !found.Any(s => SpecKey(s) == SpecKey(open)) &&
+            (open.FolderPath is { } f ? Directory.Exists(f) : File.Exists(open.TasksPath)))
         {
             found = [.. found, open];
         }
 
-        Specs.Clear();
-        foreach (var path in found)
+        _syncingSelection = true;
+        try
         {
-            Specs.Add(new SpecFileOption(path, DisplayName(path, folder)));
+            Specs.Clear();
+            foreach (var spec in found)
+            {
+                Specs.Add(new SpecPickerOption(spec, SpecGate.Evaluate(spec, ReadStatus(spec))));
+            }
+        }
+        finally
+        {
+            _syncingSelection = false;
         }
 
         HasSpecs = Specs.Count > 0;
     }
 
-    private static string DisplayName(string path, string folder)
-    {
-        var relative = string.IsNullOrWhiteSpace(folder) ? path : Path.GetRelativePath(folder, path);
-        var parts = relative.Replace('\\', '/').Split('/');
-        // specs/<name>/tasks.md reads best as "<name>"; anything else as its relative path.
-        return parts.Length == 3 && parts[0] == "specs" && parts[2] is "tasks.md" ? parts[1] : relative.Replace('\\', '/');
-    }
+    private static SpecStatus ReadStatus(SpecFolder spec) => spec.FolderPath is { } f ? SpecStatusFile.Read(f) : new SpecStatus();
+
+    internal static string SpecKey(SpecFolder spec) => Path.GetFullPath(spec.FolderPath ?? spec.TasksPath);
+
+    private static bool PathEquals(string a, string b) =>
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private void SyncSelection()
     {
         _syncingSelection = true;
         try
         {
-            SelectedSpec = Specs.FirstOrDefault(s => string.Equals(s.FullPath, _spec.OpenSpecPath, StringComparison.Ordinal));
+            SelectedSpec = Workspace is { } open ? Specs.FirstOrDefault(s => s.Key == SpecKey(open.Spec)) : null;
         }
         finally
         {
@@ -184,44 +227,111 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         }
     }
 
-    partial void OnSelectedSpecChanged(SpecFileOption? value)
+    partial void OnSelectedSpecChanged(SpecPickerOption? value)
     {
         if (_syncingSelection || value is null)
         {
             return;
         }
 
-        _ = OpenAsync(value.FullPath);
+        _ = OpenAsync(value.Spec, remember: true);
     }
 
-    private async Task OpenAsync(string path)
+    // R3.2: opening a spec selects its first phase that isn't approved. The task list is also
+    // opened in the ToDo editor model, which the Build step and Edit tasks work from.
+    internal async Task OpenAsync(SpecFolder spec, bool remember)
     {
         _justDrafted = false;
-        await _spec.OpenSpecFileAsync(path);
+        CloseWorkspace();
+        var workspace = new SpecWorkspaceViewModel(spec, _dialogs, _dispatcher, _watcherFactory()) { HighlightOpenTasks = IsReworking };
+        workspace.Changed += OnWorkspaceChanged;
+        Workspace = workspace;
         SyncSelection();
-        RefreshChecklist();
+        await SyncTasksDocumentAsync();
+        if (remember)
+        {
+            await RememberSpecAsync(spec);
+        }
+
+        UpdatePrimary();
     }
 
+    private void CloseWorkspace()
+    {
+        if (Workspace is { } old)
+        {
+            old.Changed -= OnWorkspaceChanged;
+            old.Dispose();
+            Workspace = null;
+        }
+    }
+
+    private async Task SyncTasksDocumentAsync()
+    {
+        if (Workspace?.Spec.TasksPath is { } tasks && File.Exists(tasks) &&
+            (_spec.OpenSpecPath is not { } open || !PathEquals(open, tasks)))
+        {
+            await _spec.OpenSpecFileAsync(tasks);
+        }
+    }
+
+    private void OnWorkspaceChanged(object? sender, EventArgs e)
+    {
+        if (SelectedSpec is { } option && Workspace is { } ws && option.Key == SpecKey(ws.Spec))
+        {
+            option.Update(ws.Gate);
+        }
+
+        OnPropertyChanged(nameof(Checklist));
+        OnPropertyChanged(nameof(ShowChecklist));
+        OnPropertyChanged(nameof(ProgressText));
+        _ = SyncTasksDocumentAsync();
+        UpdatePrimary();
+    }
+
+    private void OnCoordinatorStateChanged()
+    {
+        if (Workspace is { } ws && ws.HighlightOpenTasks != IsReworking)
+        {
+            ws.HighlightOpenTasks = IsReworking;
+        }
+
+        UpdatePrimary();
+    }
+
+    // The ToDo editor saved or reloaded the task list: re-evaluate the gate.
     private void OnSpecPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(SpecTodoViewModel.DocumentText) or nameof(SpecTodoViewModel.IsLoaded)
-            or nameof(SpecTodoViewModel.DoneCount) or nameof(SpecTodoViewModel.TotalCount))
+        if (e.PropertyName is nameof(SpecTodoViewModel.DocumentText) && Workspace is { } ws &&
+            _spec.OpenSpecPath is { } open && PathEquals(open, ws.Spec.TasksPath))
         {
-            RefreshChecklist();
+            ws.Reload();
         }
     }
 
-    private void RefreshChecklist()
+    private async Task<string?> RememberedSpecAsync()
     {
-        Checklist.Clear();
-        foreach (var row in _spec.GetChecklist(highlightOpen: IsReworking))
+        var folder = _coordinator.WorkingDirectoryPath;
+        if (string.IsNullOrWhiteSpace(folder))
         {
-            Checklist.Add(row);
+            return null;
         }
 
-        HasChecklist = _spec.IsLoaded && Checklist.Count > 0;
-        ProgressText = _spec.IsLoaded ? $"{_spec.DoneCount} of {_spec.TotalCount} done" : string.Empty;
-        UpdatePrimary();
+        var map = await _settings.ReadSettingAsync<Dictionary<string, string>>(FlowSettingsKeys.LastSpecByFolder);
+        return map is not null && map.TryGetValue(Path.GetFullPath(folder), out var key) ? key : null;
+    }
+
+    private async Task RememberSpecAsync(SpecFolder spec)
+    {
+        var folder = _coordinator.WorkingDirectoryPath;
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return;
+        }
+
+        var map = await _settings.ReadSettingAsync<Dictionary<string, string>>(FlowSettingsKeys.LastSpecByFolder) ?? new();
+        map[Path.GetFullPath(folder)] = SpecKey(spec);
+        await _settings.SaveSettingAsync(FlowSettingsKeys.LastSpecByFolder, map);
     }
 
     [RelayCommand]
@@ -240,14 +350,26 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         UpdatePrimary();
     }
 
-    // The full ToDo editor, still inside the Spec step; its "Done editing" comes back here.
+    // The full ToDo editor for the task list, still inside the Spec step; its "Done editing"
+    // comes back here.
     [RelayCommand]
     private void EditSpec() =>
         _coordinator.GoToPage(typeof(SpecTodoViewModel).FullName!, FlowStep.Spec, FlowEntryReason.User);
 
+    // The phase after the selected one (Requirements → Design → Tasks).
     [RelayCommand]
-    private void Build()
+    private void NextPhase()
     {
+        if (Workspace is { } ws && ws.VisiblePhases.FirstOrDefault(p => p.Phase > ws.SelectedPhase.Phase) is { } next)
+        {
+            ws.SelectedPhase = next;
+        }
+    }
+
+    [RelayCommand]
+    private async Task BuildAsync()
+    {
+        await SyncTasksDocumentAsync();
         _build.PrepareFromSpec();
         _coordinator.GoTo(FlowStep.Implement, FlowEntryReason.Next);
     }
@@ -267,7 +389,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private bool CanDraft() => !IsDrafting && !_prompt.IsRunning && !string.IsNullOrWhiteSpace(FeatureDescription)
         && !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath);
 
-    // Has the agent turn the description into specs/<name>/tasks.md, then opens it.
+    // Has the agent turn the description into specs/<name>/tasks.md (a quick spec), then opens it.
     [RelayCommand(CanExecute = nameof(CanDraft))]
     private async Task DraftSpecAsync()
     {
@@ -296,8 +418,8 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             await File.WriteAllTextAsync(target, file.ProposedContent);
             FeatureDescription = string.Empty;
             ShowDescribe = false;
+            await OpenNewSpecAsync(Path.GetDirectoryName(target)!);
             _justDrafted = true;
-            await OpenNewSpecAsync(target);
         }
         catch (Exception ex)
         {
@@ -313,35 +435,51 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         }
     }
 
-    // A blank checklist spec named after the description, opened in the full editor.
+    // A new full spec: requirements.md from the template, with the description as its context,
+    // opened for editing in place.
     [RelayCommand(CanExecute = nameof(CanWriteMyself))]
     private async Task WriteSpecMyselfAsync()
     {
-        var folder = _coordinator.WorkingDirectoryPath;
-        var target = NewSpecPath(folder, FeatureDescription);
+        var specFolder = Path.GetDirectoryName(NewSpecPath(_coordinator.WorkingDirectoryPath, FeatureDescription))!;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            await File.WriteAllTextAsync(target, BlankSpec(FeatureDescription));
+            var spec = SpecFolder.ForFolder(specFolder);
+            Directory.CreateDirectory(specFolder);
+            await File.WriteAllTextAsync(spec.RequirementsPath, RequirementsStarter(spec.Name, FeatureDescription));
             FeatureDescription = string.Empty;
             ShowDescribe = false;
-            await OpenNewSpecAsync(target);
-            EditSpec();
+            await OpenNewSpecAsync(specFolder);
+            if (Workspace is { } ws)
+            {
+                ws.SelectedPhase = ws[SpecPhase.Requirements];
+                ws.SelectedPhase.EditCommand.Execute(null);
+            }
         }
         catch (Exception ex)
         {
             DraftError = $"Couldn't create the spec: {ex.Message}";
         }
+        finally
+        {
+            UpdatePrimary();
+        }
     }
 
     private bool CanWriteMyself() => !IsDrafting && !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath);
 
-    private async Task OpenNewSpecAsync(string path)
+    private async Task OpenNewSpecAsync(string specFolder)
     {
-        await _spec.OpenSpecFileAsync(path);
         RefreshSpecList();
-        SyncSelection();
-        RefreshChecklist();
+        var spec = Specs.FirstOrDefault(o => o.Key == Path.GetFullPath(specFolder))?.Spec ?? SpecFolder.ForFolder(specFolder);
+        await OpenAsync(spec, remember: true);
+    }
+
+    internal static string RequirementsStarter(string name, string description)
+    {
+        var template = SpecTemplates.Requirements(name);
+        var text = description.Trim();
+        const string marker = "<!-- What problem does this solve, and for whom? What exists today? -->";
+        return text.Length == 0 || !template.Contains(marker) ? template : template.Replace(marker, marker + "\n\n" + text);
     }
 
     // specs/<slug>/tasks.md, with -2, -3… when the folder already exists.
@@ -403,17 +541,6 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {description.Trim()}
         """;
 
-    private static string BlankSpec(string description)
-    {
-        var title = string.IsNullOrWhiteSpace(description) ? "New feature" : description.Trim().Split('\n')[0];
-        if (title.Length > 60)
-        {
-            title = title[..60].TrimEnd();
-        }
-
-        return $"# {title}\n\n{description.Trim()}\n\n## Tasks\n\n- [ ] First task\n";
-    }
-
     private void UpdatePrimary()
     {
         FlowPrimaryPulse = false;
@@ -421,7 +548,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             Set("Writing the spec…", null, false);
             FlowInstruction = "The agent is writing your spec.";
-            FlowHelp = "This usually takes a minute or two. You'll see the checklist here when it's done.";
+            FlowHelp = "This usually takes a minute or two. You'll see the tasks here when it's done.";
             return;
         }
 
@@ -429,11 +556,11 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             Set("Draft spec with the agent", DraftSpecCommand, false);
             FlowInstruction = HasSpecs ? "Describe the new feature." : "Describe the feature you want to build.";
-            FlowHelp = "A few sentences is enough. The agent turns it into a checklist you can check and change.";
+            FlowHelp = "A few sentences is enough. The agent turns it into tasks you can check and change, or click Write it myself to start with requirements.";
             return;
         }
 
-        if (!_spec.IsLoaded)
+        if (Workspace is not { } ws)
         {
             Set("Choose a spec", null, false);
             FlowInstruction = "Choose what to build.";
@@ -441,33 +568,115 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             return;
         }
 
-        var name = _spec.OpenSpecDisplayName ?? "this spec";
-        var open = _spec.GetOpenItemTitles().Count;
-        if (open == 0)
+        var name = ws.Spec.Name;
+        var phase = ws.SelectedPhase;
+        var title = phase.Title.ToLowerInvariant();
+        var state = ws.Gate[phase.Phase];
+
+        if (phase.IsEditing)
+        {
+            Set($"Save the {title}", phase.SaveEditCommand, false);
+            FlowInstruction = $"Editing the {title} for {name}.";
+            FlowHelp = "Save when you're done, or Cancel to leave it as it was.";
+            return;
+        }
+
+        if (state.IsLocked)
+        {
+            Set($"Approve the {title} ✓", null, false);
+            FlowInstruction = $"The {title} for {name} has to wait.";
+            FlowHelp = state.LockedReason;
+            return;
+        }
+
+        // Changed tasks still build (the decision in requirements.md: warn, don't block).
+        if (phase.IsTasks && (ws.Kind == SpecKind.SingleDocument || state.Status is PhaseStatus.Approved or PhaseStatus.Changed))
+        {
+            UpdateBuildPrimary(ws, name);
+            return;
+        }
+
+        switch (state.Status)
+        {
+            case PhaseStatus.Missing:
+                Set($"Write the {title} →", phase.WriteFromTemplateCommand, false);
+                FlowInstruction = $"Write the {title} for {name}.";
+                FlowHelp = phase.Purpose;
+                return;
+
+            case PhaseStatus.Draft:
+            case PhaseStatus.Changed:
+                Set($"Approve {title} ✓", phase.ApproveCommand, false);
+                FlowPrimaryPulse = _justDrafted;
+                FlowInstruction = _justDrafted && phase.IsTasks
+                    ? $"Here's the plan for {name}. Does it look right?"
+                    : $"Review the {title} for {name}.";
+                FlowHelp = state.Status == PhaseStatus.Changed
+                    ? "It changed since you approved it. Approve it again when it looks right."
+                    : phase.IsTasks && phase.CoverageText is { } coverage
+                        ? coverage
+                        : phase.Purpose;
+                return;
+        }
+
+        if (phase.NeedsReview)
+        {
+            Set($"Approve {title} again ✓", phase.ApproveCommand, false);
+            FlowInstruction = $"Check the {title} for {name} still fits.";
+            FlowHelp = "An earlier phase changed after you approved this one.";
+            return;
+        }
+
+        if (ws.VisiblePhases.FirstOrDefault(p => p.Phase > phase.Phase) is { } next)
+        {
+            Set($"{next.Title} →", NextPhaseCommand, true);
+            FlowInstruction = $"{phase.Title} approved.";
+            FlowHelp = next.IsMissing ? $"Next, write the {next.Title.ToLowerInvariant()}." : $"Next, review the {next.Title.ToLowerInvariant()}.";
+            return;
+        }
+
+        UpdateBuildPrimary(ws, name);
+    }
+
+    // R2.4: the Tasks phase once approved (or a single-document task list).
+    private void UpdateBuildPrimary(SpecWorkspaceViewModel ws, string name)
+    {
+        var gate = ws.Gate;
+        if (gate.CanBuild)
+        {
+            var open = gate.OpenTaskCount;
+            Set($"Build {open} task{(open == 1 ? "" : "s")} →", BuildCommand, true);
+            FlowPrimaryPulse = _justDrafted;
+            if (IsReworking)
+            {
+                FlowInstruction = "Update the spec, then build again.";
+                FlowHelp = "The highlighted tasks are still open. Click Edit tasks to change them.";
+            }
+            else
+            {
+                FlowInstruction = $"Ready to build {name}.";
+                var tasks = ws[SpecPhase.Tasks];
+                FlowHelp = tasks.NeedsReview
+                    ? "An earlier phase changed after you approved the tasks. Check they still fit, or build anyway."
+                    : tasks.Status == PhaseStatus.Changed
+                        ? "The tasks changed since you approved them. Approve them again, or build anyway."
+                        : $"{open} task{(open == 1 ? " is" : "s are")} left to build.";
+            }
+
+            return;
+        }
+
+        if (gate.TaskCount > 0 && gate.OpenTaskCount == 0)
         {
             Set("Test it →", GoToTestCommand, true);
-            FlowInstruction = $"Every item in {name} is done.";
+            FlowInstruction = $"Every task in {name} is done.";
             FlowHelp = "Continue to test it, or pick another spec.";
             return;
         }
 
-        Set($"Build {open} item{(open == 1 ? "" : "s")} →", BuildCommand, true);
-        FlowPrimaryPulse = _justDrafted;
-        if (IsReworking)
-        {
-            FlowInstruction = "Update the spec, then build again.";
-            FlowHelp = "The highlighted items are still open. Click Edit spec to change them.";
-        }
-        else if (_justDrafted)
-        {
-            FlowInstruction = $"Here's the plan for {name}. Does it look right?";
-            FlowHelp = "Click Edit spec to change anything, or Build when it looks right.";
-        }
-        else
-        {
-            FlowInstruction = $"Check the plan for {name}.";
-            FlowHelp = $"{open} item{(open == 1 ? " is" : "s are")} left to build. Click Edit spec to change it, or Build when it looks right.";
-        }
+        Set("Build", null, false);
+        FlowInstruction = $"{name} has nothing to build yet.";
+        FlowHelp = gate.BuildBlockedReason;
     }
 
     private void Set(string label, ICommand? command, bool navigationOnly)
@@ -478,4 +687,56 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     }
 
     partial void OnFlowHelpChanged(string? value) => FlowStatus = value;
+}
+
+// One entry in the Spec step's picker: the spec's name and a compact phase summary (R1.3).
+public sealed partial class SpecPickerOption : ObservableObject
+{
+    [ObservableProperty]
+    private string summary = string.Empty;
+
+    public SpecPickerOption(SpecFolder spec, GateResult gate)
+    {
+        Spec = spec;
+        Key = SpecStepViewModel.SpecKey(spec);
+        Update(gate);
+    }
+
+    public SpecFolder Spec { get; }
+
+    internal string Key { get; }
+
+    public string Name => Spec.Name;
+
+    // Kept for hosts that bind the picker's text by this name.
+    public string DisplayPath => Name;
+
+    public string FullPath => Spec.FolderPath ?? Spec.TasksPath;
+
+    public void Update(GateResult gate) => Summary = Summarize(gate);
+
+    // "Requirements ✓ · Design ● · Tasks 3/8"; a single document is just "3/8 done".
+    public static string Summarize(GateResult gate)
+    {
+        var tasks = gate.TaskCount > 0 ? $" {gate.DoneTaskCount}/{gate.TaskCount}" : string.Empty;
+        if (gate.Kind == SpecKind.SingleDocument)
+        {
+            return gate.TaskCount > 0 ? $"{gate.DoneTaskCount}/{gate.TaskCount} done" : "No tasks";
+        }
+
+        var parts = gate.Phases
+            .Where(p => p.Status != PhaseStatus.Skipped)
+            .Select(p => SpecPhaseViewModel.PhaseTitle(p.Phase) + " " + Glyph(p.Status) + (p.Phase == SpecPhase.Tasks ? tasks : string.Empty));
+        return (gate.Kind == SpecKind.Quick ? "Quick · " : string.Empty) + string.Join(" · ", parts);
+    }
+
+    public override string ToString() => Name;
+
+    private static string Glyph(PhaseStatus status) => status switch
+    {
+        PhaseStatus.Approved => "✓",
+        PhaseStatus.Changed => "!",
+        PhaseStatus.Draft => "●",
+        _ => "○",
+    };
 }

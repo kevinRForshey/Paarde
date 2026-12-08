@@ -21,7 +21,7 @@ public class SpecGateTests
 
     private void Approve(SpecPhase phase, int minutes = 0, string? text = null)
     {
-        _status.SetApproval(phase, new PhaseApproval(T0.AddMinutes(minutes), SpecContentHash.Compute(text ?? _files[Folder.PathFor(phase)!])));
+        _status.SetApproval(phase, new PhaseApproval(T0.AddMinutes(minutes), SpecContentHash.ComputeFor(phase, text ?? _files[Folder.PathFor(phase)!])));
         MarkExists();
     }
 
@@ -127,12 +127,16 @@ public class SpecGateTests
         Approve(SpecPhase.Tasks, 2);
         File(SpecPhase.Tasks, TasksOpen.Replace("- [ ] T2", "- [x] T2"));
 
+        var ticked = Evaluate();
+        Assert.Equal(PhaseStatus.Approved, ticked[SpecPhase.Tasks].Status);
+        Assert.Equal(1, ticked.OpenTaskCount);
+
+        File(SpecPhase.Tasks, TasksOpen + "- [ ] T4 new\n");
         var gate = Evaluate();
 
         Assert.Equal(PhaseStatus.Changed, gate[SpecPhase.Tasks].Status);
         Assert.False(gate[SpecPhase.Tasks].NeedsReview);
         Assert.True(gate.CanBuild);
-        Assert.Equal(1, gate.OpenTaskCount);
     }
 
     [Fact]

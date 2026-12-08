@@ -123,7 +123,7 @@ public static class SpecGate
             return PhaseStatus.Draft;
         }
 
-        return string.Equals(approval.Sha256, SpecContentHash.Compute(text), StringComparison.OrdinalIgnoreCase)
+        return string.Equals(approval.Sha256, SpecContentHash.ComputeFor(phase, text), StringComparison.OrdinalIgnoreCase)
             ? PhaseStatus.Approved
             : PhaseStatus.Changed;
     }

@@ -153,6 +153,8 @@ public static class ServiceCollectionExtensions
         // its own, not the container's.
         services.AddTransient<ISpecFileWatcher, SpecFileWatcher>();
         services.AddSingleton<Func<ISpecFileWatcher>>(sp => sp.GetRequiredService<ISpecFileWatcher>);
+        services.AddTransient<ISpecFolderWatcher, SpecFolderWatcher>();
+        services.AddSingleton<Func<ISpecFolderWatcher>>(sp => sp.GetRequiredService<ISpecFolderWatcher>);
 
         // ViewModels
         services.AddTransient<SettingsViewModel>();

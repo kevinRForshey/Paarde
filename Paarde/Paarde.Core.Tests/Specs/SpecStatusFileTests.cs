@@ -23,6 +23,17 @@ public class SpecStatusFileTests : IDisposable
     }
 
     [Fact]
+    public void TasksHashIgnoresTickedBoxes()
+    {
+        const string open = "# T\n- [ ] a\n  * [ ] b\n1. [ ] c\n";
+        var ticked = "# T\n- [x] a\n  * [X] b\n1. [x] c\n";
+
+        Assert.Equal(SpecContentHash.ComputeFor(SpecPhase.Tasks, open), SpecContentHash.ComputeFor(SpecPhase.Tasks, ticked));
+        Assert.NotEqual(SpecContentHash.ComputeFor(SpecPhase.Design, open), SpecContentHash.ComputeFor(SpecPhase.Design, ticked));
+        Assert.NotEqual(SpecContentHash.ComputeFor(SpecPhase.Tasks, open), SpecContentHash.ComputeFor(SpecPhase.Tasks, open + "- [ ] d\n"));
+    }
+
+    [Fact]
     public void RoundTripsApprovals()
     {
         var approvedAt = new DateTimeOffset(2026, 12, 8, 14, 3, 0, TimeSpan.Zero);

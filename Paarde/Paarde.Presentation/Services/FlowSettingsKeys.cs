@@ -18,5 +18,9 @@ public static class FlowSettingsKeys
     // string; tokens {slug}, {date}, {run}. Unset = CommitMessageTemplate.DefaultBranchPattern.
     public const string BranchNamePattern = "FlowBranchNamePattern";
 
+    // Dictionary<string, string>: project folder → the spec last open there (its folder, or the
+    // file of a single-document spec). specs/sdd-workflow T10.
+    public const string LastSpecByFolder = "FlowLastSpecByFolder";
+
     public const int DefaultCheckTimeoutSeconds = 300;
 }
