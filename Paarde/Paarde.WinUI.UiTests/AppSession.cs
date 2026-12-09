@@ -79,6 +79,11 @@ public class AppSession : IDisposable
     // header's Explorer link leaves the flow for the tools pages, which brings the pane back.
     public void OpenTools()
     {
+        if (HasExited)
+        {
+            throw new InvalidOperationException("Paarde.WinUI has exited (crashed?), so an earlier test left nothing to drive.");
+        }
+
         if (FindNavItem("History") != null)
         {
             return;
@@ -204,6 +209,18 @@ public class AppSession : IDisposable
 
         _application.Dispose();
         _automation.Dispose();
+
+        // CI sets this so a failed run can print what the app logged before the folder goes.
+        var keepLogsIn = Environment.GetEnvironmentVariable("PAARDE_UITEST_LOGS");
+        var logFolder = Path.Combine(DataFolder, "Logs");
+        if (!string.IsNullOrEmpty(keepLogsIn) && Directory.Exists(logFolder))
+        {
+            var target = Directory.CreateDirectory(Path.Combine(keepLogsIn, $"{GetType().Name}-{Path.GetFileName(DataFolder)}")).FullName;
+            foreach (var logFile in Directory.GetFiles(logFolder))
+            {
+                File.Copy(logFile, Path.Combine(target, Path.GetFileName(logFile)), overwrite: true);
+            }
+        }
 
         // WebView2's helper processes can hold files for a moment after the app exits.
         for (var attempt = 0; attempt < 10 && Directory.Exists(DataFolder); attempt++)

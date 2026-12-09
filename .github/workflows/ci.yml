@@ -161,4 +161,11 @@ jobs:
       # desktop is interactive and nobody else is using it, which is all these tests need.
       - name: Test Paarde.WinUI.UiTests
         timeout-minutes: 10
+        env:
+          PAARDE_UITEST_LOGS: ${{ runner.temp }}/uitest-logs
         run: dotnet test Paarde.WinUI.UiTests/Paarde.WinUI.UiTests.csproj --no-build --configuration Release
+
+      - name: Show Paarde.WinUI.UiTests app logs
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem "${{ runner.temp }}/uitest-logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ }
