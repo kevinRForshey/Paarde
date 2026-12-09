@@ -56,6 +56,26 @@ internal static class PageChecks
     // the window's bottom edge, but nothing should be cut off at the sides.
     public static void AssertControlsFitTheWindowWidth(AppSession app)
     {
+        // Layout can lag a window resize (the session sizes the window just before the first test),
+        // so give it a moment before calling a control cut off.
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        var problems = FindWidthProblems(app);
+        while (problems.Count > 0 && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(250);
+            problems = FindWidthProblems(app);
+        }
+
+        if (problems.Count > 0)
+        {
+            problems.Add(SaveScreenshot(app));
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    private static List<string> FindWidthProblems(AppSession app)
+    {
         var window = app.Window.BoundingRectangle;
         var problems = new List<string>();
 
@@ -85,12 +105,7 @@ internal static class PageChecks
                 .Select(e => $"{e.Properties.ControlType.ValueOrDefault}[{e.Properties.ClassName.ValueOrDefault} \"{e.Properties.Name.ValueOrDefault}\"] x={e.BoundingRectangle.Left}..{e.BoundingRectangle.Right}")));
         }
 
-        if (problems.Count > 0)
-        {
-            problems.Add(SaveScreenshot(app));
-        }
-
-        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        return problems;
     }
 
     // Into PAARDE_UITEST_LOGS (CI uploads it), so a layout failure can be looked at.
