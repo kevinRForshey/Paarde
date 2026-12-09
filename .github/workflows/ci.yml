@@ -147,7 +147,9 @@ jobs:
           @{ SavedWorkingDirectory = ($project | ConvertTo-Json) } | ConvertTo-Json | Set-Content (Join-Path $data "LocalSettings.json")
           $env:LocalSettingsOptions__ApplicationDataFolder = $data
 
-          $exe = Get-ChildItem Paarde.WinUI/bin/Release -Recurse -Filter Paarde.WinUI.exe | Select-Object -First 1
+          # The platform build puts it under bin/<platform>/Release/... (bin/x64/Release on x64).
+          $exe = Get-ChildItem Paarde.WinUI/bin -Recurse -Filter Paarde.WinUI.exe | Where-Object FullName -Match '\\Release\\' | Select-Object -First 1
+          if (-not $exe) { Write-Error "Paarde.WinUI.exe not found under Paarde.WinUI/bin"; exit 1 }
           $app = Start-Process $exe.FullName -ArgumentList "--smoke" -WorkingDirectory $project -PassThru
           $null = $app.Handle  # without a cached handle, ExitCode comes back empty
           $failed = $null
