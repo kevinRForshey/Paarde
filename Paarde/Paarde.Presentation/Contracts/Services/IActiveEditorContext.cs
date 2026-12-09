@@ -21,7 +21,17 @@ public interface IActiveEditorContext
 
     void SetActiveDocument(string? filePath, LspDocumentSymbol? documentSymbols);
 
-    event Action<LspPosition>? NavigationRequested;
+    // The focused editor claims the context, replacing whichever editor held it; navigate is how
+    // RequestNavigation (Go to Symbol's jump) reaches it. Release does nothing unless owner still
+    // holds it, and then clears the caret readout and the document. Owner is the editor host
+    // (each front end's ExplorerFileTabControl), so ownership lives here rather than in a static
+    // on the control.
+    void Claim(object owner, Action<LspPosition> navigate);
 
+    void Release(object owner);
+
+    bool IsOwnedBy(object owner);
+
+    // Moves the owning editor's caret; nothing happens when no editor holds the context.
     void RequestNavigation(LspPosition position);
 }

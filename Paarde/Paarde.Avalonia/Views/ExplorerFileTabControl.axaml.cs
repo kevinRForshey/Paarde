@@ -10,6 +10,7 @@ using Paarde.Avalonia.Controls;
 using Paarde.Avalonia.Helpers;
 using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 
@@ -35,8 +36,6 @@ public partial class ExplorerFileTabControl : UserControl
     // per-page since every open tab gets its own OutlinePanelGrid.
     private readonly ResizablePaneHelper _outlinePaneHelper;
 
-    private static ExplorerFileTabControl? s_activeEditorOwner;
-
     private readonly IActiveEditorContext _activeEditorContext;
 
     public ExplorerFileTabControl()
@@ -46,7 +45,7 @@ public partial class ExplorerFileTabControl : UserControl
         _activeEditorContext = App.GetService<IActiveEditorContext>();
 
         _outlinePaneHelper = new ResizablePaneHelper(OutlinePanelGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.OutlinePanelWidth, defaultWidth: 200);
-        Loaded += async (_, _) => await _outlinePaneHelper.RestoreAsync();
+        Loaded += (_, _) => UiTask.Run(() => _outlinePaneHelper.RestoreAsync(), "ExplorerFileTabControl.Loaded");
         OutlineSplitter.DragCompleted += (_, _) => _outlinePaneHelper.OnSplitterDragCompleted();
 
         // A cross-file jump opens or activates a different tab, which gets a brand-new
@@ -69,13 +68,13 @@ public partial class ExplorerFileTabControl : UserControl
         // Editor itself has no ILlmRunner - this control's DataContext
         // (OpenFileTabViewModel) owns the ghost-text/completion round trip directly now, since
         // both only ever need this one file's own state.
-        Editor.GhostTextRequested += async (_, e) =>
+        Editor.GhostTextRequested += (_, e) => UiTask.Run(async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
                 await tab.RequestGhostTextCompletionAsync(e.TextBeforeCaret, e.TextAfterCaret);
             }
-        };
+        }, "ExplorerFileTabControl.GhostTextRequested");
 
         // A cross-file jump only reflects into Editor.Text once Content's
         // binding runs, so TextChanged is the reliable place to apply a pending caret target -
@@ -88,7 +87,7 @@ public partial class ExplorerFileTabControl : UserControl
         // (cross-file navigation can open or activate a different tab), so they're forwarded up
         // via the same ancestor lookup TutorialDetailControl already uses to reach
         // TutorialViewModel.
-        Editor.GoToDefinitionRequested += async (_, e) =>
+        Editor.GoToDefinitionRequested += (_, e) => UiTask.Run(async () =>
         {
             if (DataContext is not OpenFileTabViewModel tab || this.FindAncestorOfType<ExplorerView>()?.ViewModel is not { } explorerViewModel)
             {
@@ -97,9 +96,9 @@ public partial class ExplorerFileTabControl : UserControl
 
             await explorerViewModel.GoToDefinitionAsync(tab.FilePath, e.Position);
             ApplyPendingCaretTarget();
-        };
+        }, "ExplorerFileTabControl.GoToDefinitionRequested");
 
-        Editor.FindReferencesRequested += async (_, e) =>
+        Editor.FindReferencesRequested += (_, e) => UiTask.Run(async () =>
         {
             if (DataContext is not OpenFileTabViewModel tab || this.FindAncestorOfType<ExplorerView>()?.ViewModel is not { } explorerViewModel)
             {
@@ -108,41 +107,41 @@ public partial class ExplorerFileTabControl : UserControl
 
             var locations = await explorerViewModel.FindReferencesAsync(tab.FilePath, e.Position);
             ShowReferencesFlyout(locations);
-        };
+        }, "ExplorerFileTabControl.FindReferencesRequested");
 
         // Same "Editor just reports, ViewModel decides" split as
         // GhostTextRequested above - the round trip here hits the language server directly rather
         // than ILlmRunner. CompletionItems is bound in XAML now, so there's nothing to assign back
         // imperatively once the request completes.
-        Editor.CompletionRequested += async (_, e) =>
+        Editor.CompletionRequested += (_, e) => UiTask.Run(async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
                 await tab.RequestCompletionAsync(e.Position);
             }
-        };
+        }, "ExplorerFileTabControl.CompletionRequested");
 
         // Same "Editor just reports, ViewModel decides" split as
         // GhostTextRequested/CompletionRequested above - DocumentSymbols is bound in XAML, so there's
         // nothing to assign back imperatively once the request completes.
-        Editor.DocumentSymbolsRequested += async (_, _) =>
+        Editor.DocumentSymbolsRequested += (_, _) => UiTask.Run(async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
                 await tab.RequestDocumentSymbolsAsync();
             }
-        };
+        }, "ExplorerFileTabControl.DocumentSymbolsRequested");
 
         // Same "Editor just reports, ViewModel decides" split as
         // CompletionRequested above - HoverSuggestion is bound in XAML, so there's nothing to
         // assign back imperatively once the request completes.
-        Editor.HoverRequested += async (_, e) =>
+        Editor.HoverRequested += (_, e) => UiTask.Run(async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
                 await tab.RequestHoverAsync(e.Position);
             }
-        };
+        }, "ExplorerFileTabControl.HoverRequested");
 
         // The editor that last had focus owns IActiveEditorContext (the status bar's caret readout,
         // Go to Symbol's outline and jump), same as Paarde.WinUI's ExplorerFileTabControl. Losing
@@ -154,14 +153,14 @@ public partial class ExplorerFileTabControl : UserControl
         var textArea = Editor.TextArea;
         Editor.PropertyChanged += (_, e) =>
         {
-            if (e.Property == CodeEditor.CaretPositionProperty && textArea.IsFocused && s_activeEditorOwner == this)
+            if (e.Property == CodeEditor.CaretPositionProperty && textArea.IsFocused && _activeEditorContext.IsOwnedBy(this))
             {
                 _activeEditorContext.SetCaretPosition(Editor.CaretPosition);
             }
 
             // DocumentSymbols is re-reported on every settled-edit refresh (T3's debounce) so the
             // symbol picker never filters against a stale outline.
-            if (e.Property == CodeEditor.DocumentSymbolsProperty && s_activeEditorOwner == this && DataContext is OpenFileTabViewModel tab)
+            if (e.Property == CodeEditor.DocumentSymbolsProperty && _activeEditorContext.IsOwnedBy(this) && DataContext is OpenFileTabViewModel tab)
             {
                 _activeEditorContext.SetActiveDocument(tab.FilePath, Editor.DocumentSymbols);
             }
@@ -169,7 +168,7 @@ public partial class ExplorerFileTabControl : UserControl
         textArea.GotFocus += (_, _) => TakeActiveEditor();
         textArea.LostFocus += (_, _) =>
         {
-            if (s_activeEditorOwner == this)
+            if (_activeEditorContext.IsOwnedBy(this))
             {
                 _activeEditorContext.SetCaretPosition(null);
             }
@@ -205,29 +204,12 @@ public partial class ExplorerFileTabControl : UserControl
 
     private void TakeActiveEditor()
     {
-        if (s_activeEditorOwner != this)
-        {
-            s_activeEditorOwner?.ReleaseActiveEditor();
-            s_activeEditorOwner = this;
-            _activeEditorContext.NavigationRequested += JumpCaretTo;
-        }
-
+        _activeEditorContext.Claim(this, JumpCaretTo);
         _activeEditorContext.SetCaretPosition(Editor.CaretPosition);
         _activeEditorContext.SetActiveDocument((DataContext as OpenFileTabViewModel)?.FilePath, Editor.DocumentSymbols);
     }
 
-    private void ReleaseActiveEditor()
-    {
-        if (s_activeEditorOwner != this)
-        {
-            return;
-        }
-
-        s_activeEditorOwner = null;
-        _activeEditorContext.NavigationRequested -= JumpCaretTo;
-        _activeEditorContext.SetCaretPosition(null);
-        _activeEditorContext.SetActiveDocument(null, null);
-    }
+    private void ReleaseActiveEditor() => _activeEditorContext.Release(this);
 
     private void ShowReferencesFlyout(IReadOnlyList<LspLocation> locations)
     {

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 
 using Paarde.Avalonia.Helpers;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 
 namespace Paarde.Avalonia.Views;
@@ -31,7 +32,7 @@ public partial class ReviewPanelControl : UserControl
         InitializeComponent();
 
         _paneHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.ReviewFileListWidth, defaultWidth: 280);
-        Loaded += async (_, _) => await _paneHelper.RestoreAsync();
+        Loaded += (_, _) => UiTask.Run(() => _paneHelper.RestoreAsync(), "ReviewPanelControl.Loaded");
         FileListSplitter.DragCompleted += (_, _) => _paneHelper.OnSplitterDragCompleted();
     }
 }

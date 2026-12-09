@@ -182,7 +182,7 @@ public partial class ShellView : UserControl
 
     // Up/Down move QuickOpenResultsList's own selection (which SelectedResult is two-way
     // bound to) rather than touching the view model directly - same "code-behind moves the
-    // ListBox, not the VM property" shape PromptView.axaml.cs's MoveMentionSelection already uses.
+    // ListBox, not the VM property" shape PromptMentionInput's mention list already uses.
     private void OnQuickOpenQueryBoxKeyDown(object? sender, KeyEventArgs e)
     {
         switch (e.Key)

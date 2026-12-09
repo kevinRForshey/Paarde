@@ -8,8 +8,9 @@ using Avalonia.Threading;
 using FluentAvalonia.UI.Controls;
 
 using Paarde.Avalonia.Helpers;
-using Paarde.Presentation.Models;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
+using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 
@@ -70,13 +71,13 @@ public partial class ExplorerView : UserControl
         // UX pass: narrower default so the editor gets more width on first run - only affects
         // users with no saved width yet; TreeSplitter stays fully resizable either way.
         _paneHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.ExplorerTreeWidth, defaultWidth: 220);
-        Loaded += async (_, _) => await _paneHelper.RestoreAsync();
+        Loaded += (_, _) => UiTask.Run(() => _paneHelper.RestoreAsync(), "ExplorerView.Loaded");
         TreeSplitter.DragCompleted += (_, _) => _paneHelper.OnSplitterDragCompleted();
 
-        Loaded += async (_, _) => await InitializeAssistantPanelHelperAsync();
+        Loaded += (_, _) => UiTask.Run(() => InitializeAssistantPanelHelperAsync(), "ExplorerView.Loaded");
         AssistantPanelSplitter.DragCompleted += (_, _) => _assistantPanelHelper?.OnSplitterDragCompleted();
 
-        Loaded += async (_, _) => await InitializeSplitGroupHelperAsync();
+        Loaded += (_, _) => UiTask.Run(() => InitializeSplitGroupHelperAsync(), "ExplorerView.Loaded");
         SplitGroupSplitter.DragCompleted += (_, _) => _splitGroupHelper?.OnSplitterDragCompleted();
 
         ViewModel.ZenModeToggled += OnZenModeToggled;

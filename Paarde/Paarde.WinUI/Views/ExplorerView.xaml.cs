@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
@@ -65,7 +66,7 @@ public sealed partial class ExplorerView : Page
         _splitGroupHelper.AttachSplitter(SplitGroupSplitter);
         AssistantPanelSplitter.AddHandler(ManipulationCompletedEvent, new ManipulationCompletedEventHandler((_, _) => _assistantPanelHelper?.OnSplitterDragCompleted()), handledEventsToo: true);
 
-        Loaded += async (_, _) =>
+        Loaded += (_, _) => UiTask.Run(async () =>
         {
             await _paneHelper.RestoreAsync();
             await InitializeAssistantPanelHelperAsync();
@@ -76,7 +77,7 @@ public sealed partial class ExplorerView : Page
             {
                 _splitGroupHelper.Collapse();
             }
-        };
+        }, "ExplorerView.Loaded");
 
         AttachFileTab(PrimaryFileTab);
 

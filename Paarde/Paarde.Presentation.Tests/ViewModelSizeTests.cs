@@ -10,7 +10,6 @@ public class ViewModelSizeTests
 
     private static readonly Dictionary<string, int> KnownLarge = new(StringComparer.Ordinal)
     {
-        ["SpecTodoViewModel.cs"] = 1538,
         ["PromptViewModel.cs"] = 925,
         ["TutorialViewModel.cs"] = 841,
         ["SpecStepViewModel.cs"] = 837,

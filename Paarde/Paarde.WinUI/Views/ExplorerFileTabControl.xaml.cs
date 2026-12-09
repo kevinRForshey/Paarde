@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Paarde.Core.Models;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.WinUI.Controls;
@@ -22,12 +23,6 @@ public sealed partial class ExplorerFileTabControl : UserControl
     {
         public override string ToString() => DisplayText;
     }
-
-    // specs/ide-workbench-shell R3.5 / editor-intelligence R7: the editor that last had focus owns
-    // IActiveEditorContext (the status bar's caret readout, Go to Symbol's outline and jump). Losing
-    // focus only clears the caret readout, because opening Go to Symbol from inside the editor moves
-    // focus to the popup before the pick is made. Paarde.Avalonia's ExplorerFileTabControl does the same.
-    private static ExplorerFileTabControl? s_activeEditorOwner;
 
     private readonly IActiveEditorContext _activeEditorContext;
     private readonly ResizablePaneHelper _outlinePaneHelper;
@@ -68,13 +63,13 @@ public sealed partial class ExplorerFileTabControl : UserControl
         _documentSymbolsTimer = DispatcherQueue.CreateTimer();
         _documentSymbolsTimer.Interval = TimeSpan.FromMilliseconds(400);
         _documentSymbolsTimer.IsRepeating = false;
-        _documentSymbolsTimer.Tick += async (_, _) =>
+        _documentSymbolsTimer.Tick += (_, _) => UiTask.Run(async () =>
         {
             if (ViewModel is { } tab)
             {
                 await tab.RequestDocumentSymbolsAsync();
             }
-        };
+        }, "ExplorerFileTabControl.Tick");
 
         Editor.TextEdited += OnEditorTextEdited;
         Editor.DiffHunkActionRequested += (_, e) => ViewModel?.PendingChange?.SetDiffHunkSelection(e.Hunk, e.Accept);
@@ -88,14 +83,14 @@ public sealed partial class ExplorerFileTabControl : UserControl
         };
         Editor.EditorLostFocus += (_, _) =>
         {
-            if (s_activeEditorOwner == this)
+            if (_activeEditorContext.IsOwnedBy(this))
             {
                 _activeEditorContext.SetCaretPosition(null);
             }
         };
         Editor.RegisterPropertyChangedCallback(CodeEditor.CaretPositionProperty, (_, _) =>
         {
-            if (Editor.HasEditorFocus && s_activeEditorOwner == this)
+            if (Editor.HasEditorFocus && _activeEditorContext.IsOwnedBy(this))
             {
                 _activeEditorContext.SetCaretPosition(Editor.CaretPosition);
             }
@@ -138,14 +133,14 @@ public sealed partial class ExplorerFileTabControl : UserControl
             return tab.HoverSuggestion;
         };
 
-        Loaded += async (_, _) =>
+        Loaded += (_, _) => UiTask.Run(async () =>
         {
             await _outlinePaneHelper.RestoreAsync();
             if (App.MainWindow is { } window)
             {
                 window.Activated += OnWindowActivated;
             }
-        };
+        }, "ExplorerFileTabControl.Loaded");
         Unloaded += (_, _) =>
         {
             if (App.MainWindow is { } window)
@@ -184,7 +179,7 @@ public sealed partial class ExplorerFileTabControl : UserControl
         if (tab is null)
         {
             Editor.ClearDocument();
-            if (s_activeEditorOwner == this)
+            if (_activeEditorContext.IsOwnedBy(this))
             {
                 _activeEditorContext.SetActiveDocument(null, null);
             }
@@ -206,7 +201,7 @@ public sealed partial class ExplorerFileTabControl : UserControl
             _ = tab.RequestDocumentSymbolsAsync();
         }
 
-        if (s_activeEditorOwner == this)
+        if (_activeEditorContext.IsOwnedBy(this))
         {
             _activeEditorContext.SetActiveDocument(tab.FilePath, tab.DocumentSymbols);
         }
@@ -275,7 +270,7 @@ public sealed partial class ExplorerFileTabControl : UserControl
 
             case nameof(OpenFileTabViewModel.DocumentSymbols):
                 // Go to Symbol never filters a stale outline.
-                if (s_activeEditorOwner == this)
+                if (_activeEditorContext.IsOwnedBy(this))
                 {
                     _activeEditorContext.SetActiveDocument(tab.FilePath, tab.DocumentSymbols);
                 }
@@ -415,31 +410,18 @@ public sealed partial class ExplorerFileTabControl : UserControl
     // Go to Symbol only ever jumps within the focused file.
     private void JumpCaretTo(LspPosition position) => Editor.RevealPosition(position, focus: true);
 
+    // specs/ide-workbench-shell R3.5 / editor-intelligence R7: the editor that last had focus owns
+    // IActiveEditorContext (the status bar's caret readout, Go to Symbol's outline and jump). Losing
+    // focus only clears the caret readout, because opening Go to Symbol from inside the editor moves
+    // focus to the popup before the pick is made. Paarde.Avalonia's ExplorerFileTabControl does the same.
     private void TakeActiveEditor()
     {
-        if (s_activeEditorOwner != this)
-        {
-            s_activeEditorOwner?.ReleaseActiveEditor();
-            s_activeEditorOwner = this;
-            _activeEditorContext.NavigationRequested += JumpCaretTo;
-        }
-
+        _activeEditorContext.Claim(this, JumpCaretTo);
         _activeEditorContext.SetCaretPosition(Editor.CaretPosition);
         _activeEditorContext.SetActiveDocument(ViewModel?.FilePath, ViewModel?.DocumentSymbols);
     }
 
-    private void ReleaseActiveEditor()
-    {
-        if (s_activeEditorOwner != this)
-        {
-            return;
-        }
-
-        s_activeEditorOwner = null;
-        _activeEditorContext.NavigationRequested -= JumpCaretTo;
-        _activeEditorContext.SetCaretPosition(null);
-        _activeEditorContext.SetActiveDocument(null, null);
-    }
+    private void ReleaseActiveEditor() => _activeEditorContext.Release(this);
 
     // F31.6 finding: after the window is deactivated and reactivated, XAML focus is back on the
     // WebView2 but keystrokes can fail to reach the page. Pushing focus back in fixes it.

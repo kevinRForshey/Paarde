@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.WinUI.Helpers;
@@ -42,6 +43,6 @@ public sealed partial class ReviewPanelControl : UserControl
 
         _paneHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.ReviewFileListWidth, defaultWidth: 280);
         _paneHelper.AttachSplitter(FileListSplitter);
-        Loaded += async (_, _) => await _paneHelper.RestoreAsync();
+        Loaded += (_, _) => UiTask.Run(() => _paneHelper.RestoreAsync(), "ReviewPanelControl.Loaded");
     }
 }

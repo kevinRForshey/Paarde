@@ -55,15 +55,15 @@
             </ToggleButton>
             <StackPanel Grid.Column="1" Margin="12,0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <ui:SymbolIcon Symbol="Folder" FontSize="14" Opacity="0.75" />
-                <TextBlock Text="{Binding SpecFolderPath}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                           ToolTip.Tip="{Binding SpecFolderPath}" AutomationProperties.Name="Spec folder" />
+                <TextBlock Text="{Binding Files.SpecFolderPath}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip.Tip="{Binding Files.SpecFolderPath}" AutomationProperties.Name="Spec folder" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                <Button Content="Choose Folder…" Command="{Binding ChooseSpecFolderCommand}"
+                <Button Content="Choose Folder…" Command="{Binding Files.ChooseSpecFolderCommand}"
                         ToolTip.Tip="List every Markdown file in a folder and its subfolders" />
-                <Button Content="Use Working Directory" Command="{Binding UseWorkingDirectoryFolderCommand}"
-                        IsVisible="{Binding HasCustomSpecFolder}" />
-                <Button Content="Browse…" Command="{Binding BrowseCommand}"
+                <Button Content="Use Working Directory" Command="{Binding Files.UseWorkingDirectoryFolderCommand}"
+                        IsVisible="{Binding Files.HasCustomSpecFolder}" />
+                <Button Content="Browse…" Command="{Binding Files.BrowseCommand}"
                         ToolTip.Tip="Open any Markdown file as a spec" />
                 <Button Content="Open in Explorer" Command="{Binding OpenInExplorerCommand}" />
                 <ToggleButton IsChecked="{Binding ShowDocument}" ToolTip.Tip="Show or hide the spec document beside its checklist"
@@ -80,20 +80,20 @@
         <!-- Spec files -->
         <Border Grid.Column="0" Classes="pane" Name="SpecFilesPane" IsVisible="{Binding ShowSpecFiles}">
             <Grid RowDefinitions="Auto,Auto,*" Margin="8">
-                <TextBox Grid.Row="0" Watermark="Filter files…" Text="{Binding SpecFileFilter}"
+                <TextBox Grid.Row="0" Watermark="Filter files…" Text="{Binding Files.SpecFileFilter}"
                          AutomationProperties.Name="Filter spec files" />
                 <Grid Grid.Row="1" Margin="2,6,0,4" ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0" Text="{Binding SpecFileCountText}" FontSize="12" Opacity="0.75"
+                    <TextBlock Grid.Column="0" Text="{Binding Files.SpecFileCountText}" FontSize="12" Opacity="0.75"
                                VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Command="{Binding RefreshSpecFilesCommand}" Padding="6,2"
+                    <Button Grid.Column="1" Command="{Binding Files.RefreshSpecFilesCommand}" Padding="6,2"
                             ToolTip.Tip="Look for new or removed files" AutomationProperties.Name="Refresh spec files">
                         <ui:SymbolIcon Symbol="Refresh" FontSize="12" />
                     </Button>
                 </Grid>
                 <TreeView Grid.Row="2" Name="SpecFilesTree"
                           AutomationProperties.Name="Spec files"
-                          ItemsSource="{Binding SpecTree}"
-                          SelectedItem="{Binding SelectedSpecNode}">
+                          ItemsSource="{Binding Files.SpecTree}"
+                          SelectedItem="{Binding Files.SelectedSpecNode}">
                     <TreeView.ItemTemplate>
                         <TreeDataTemplate x:DataType="vm:SpecFileNodeViewModel" ItemsSource="{Binding Children}">
                             <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding ToolTip}">
@@ -113,9 +113,9 @@
         <Grid Grid.Column="2" Margin="8,0,0,0" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
         <!-- Progress (R3.7) -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" IsVisible="{Binding HasDocument}">
-            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
+            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Value="{Binding Checklist.ProgressPercent}"
                          VerticalAlignment="Center" AutomationProperties.Name="Progress" />
-            <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding ProgressText}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding Checklist.ProgressText}" VerticalAlignment="Center" />
         </Grid>
 
         <!-- Toolbar -->
@@ -132,26 +132,26 @@
                 <Button Content="Reload" Command="{Binding ReloadCommand}" />
                 <CheckBox Content="Auto-save" IsChecked="{Binding AutoSave}" VerticalAlignment="Center" />
                 <Border Width="1" Height="24" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                <Button Content="Add" Command="{Binding AddItemCommand}" ToolTip.Tip="Add an item after the selection" />
-                <Button Content="Add Child" Command="{Binding AddChildCommand}" />
-                <Button Content="Edit" Command="{Binding EditItemCommand}" ToolTip.Tip="Edit (F2)" />
-                <Button Content="Delete" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete (Del)" />
+                <Button Content="Add" Command="{Binding Checklist.AddItemCommand}" ToolTip.Tip="Add an item after the selection" />
+                <Button Content="Add Child" Command="{Binding Checklist.AddChildCommand}" />
+                <Button Content="Edit" Command="{Binding Checklist.EditItemCommand}" ToolTip.Tip="Edit (F2)" />
+                <Button Content="Delete" Command="{Binding Checklist.DeleteCommand}" ToolTip.Tip="Delete (Del)" />
                 <Border Width="1" Height="24" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                <Button Content="↑" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up" />
-                <Button Content="↓" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down" />
-                <Button Content="→" Command="{Binding IndentCommand}" ToolTip.Tip="Indent (Tab)" AutomationProperties.Name="Indent" />
-                <Button Content="←" Command="{Binding OutdentCommand}" ToolTip.Tip="Outdent (Shift+Tab)" AutomationProperties.Name="Outdent" />
-                <Button Content="Expand All" Command="{Binding ExpandAllCommand}" />
-                <Button Content="Collapse All" Command="{Binding CollapseAllCommand}" />
+                <Button Content="↑" Command="{Binding Checklist.MoveUpCommand}" ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up" />
+                <Button Content="↓" Command="{Binding Checklist.MoveDownCommand}" ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down" />
+                <Button Content="→" Command="{Binding Checklist.IndentCommand}" ToolTip.Tip="Indent (Tab)" AutomationProperties.Name="Indent" />
+                <Button Content="←" Command="{Binding Checklist.OutdentCommand}" ToolTip.Tip="Outdent (Shift+Tab)" AutomationProperties.Name="Outdent" />
+                <Button Content="Expand All" Command="{Binding Checklist.ExpandAllCommand}" />
+                <Button Content="Collapse All" Command="{Binding Checklist.CollapseAllCommand}" />
             </WrapPanel>
             <WrapPanel Classes="toolbar">
-                <RadioButton GroupName="SpecTodoView" Content="Hierarchy" IsChecked="{Binding IsHierarchyView}" />
-                <RadioButton GroupName="SpecTodoView" Content="By Kind" IsChecked="{Binding IsByKindView}" />
+                <RadioButton GroupName="SpecTodoView" Content="Hierarchy" IsChecked="{Binding Checklist.IsHierarchyView}" />
+                <RadioButton GroupName="SpecTodoView" Content="By Kind" IsChecked="{Binding Checklist.IsByKindView}" />
                 <Border Width="1" Height="24" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                <RadioButton GroupName="SpecTodoFilter" Content="All" IsChecked="{Binding IsFilterAll}" />
-                <RadioButton GroupName="SpecTodoFilter" Content="Open" IsChecked="{Binding IsFilterOpen}" />
-                <RadioButton GroupName="SpecTodoFilter" Content="Done" IsChecked="{Binding IsFilterDone}" />
-                <TextBox Width="240" Watermark="Search titles and kinds…" Text="{Binding SearchText}"
+                <RadioButton GroupName="SpecTodoFilter" Content="All" IsChecked="{Binding Checklist.IsFilterAll}" />
+                <RadioButton GroupName="SpecTodoFilter" Content="Open" IsChecked="{Binding Checklist.IsFilterOpen}" />
+                <RadioButton GroupName="SpecTodoFilter" Content="Done" IsChecked="{Binding Checklist.IsFilterDone}" />
+                <TextBox Width="240" Watermark="Search titles and kinds…" Text="{Binding Checklist.SearchText}"
                          AutomationProperties.Name="Search" />
             </WrapPanel>
         </StackPanel>
@@ -195,24 +195,24 @@
         <TreeView Grid.Column="0"
                   Name="ItemsTree"
                   AutomationProperties.Name="Spec items"
-                  ItemsSource="{Binding RootItems}"
-                  SelectedItem="{Binding SelectedItem}"
+                  ItemsSource="{Binding Checklist.RootItems}"
+                  SelectedItem="{Binding Checklist.SelectedItem}"
                   IsVisible="{Binding HasDocument}"
                   DoubleTapped="OnItemsTreeDoubleTapped">
             <TreeView.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="Mark Done" Command="{Binding MarkDoneCommand}" />
-                    <MenuItem Header="Mark Not Done" Command="{Binding MarkNotDoneCommand}" />
+                    <MenuItem Header="Mark Done" Command="{Binding Checklist.MarkDoneCommand}" />
+                    <MenuItem Header="Mark Not Done" Command="{Binding Checklist.MarkNotDoneCommand}" />
                     <Separator />
-                    <MenuItem Header="Add Item" Command="{Binding AddItemCommand}" />
-                    <MenuItem Header="Add Child" Command="{Binding AddChildCommand}" />
-                    <MenuItem Header="Edit" InputGesture="F2" Command="{Binding EditItemCommand}" />
-                    <MenuItem Header="Delete" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+                    <MenuItem Header="Add Item" Command="{Binding Checklist.AddItemCommand}" />
+                    <MenuItem Header="Add Child" Command="{Binding Checklist.AddChildCommand}" />
+                    <MenuItem Header="Edit" InputGesture="F2" Command="{Binding Checklist.EditItemCommand}" />
+                    <MenuItem Header="Delete" InputGesture="Delete" Command="{Binding Checklist.DeleteCommand}" />
                     <Separator />
-                    <MenuItem Header="Move Up" InputGesture="Alt+Up" Command="{Binding MoveUpCommand}" />
-                    <MenuItem Header="Move Down" InputGesture="Alt+Down" Command="{Binding MoveDownCommand}" />
-                    <MenuItem Header="Indent" InputGesture="Tab" Command="{Binding IndentCommand}" />
-                    <MenuItem Header="Outdent" InputGesture="Shift+Tab" Command="{Binding OutdentCommand}" />
+                    <MenuItem Header="Move Up" InputGesture="Alt+Up" Command="{Binding Checklist.MoveUpCommand}" />
+                    <MenuItem Header="Move Down" InputGesture="Alt+Down" Command="{Binding Checklist.MoveDownCommand}" />
+                    <MenuItem Header="Indent" InputGesture="Tab" Command="{Binding Checklist.IndentCommand}" />
+                    <MenuItem Header="Outdent" InputGesture="Shift+Tab" Command="{Binding Checklist.OutdentCommand}" />
                     <Separator />
                     <MenuItem Header="Open in Explorer" InputGesture="Enter" Command="{Binding OpenItemInExplorerCommand}" />
                 </ContextMenu>
@@ -267,7 +267,7 @@
                 <ScrollViewer Grid.Row="1" Padding="12,0,12,12" IsVisible="{Binding !DocumentAsSource}"
                               HorizontalScrollBarVisibility="Disabled">
                     <controls:MarkdownDocumentView Blocks="{Binding DocumentBlocks}"
-                                                   HighlightLine="{Binding SelectedSourceLine}"
+                                                   HighlightLine="{Binding Checklist.SelectedSourceLine}"
                                                    AutomationProperties.Name="Spec document" />
                 </ScrollViewer>
                 <TextBox Grid.Row="1" Margin="8,0,8,8" IsVisible="{Binding DocumentAsSource}"
@@ -287,8 +287,8 @@
                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
-                IsVisible="{Binding IsEditorOpen}">
-            <Grid DataContext="{Binding Editor}" x:DataType="vm:SpecTodoItemEditorViewModel"
+                IsVisible="{Binding Checklist.IsEditorOpen}">
+            <Grid DataContext="{Binding Checklist.Editor}" x:DataType="vm:SpecTodoItemEditorViewModel"
                   ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
                 <TextBlock Grid.Column="0" Text="{Binding Heading}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <TextBox Grid.Column="1" Name="EditorTitleBox" Text="{Binding Title}" Watermark="Title"

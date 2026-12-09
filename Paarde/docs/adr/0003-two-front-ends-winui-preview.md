@@ -23,5 +23,5 @@ views for that work (tasks W1–W4 in `specs/sdd-workflow/tasks.md`) aren't done
 - Release notes are honest about which download has the full workflow.
 - Windows users who want everything use the Avalonia build, which also runs on Windows.
 - The preview label comes off when W1–W4 are done and verified on Windows.
-- Warnings-as-errors doesn't apply to the WinUI projects yet ([ADR 6](0006-error-handling-policy.md)),
-  because they can't be built from the Linux machine that most changes are made on.
+- Warnings-as-errors applies to the WinUI projects too ([ADR 6](0006-error-handling-policy.md)).
+  They can't be built on Linux, so a WinUI warning shows up in the Windows CI job, not locally.

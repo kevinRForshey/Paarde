@@ -5,7 +5,7 @@ namespace Paarde.Presentation.Tests;
 // docs/adr/0006: scans the app's source (Core, Presentation, Avalonia and WinUI) for the two
 // patterns the policy restricts, so it doesn't rely on code review alone:
 //   - every `async void` method wraps its whole body in try/catch (an escaping exception would
-//     crash the app);
+//     crash the app), and no event is subscribed with an async lambda (UiTask.Run instead);
 //   - every broad catch (`catch (Exception)` with no `when` filter, or a bare `catch`) has a
 //     comment directly above it or as its first line, saying why it's broad.
 public partial class ErrorHandlingPolicyTests
@@ -14,6 +14,10 @@ public partial class ErrorHandlingPolicyTests
 
     [GeneratedRegex(@"\basync\s+void\s+\w+\s*\(")]
     private static partial Regex AsyncVoid();
+
+    // `x += async (s, e) => ...` is an async void with no place for the guard.
+    [GeneratedRegex(@"\+=\s*async\b")]
+    private static partial Regex AsyncLambdaHandler();
 
     [GeneratedRegex(@"^\s*catch\s*(\(\s*(System\.)?Exception(\s+\w+)?\s*\))?\s*$")]
     private static partial Regex BroadCatch();
@@ -34,6 +38,24 @@ public partial class ErrorHandlingPolicyTests
                 if (!BodyStartsWithTry(lines, i))
                 {
                     hits.Add($"{file}:{i + 1}: {lines[i].Trim()}");
+                }
+            }
+        }
+
+        Assert.True(hits.Count == 0, "ADR 6 violations:\n" + string.Join("\n", hits));
+    }
+
+    [Fact]
+    public void EventHandlers_AreNeverAsyncLambdas()
+    {
+        var hits = new List<string>();
+        foreach (var (file, lines) in Sources())
+        {
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (!IsComment(lines[i]) && AsyncLambdaHandler().IsMatch(lines[i]))
+                {
+                    hits.Add($"{file}:{i + 1}: {lines[i].Trim()} (use UiTask.Run or a named handler)");
                 }
             }
         }

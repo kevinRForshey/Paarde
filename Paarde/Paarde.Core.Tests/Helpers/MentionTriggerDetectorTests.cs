@@ -59,4 +59,26 @@ public class MentionTriggerDetectorTests
 
         Assert.Equal(new MentionTrigger(TriggerStart: 0, Query: "foo"), trigger);
     }
+
+    [Fact]
+    public void Insert_ReplacesTheTypedQueryAndPutsTheCaretAfterIt()
+    {
+        var text = "look at @Pro and more";
+        var trigger = MentionTriggerDetector.FindActiveTrigger(text, 12)!.Value;
+
+        var (result, caret) = MentionTriggerDetector.Insert(text, 12, trigger, "src/Program.cs");
+
+        Assert.Equal("look at @src/Program.cs  and more", result);
+        Assert.Equal(24, caret);
+    }
+
+    [Theory]
+    [InlineData(-1, 1, 3, 0)]
+    [InlineData(-1, -1, 3, 2)]
+    [InlineData(2, 1, 3, 0)]
+    [InlineData(0, -1, 3, 2)]
+    [InlineData(1, 1, 3, 2)]
+    [InlineData(0, 1, 0, -1)]
+    public void MoveSelection_WrapsAtBothEnds(int selected, int delta, int count, int expected) =>
+        Assert.Equal(expected, MentionTriggerDetector.MoveSelection(selected, delta, count));
 }

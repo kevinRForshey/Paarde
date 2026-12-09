@@ -286,4 +286,64 @@ public class OpenFileTabViewModelTests : IDisposable
         Assert.False(sut.CanSplitRight);
         Assert.False(sut.RequestSplitRightCommand.CanExecute(null));
     }
+
+    // A slow answer to an older request must not overwrite a newer one (the editor fires these
+    // on every keystroke/hover pause).
+    [Fact]
+    public async Task Hover_AStaleAnswer_IsDropped()
+    {
+        var sut = CreateSut("a.cs", "x");
+        var first = new TaskCompletionSource<LspHover?>();
+        CancellationToken firstToken = default;
+        _languageServerSessionManager.HoverHandler = token =>
+        {
+            firstToken = token;
+            return first.Task;
+        };
+        var stale = sut.RequestHoverAsync(new LspPosition(0, 0));
+
+        _languageServerSessionManager.HoverHandler = _ => Task.FromResult<LspHover?>(new LspHover("new", null));
+        await sut.RequestHoverAsync(new LspPosition(1, 0));
+        Assert.True(firstToken.IsCancellationRequested);
+
+        first.SetResult(new LspHover("old", null));
+        await stale;
+        Assert.Equal("new", sut.HoverSuggestion?.Contents);
+    }
+
+    [Fact]
+    public async Task Completion_AStaleAnswer_IsDropped()
+    {
+        var sut = CreateSut("a.cs", "x");
+        var first = new TaskCompletionSource<IReadOnlyList<LspCompletionItem>>();
+        _languageServerSessionManager.CompletionHandler = _ => first.Task;
+        var stale = sut.RequestCompletionAsync(new LspPosition(0, 0));
+
+        _languageServerSessionManager.CompletionHandler = _ => Task.FromResult<IReadOnlyList<LspCompletionItem>>([new LspCompletionItem("new", null, null, null)]);
+        await sut.RequestCompletionAsync(new LspPosition(0, 1));
+
+        first.SetResult([new LspCompletionItem("old", null, null, null)]);
+        await stale;
+        Assert.Equal("new", Assert.Single(sut.CompletionItems!).Label);
+    }
+
+    [Fact]
+    public async Task DocumentSymbols_ACancelledRequest_IsNotAFailure_AndKeepsTheNewerOutline()
+    {
+        var sut = CreateSut("a.cs", "x");
+        var range = new LspRange(new LspPosition(0, 0), new LspPosition(0, 1));
+        var newer = new LspDocumentSymbol("new", default, range, range, []);
+        _languageServerSessionManager.DocumentSymbolsHandler = async token =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return null;
+        };
+        var stale = sut.RequestDocumentSymbolsAsync();
+
+        _languageServerSessionManager.DocumentSymbolsHandler = _ => Task.FromResult<LspDocumentSymbol?>(newer);
+        await sut.RequestDocumentSymbolsAsync();
+        await stale;
+
+        Assert.Same(newer, sut.DocumentSymbols);
+    }
 }
