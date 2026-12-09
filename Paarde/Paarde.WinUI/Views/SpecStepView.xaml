@@ -79,6 +79,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Spec" VerticalAlignment="Center" FontWeight="SemiBold" />
                 <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Spec"
                           ItemsSource="{x:Bind ViewModel.Specs, Mode=OneWay}"
                           SelectedItem="{x:Bind ViewModel.SelectedSpec, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>

@@ -187,7 +187,8 @@
                                                     BorderThickness="0"
                                                     Padding="6,4"
                                                     Opacity="{x:Bind helpers:BindingFunctions.StepOpacity(IsCurrent, IsDone), Mode=OneWay}"
-                                                    ToolTipService.ToolTip="{x:Bind ToolTip, Mode=OneWay}">
+                                                    ToolTipService.ToolTip="{x:Bind ToolTip, Mode=OneWay}"
+                                                    AutomationProperties.Name="{x:Bind ToolTip, Mode=OneWay}">
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <Border Width="24" Height="24" CornerRadius="12" BorderThickness="1"
                                                             Background="{x:Bind helpers:BindingFunctions.StepMarkerBackground(IsCurrent, IsDone), Mode=OneWay}"

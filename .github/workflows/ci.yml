@@ -114,8 +114,6 @@ jobs:
       - name: Build
         run: dotnet build Paarde.Windows.slnx --no-restore --configuration Release
 
-      # Paarde.WinUI.UiTests is left out: it drives the real app through UI Automation and sends
-      # keys, so it needs an interactive desktop nobody else is using. Run it locally.
       - name: Test Paarde.Core.Tests
         run: dotnet test Paarde.Core.Tests/Paarde.Core.Tests.csproj --no-build --configuration Release
 
@@ -158,3 +156,24 @@ jobs:
 
           Get-ChildItem (Join-Path $data "Logs") -Filter "winui-log-*.txt" | Get-Content
           if ($failed) { Write-Error "Paarde.WinUI smoke test failed: $failed"; exit 1 }
+
+      # Drives the real app through UI Automation (FlaUI) and sends a few keys. The hosted runner's
+      # desktop is interactive and nobody else is using it, which is all these tests need.
+      - name: Test Paarde.WinUI.UiTests
+        timeout-minutes: 10
+        env:
+          PAARDE_UITEST_LOGS: ${{ runner.temp }}/uitest-logs
+        run: dotnet test Paarde.WinUI.UiTests/Paarde.WinUI.UiTests.csproj --no-build --configuration Release
+
+      - name: Show Paarde.WinUI.UiTests app logs
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem "${{ runner.temp }}/uitest-logs" -Recurse -Filter *.txt -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ }
+
+      - name: Upload Paarde.WinUI.UiTests logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: winui-uitest-logs
+          path: ${{ runner.temp }}/uitest-logs
+          if-no-files-found: ignore

@@ -7,7 +7,8 @@ using FlaUI.Core.WindowsAPI;
 
 namespace Paarde.WinUI.UiTests;
 
-public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<EditorFocusedApp>
+// The tools pages, reached from the flow through the Explorer link (AppSession.OpenTools).
+public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
 {
     [Fact]
     public void MainWindow_IsTitledPaarde()
@@ -59,6 +60,12 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
     {
         app.NavigateTo("ToDo");
 
+        // Tests share the app and may run in any order, so pick TODO.md rather than assume it's open.
+        AppSession.WaitFor(
+            () => app.Window.FindFirstDescendant(app.By.ByAutomationId("SpecFilesTree"))
+                ?.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("TODO.md")))?.AsTreeItem(),
+            "TODO.md in the Spec files tree").Select();
+
         var item = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("First task"))),
             () => "\"First task\" in the ToDo tree; tree items: "
@@ -74,7 +81,11 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
         checkBox.Toggle();
 
         AppSession.WaitFor(() => checkBox.ToggleState == ToggleState.On ? checkBox : null, "the \"First task\" check box to show checked");
-        AppSession.WaitFor(() => saveButton.IsEnabled ? saveButton : null, "Save to be enabled by the pending change");
+        AppSession.WaitFor(
+            () => saveButton.IsEnabled ? saveButton : null,
+            () => "Save to be enabled by the pending change; Auto-save is "
+                + (app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.CheckBox).And(app.By.ByName("Auto-save")))?.AsCheckBox().ToggleState.ToString() ?? "missing")
+                + $", and TODO.md holds:\n{File.ReadAllText(app.SpecPath)}");
         Assert.Equal(AppSession.SpecText, File.ReadAllText(app.SpecPath)); // Not written until Save.
 
         saveButton.Invoke();
@@ -139,6 +150,10 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
         var filesTree = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByAutomationId("SpecFilesTree")),
             "the Spec files tree");
+        // docs/plan.md sits under a folder node, which starts collapsed.
+        AppSession.WaitFor(
+            () => filesTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("docs")))?.AsTreeItem(),
+            "the docs folder in the Spec files tree").Expand();
         AppSession.WaitFor(
             () => filesTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("plan.md")))?.AsTreeItem(),
             () => "docs/plan.md in the Spec files tree; tree items: "
@@ -146,6 +161,11 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
 
         var itemsTree = app.Window.FindFirstDescendant(app.By.ByAutomationId("ItemsTree"));
         Assert.NotNull(itemsTree);
+
+        // The plan's "# Plan" heading is a group node; its steps are inside it.
+        AppSession.WaitFor(
+            () => itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("Plan")))?.AsTreeItem(),
+            "the plan's \"Plan\" heading").Expand();
         var step = AppSession.WaitFor(
             () => itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("Foundation step"))),
             () => "\"Foundation step\" in the plan's checklist; tree items: "
@@ -194,6 +214,27 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
             () => app.Window.FindFirstDescendant(app.By.ByAutomationId("QuickOpenQueryBox")) == null ? app.Window : null,
             "the Quick Open box to close");
 
+        PageChecks.AssertHealthy(app);
+    }
+
+    // The panel starts shut; it once "reopened" at its 0 px starting width.
+    [Fact]
+    public void Explorer_AgentPanel_StartsShut_AndTheAgentButtonOpensIt()
+    {
+        app.NavigateTo("Explorer");
+        var findPresetBox = () => app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.ComboBox).And(app.By.ByName("Preset")));
+        var agentButton = app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.Button).And(app.By.ByName("Agent")));
+        Assert.NotNull(agentButton);
+        Assert.Null(findPresetBox());
+
+        agentButton.Patterns.Invoke.Pattern.Invoke();
+
+        var presetBox = AppSession.WaitFor(findPresetBox, "the Agent panel's Preset box");
+        Assert.True(presetBox.BoundingRectangle.Width > 0);
+        PageChecks.AssertControlsFitTheWindowWidth(app);
+
+        agentButton.Patterns.Invoke.Pattern.Invoke();
+        AppSession.WaitFor(() => findPresetBox() == null ? app.Window : null, "the Agent panel to close");
         PageChecks.AssertHealthy(app);
     }
 }

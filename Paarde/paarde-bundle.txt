@@ -54,6 +54,7 @@
 ./Paarde.Avalonia/Helpers/NavIconSources.cs
 ./Paarde.Avalonia/Helpers/NavigationHelper.cs
 ./Paarde.Avalonia/Helpers/NotificationSeverityToInfoBarSeverityConverter.cs
+./Paarde.Avalonia/Helpers/PromptMentionInput.cs
 ./Paarde.Avalonia/Helpers/ResizablePaneHelper.cs
 ./Paarde.Avalonia/Helpers/SelectedNavigationItemToHeaderConverter.cs
 ./Paarde.Avalonia/Helpers/TextEditorExtensions.cs
@@ -385,6 +386,8 @@
 ./Paarde.Core.Tests/Helpers/StructuredResponseParserTests.cs
 ./Paarde.Core.Tests/Helpers/TokenEstimatorTests.cs
 ./Paarde.Core.Tests/Helpers/TutorialExporterTests.cs
+./Paarde.Core.Tests/Models
+./Paarde.Core.Tests/Models/LlmRunResultTests.cs
 ./Paarde.Core.Tests/obj
 ./Paarde.Core.Tests/obj/Debug
 ./Paarde.Core.Tests/obj/Debug/net10.0
@@ -490,8 +493,10 @@
 ./Paarde.Presentation/Helpers/ExitCodes.cs
 ./Paarde.Presentation/Helpers/GhostTextDebouncer.cs
 ./Paarde.Presentation/Helpers/GhostTextSuggestionState.cs
+./Paarde.Presentation/Helpers/LatestRequest.cs
 ./Paarde.Presentation/Helpers/SyntaxToken.cs
 ./Paarde.Presentation/Helpers/SyntaxTokenizer.cs
+./Paarde.Presentation/Helpers/UiTask.cs
 ./Paarde.Presentation/Icons
 ./Paarde.Presentation/Icons/NavIcons.cs
 ./Paarde.Presentation/Models
@@ -610,6 +615,7 @@
 ./Paarde.Presentation.Tests/Helpers/GhostTextDebouncerTests.cs
 ./Paarde.Presentation.Tests/Helpers/GhostTextSuggestionStateTests.cs
 ./Paarde.Presentation.Tests/Helpers/SyntaxTokenizerTests.cs
+./Paarde.Presentation.Tests/Helpers/UiTaskTests.cs
 ./Paarde.Presentation.Tests/Icons
 ./Paarde.Presentation.Tests/Icons/NavIconResourcesTests.cs
 ./Paarde.Presentation.Tests/Icons/NavIconsTests.cs
@@ -630,6 +636,7 @@
 ./Paarde.Presentation.Tests/PresentationAssemblyReferenceTests.cs
 ./Paarde.Presentation.Tests/ServiceCollectionExtensionsTests.cs
 ./Paarde.Presentation.Tests/Services
+./Paarde.Presentation.Tests/Services/ActiveEditorContextTests.cs
 ./Paarde.Presentation.Tests/Services/AnthropicApiOptionsProviderTests.cs
 ./Paarde.Presentation.Tests/Services/ClaudeCliOptionsProviderTests.cs
 ./Paarde.Presentation.Tests/Services/HeadroomCoordinatorTests.cs
@@ -650,6 +657,9 @@
 ./Paarde.Presentation.Tests/ViewModels/MainViewModelTests.cs
 ./Paarde.Presentation.Tests/ViewModels/OpenFileTabViewModelTests.cs
 ./Paarde.Presentation.Tests/ViewModels/ProblemRowTests.cs
+./Paarde.Presentation.Tests/ViewModels/Prompt
+./Paarde.Presentation.Tests/ViewModels/Prompt/PromptComposerTests.cs
+./Paarde.Presentation.Tests/ViewModels/Prompt/PromptOutputStreamTests.cs
 ./Paarde.Presentation.Tests/ViewModels/PromptViewModelTests.cs
 ./Paarde.Presentation.Tests/ViewModels/QuickOpenViewModelTests.cs
 ./Paarde.Presentation.Tests/ViewModels/RunConfigurationRowViewModelTests.cs
@@ -657,6 +667,7 @@
 ./Paarde.Presentation.Tests/ViewModels/SettingsViewModelTests.cs
 ./Paarde.Presentation.Tests/ViewModels/SpecTodo
 ./Paarde.Presentation.Tests/ViewModels/SpecTodo/SpecTodoCollaboratorTests.cs
+./Paarde.Presentation.Tests/ViewModels/SpecTodo/SpecTodoSessionTests.cs
 ./Paarde.Presentation.Tests/ViewModels/SpecTodoViewModelTests.cs
 ./Paarde.Presentation.Tests/ViewModels/StatusBarViewModelTests.cs
 ./Paarde.Presentation.Tests/ViewModels/SymbolQuickPickViewModelTests.cs
@@ -688,6 +699,9 @@
 ./Paarde.Presentation/ViewModels/MainViewModel.cs
 ./Paarde.Presentation/ViewModels/OpenFileTabViewModel.cs
 ./Paarde.Presentation/ViewModels/ProblemRow.cs
+./Paarde.Presentation/ViewModels/Prompt
+./Paarde.Presentation/ViewModels/Prompt/PromptComposer.cs
+./Paarde.Presentation/ViewModels/Prompt/PromptOutputStream.cs
 ./Paarde.Presentation/ViewModels/PromptViewModel.cs
 ./Paarde.Presentation/ViewModels/PromptViewModel.Flow.cs
 ./Paarde.Presentation/ViewModels/QuickOpenViewModel.cs
@@ -702,9 +716,11 @@
 ./Paarde.Presentation/ViewModels/SpecTodoItemEditorViewModel.cs
 ./Paarde.Presentation/ViewModels/SpecTodoItemViewModel.cs
 ./Paarde.Presentation/ViewModels/SpecTodo/SpecDocumentSession.cs
+./Paarde.Presentation/ViewModels/SpecTodo/SpecFileMonitor.cs
 ./Paarde.Presentation/ViewModels/SpecTodo/SpecFileTreeBuilder.cs
 ./Paarde.Presentation/ViewModels/SpecTodo/SpecPaths.cs
 ./Paarde.Presentation/ViewModels/SpecTodo/SpecTodoRowBuilder.cs
+./Paarde.Presentation/ViewModels/SpecTodo/SpecTodoSettings.cs
 ./Paarde.Presentation/ViewModels/SpecTodo/SpecTodoWorkspaceStore.cs
 ./Paarde.Presentation/ViewModels/SpecTodoViewModel.cs
 ./Paarde.Presentation/ViewModels/SpecTodoViewModel.Flow.cs
@@ -745,6 +761,7 @@
 ./Paarde.WinUI/Helpers/FrameExtensions.cs
 ./Paarde.WinUI/Helpers/NavIconFactory.cs
 ./Paarde.WinUI/Helpers/NavigationHelper.cs
+./Paarde.WinUI/Helpers/PromptMentionInput.cs
 ./Paarde.WinUI/Helpers/ResizablePaneHelper.cs
 ./Paarde.WinUI/MainWindow.xaml
 ./Paarde.WinUI/MainWindow.xaml.cs
@@ -3879,6 +3896,154 @@ public static class NavIconSources
     }
 }
 
+--- FILE: ./Paarde.Avalonia/Helpers/PromptMentionInput.cs ---
+using Avalonia.Controls;
+using Avalonia.Input;
+
+using Paarde.Core.Helpers;
+using Paarde.Presentation.ViewModels;
+
+namespace Paarde.Avalonia.Helpers;
+
+// The prompt box's `@mention` popup and suggested-files list, shared by PromptView and
+// ComposePanelControl so the two can't drift: typing "@query" fills the popup, Up/Down move its
+// highlight, Enter/Tab accept, Escape closes, and a double-click on either list attaches the file.
+// viewModel returns null while the host is being torn down (ComposePanelControl's DataContext is
+// cleared before the TextBox's last TextChanged), and then nothing happens.
+public sealed class PromptMentionInput
+{
+    private readonly TextBox _prompt;
+    private readonly ListBox _mentions;
+    private readonly ListBox _suggestedFiles;
+    private readonly Func<PromptViewModel?> _viewModel;
+
+    // Which `@mention` the caret is inside, as of the last TextChanged; null means the popup is
+    // closed. It's about this TextBox's own Text/CaretIndex, not application state.
+    private MentionTrigger? _activeTrigger;
+
+    public PromptMentionInput(TextBox prompt, ListBox mentions, ListBox suggestedFiles, Func<PromptViewModel?> viewModel)
+    {
+        _prompt = prompt;
+        _mentions = mentions;
+        _suggestedFiles = suggestedFiles;
+        _viewModel = viewModel;
+
+        _prompt.TextChanged += OnPromptTextChanged;
+        _prompt.KeyDown += OnPromptKeyDown;
+        _mentions.DoubleTapped += OnMentionDoubleTapped;
+        _suggestedFiles.DoubleTapped += OnSuggestedFileDoubleTapped;
+    }
+
+    // Keeps a streaming output box pinned to its newest text.
+    public static void PinToEnd(object? sender)
+    {
+        if (sender is TextBox box && box.Text is { } text)
+        {
+            box.CaretIndex = text.Length;
+        }
+    }
+
+    private void OnPromptTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_viewModel() is not { } viewModel)
+        {
+            return;
+        }
+
+        _activeTrigger = MentionTriggerDetector.FindActiveTrigger(_prompt.Text ?? string.Empty, _prompt.CaretIndex);
+        if (_activeTrigger is { } trigger)
+        {
+            viewModel.UpdateMentionSuggestions(trigger.Query);
+        }
+        else
+        {
+            viewModel.CloseMentionPopup();
+        }
+    }
+
+    // Enter/Tab must not also insert their newline/tab into the AcceptsReturn TextBox, hence
+    // e.Handled; Escape closes the popup without touching the typed text.
+    private void OnPromptKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_viewModel() is not { HasMentionSuggestions: true } viewModel)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Escape:
+                viewModel.CloseMentionPopup();
+                break;
+
+            case Key.Enter:
+            case Key.Tab:
+                if ((_mentions.SelectedItem as string ?? viewModel.MentionSuggestions.FirstOrDefault()) is { } toInsert)
+                {
+                    InsertMention(viewModel, toInsert);
+                }
+
+                break;
+
+            case Key.Down:
+                MoveSelection(viewModel, 1);
+                break;
+
+            case Key.Up:
+                MoveSelection(viewModel, -1);
+                break;
+
+            default:
+                return;
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnMentionDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (_viewModel() is { } viewModel && _mentions.SelectedItem is string selected)
+        {
+            InsertMention(viewModel, selected);
+        }
+    }
+
+    // Unlike a mention pick this leaves the prompt text alone: it only attaches the file, so the
+    // list loses just this one entry.
+    private void OnSuggestedFileDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (_viewModel() is { } viewModel && _suggestedFiles.SelectedItem is string selected)
+        {
+            viewModel.AttachSuggestedFile(selected);
+        }
+    }
+
+    private void MoveSelection(PromptViewModel viewModel, int delta)
+    {
+        if (viewModel.MentionSuggestions.Count > 0)
+        {
+            _mentions.SelectedIndex = MentionTriggerDetector.MoveSelection(_mentions.SelectedIndex, delta, viewModel.MentionSuggestions.Count);
+        }
+    }
+
+    // Replaces the typed "@query" with "@relative/path " and attaches the file, the same way the
+    // file picker does.
+    private void InsertMention(PromptViewModel viewModel, string relativePath)
+    {
+        if (_activeTrigger is not { } trigger)
+        {
+            return;
+        }
+
+        var (text, caret) = MentionTriggerDetector.Insert(_prompt.Text ?? string.Empty, _prompt.CaretIndex, trigger, relativePath);
+        _prompt.Text = text;
+        _prompt.CaretIndex = caret;
+
+        _activeTrigger = null;
+        viewModel.AttachMentionedFile(relativePath);
+    }
+}
+
 --- FILE: ./Paarde.Avalonia/Paarde.Avalonia.csproj ---
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -4907,29 +5072,22 @@ public partial class BreadcrumbBar : UserControl
 
 --- FILE: ./Paarde.Avalonia/Views/ComposePanelControl.axaml.cs ---
 using Avalonia.Controls;
-using Avalonia.Input;
 
-using Paarde.Core.Helpers;
+using Paarde.Avalonia.Helpers;
 using Paarde.Presentation.ViewModels;
 
 namespace Paarde.Avalonia.Views;
 
+// The docked Prompt tab. Unlike PromptView (a page that resolves its own PromptViewModel), its
+// DataContext comes from AssistantPanelControl (AssistantPanel.Compose). Switching tabs tears the
+// control down and clears DataContext before the TextBox's last TextChanged, so the mention input
+// reads DataContext each time and does nothing without one.
 public partial class ComposePanelControl : UserControl
 {
-    // Unlike PromptView (a navigated page that resolved its own PromptViewModel from
-    // DI), this control's DataContext is supplied externally - AssistantPanelControl binds it to
-    // AssistantPanel.Compose - so ViewModel reads DataContext rather than being assigned once in
-    // the constructor.
-    private PromptViewModel ViewModel => (PromptViewModel)DataContext!;
-
-    // Which `@mention` (if any) the caret is currently inside, as of the last TextChanged -
-    // null means the mention popup is closed. Kept here (not on the ViewModel) since it's purely
-    // about this TextBox's own Text/CaretIndex, not application state.
-    private MentionTrigger? _activeMentionTrigger;
-
     public ComposePanelControl()
     {
         InitializeComponent();
+        _ = new PromptMentionInput(PromptTextBox, MentionListBox, SuggestedRelevantFilesListBox, () => DataContext as PromptViewModel);
     }
 
     // A ScrollViewer gives its content unlimited height, so the prompt box's * row would only get
@@ -4937,127 +5095,7 @@ public partial class ComposePanelControl : UserControl
     private void OnRootScrollViewerSizeChanged(object? sender, SizeChangedEventArgs e) =>
         RootGrid.MinHeight = Math.Max(0, e.NewSize.Height - RootGrid.Margin.Top - RootGrid.Margin.Bottom);
 
-    // Keeps the live agent output pinned to its newest text as it streams in.
-    private void OnAgentOutputTextChanged(object? sender, TextChangedEventArgs e)
-    {
-        if (sender is TextBox box && box.Text is { } text)
-        {
-            box.CaretIndex = text.Length;
-        }
-    }
-
-    private void OnPromptTextBoxTextChanged(object? sender, TextChangedEventArgs e)
-    {
-        // Bug fix: switching away from the Compose tab tears down this control (TabControl
-        // recreates its content per selection), which clears DataContext before the TextBox's own
-        // final TextChanged fires - without this guard, ViewModel below is null and throws.
-        if (DataContext is not PromptViewModel viewModel)
-        {
-            return;
-        }
-
-        _activeMentionTrigger = MentionTriggerDetector.FindActiveTrigger(PromptTextBox.Text ?? string.Empty, PromptTextBox.CaretIndex);
-
-        if (_activeMentionTrigger is { } trigger)
-        {
-            viewModel.UpdateMentionSuggestions(trigger.Query);
-        }
-        else
-        {
-            viewModel.CloseMentionPopup();
-        }
-    }
-
-    // Up/Down move the highlighted suggestion, Enter/Tab accept it (and must not
-    // also insert their usual newline/tab into the AcceptsReturn TextBox - e.Handled = true
-    // suppresses that), Escape just closes the popup without touching the typed text.
-    private void OnPromptTextBoxKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (!ViewModel.HasMentionSuggestions)
-        {
-            return;
-        }
-
-        switch (e.Key)
-        {
-            case Key.Escape:
-                ViewModel.CloseMentionPopup();
-                e.Handled = true;
-                break;
-
-            case Key.Enter:
-            case Key.Tab:
-                var toInsert = MentionListBox.SelectedItem as string ?? ViewModel.MentionSuggestions.FirstOrDefault();
-                if (toInsert is not null)
-                {
-                    InsertMention(toInsert);
-                }
-
-                e.Handled = true;
-                break;
-
-            case Key.Down:
-                MoveMentionSelection(1);
-                e.Handled = true;
-                break;
-
-            case Key.Up:
-                MoveMentionSelection(-1);
-                e.Handled = true;
-                break;
-        }
-    }
-
-    private void OnMentionSuggestionDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (MentionListBox.SelectedItem is string selected)
-        {
-            InsertMention(selected);
-        }
-    }
-
-    // Unlike a mention pick, this doesn't touch the prompt text - it only attaches the
-    // file, so the suggestion list can lose just this one entry rather than closing entirely.
-    private void OnSuggestedRelevantFileDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (SuggestedRelevantFilesListBox.SelectedItem is string selected)
-        {
-            ViewModel.AttachSuggestedFile(selected);
-        }
-    }
-
-    private void MoveMentionSelection(int delta)
-    {
-        var count = ViewModel.MentionSuggestions.Count;
-        if (count == 0)
-        {
-            return;
-        }
-
-        var currentIndex = MentionListBox.SelectedIndex < 0 ? -1 : MentionListBox.SelectedIndex;
-        MentionListBox.SelectedIndex = ((currentIndex + delta) % count + count) % count;
-    }
-
-    // Replaces the typed "@query" with the full "@relative/path " token and attaches the
-    // file through ViewModel.AttachMentionedFile - the same AddContextFilesAsync mechanism, just
-    // reached from the popup instead of the file picker.
-    private void InsertMention(string relativePath)
-    {
-        if (_activeMentionTrigger is not { } trigger)
-        {
-            return;
-        }
-
-        var text = PromptTextBox.Text ?? string.Empty;
-        var caretIndex = Math.Clamp(PromptTextBox.CaretIndex, 0, text.Length);
-        var insertion = $"@{relativePath} ";
-
-        PromptTextBox.Text = text[..trigger.TriggerStart] + insertion + text[caretIndex..];
-        PromptTextBox.CaretIndex = trigger.TriggerStart + insertion.Length;
-
-        _activeMentionTrigger = null;
-        ViewModel.AttachMentionedFile(relativePath);
-    }
+    private void OnAgentOutputTextChanged(object? sender, TextChangedEventArgs e) => PromptMentionInput.PinToEnd(sender);
 }
 
 --- FILE: ./Paarde.Avalonia/Views/DiffsDetailControl.axaml.cs ---
@@ -5287,8 +5325,11 @@ public partial class DiffsDetailControl : UserControl
 --- FILE: ./Paarde.Avalonia/Views/HistoryView.axaml.cs ---
 using Avalonia.Controls;
 
+using Microsoft.Extensions.Logging;
+
 using Paarde.Avalonia.Helpers;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 
@@ -5300,6 +5341,9 @@ public partial class HistoryView : UserControl
     {
         get;
     }
+
+    // Where UiTask.Run reports async work that failed unexpectedly.
+    private readonly ILogger _logger = App.GetService<ILogger<HistoryView>>();
 
     private readonly ResizablePaneHelper _sessionListPaneHelper;
     private readonly ResizablePaneHelper _fileListPaneHelper;
@@ -5314,11 +5358,11 @@ public partial class HistoryView : UserControl
         _sessionListPaneHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[0], localSettingsService, WorkspaceLayoutSettingsKeys.HistorySessionListWidth, defaultWidth: 300);
         _fileListPaneHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[2], localSettingsService, WorkspaceLayoutSettingsKeys.HistoryFileListWidth, defaultWidth: 260);
 
-        Loaded += async (_, _) =>
+        Loaded += (_, _) => UiTask.Run(_logger, async () =>
         {
             await _sessionListPaneHelper.RestoreAsync();
             await _fileListPaneHelper.RestoreAsync();
-        };
+        }, "HistoryView.Loaded");
         SessionListSplitter.DragCompleted += (_, _) => _sessionListPaneHelper.OnSplitterDragCompleted();
         HistoryFileListSplitter.DragCompleted += (_, _) => _fileListPaneHelper.OnSplitterDragCompleted();
     }
@@ -5348,145 +5392,28 @@ public partial class MainView : UserControl
 
 --- FILE: ./Paarde.Avalonia/Views/PromptView.axaml.cs ---
 using Avalonia.Controls;
-using Avalonia.Input;
 
-using Paarde.Core.Helpers;
+using Paarde.Avalonia.Helpers;
 using Paarde.Presentation.ViewModels;
 
 namespace Paarde.Avalonia.Views;
 
 public partial class PromptView : UserControl
 {
-    public PromptViewModel ViewModel
-    {
-        get;
-    }
-
-    // Which `@mention` (if any) the caret is currently inside, as of the last TextChanged -
-    // null means the mention popup is closed. Kept here (not on the ViewModel) since it's purely
-    // about this TextBox's own Text/CaretIndex, not application state.
-    private MentionTrigger? _activeMentionTrigger;
-
     public PromptView()
     {
         ViewModel = App.GetService<PromptViewModel>();
         DataContext = ViewModel;
         InitializeComponent();
+        _ = new PromptMentionInput(PromptTextBox, MentionListBox, SuggestedRelevantFilesListBox, () => ViewModel);
     }
 
-    // Keeps the live agent output pinned to its newest text as it streams in.
-    private void OnAgentOutputTextChanged(object? sender, TextChangedEventArgs e)
+    public PromptViewModel ViewModel
     {
-        if (sender is TextBox box && box.Text is { } text)
-        {
-            box.CaretIndex = text.Length;
-        }
+        get;
     }
 
-    private void OnPromptTextBoxTextChanged(object? sender, TextChangedEventArgs e)
-    {
-        _activeMentionTrigger = MentionTriggerDetector.FindActiveTrigger(PromptTextBox.Text ?? string.Empty, PromptTextBox.CaretIndex);
-
-        if (_activeMentionTrigger is { } trigger)
-        {
-            ViewModel.UpdateMentionSuggestions(trigger.Query);
-        }
-        else
-        {
-            ViewModel.CloseMentionPopup();
-        }
-    }
-
-    // Up/Down move the highlighted suggestion, Enter/Tab accept it (and must not
-    // also insert their usual newline/tab into the AcceptsReturn TextBox - e.Handled = true
-    // suppresses that), Escape just closes the popup without touching the typed text.
-    private void OnPromptTextBoxKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (!ViewModel.HasMentionSuggestions)
-        {
-            return;
-        }
-
-        switch (e.Key)
-        {
-            case Key.Escape:
-                ViewModel.CloseMentionPopup();
-                e.Handled = true;
-                break;
-
-            case Key.Enter:
-            case Key.Tab:
-                var toInsert = MentionListBox.SelectedItem as string ?? ViewModel.MentionSuggestions.FirstOrDefault();
-                if (toInsert is not null)
-                {
-                    InsertMention(toInsert);
-                }
-
-                e.Handled = true;
-                break;
-
-            case Key.Down:
-                MoveMentionSelection(1);
-                e.Handled = true;
-                break;
-
-            case Key.Up:
-                MoveMentionSelection(-1);
-                e.Handled = true;
-                break;
-        }
-    }
-
-    private void OnMentionSuggestionDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (MentionListBox.SelectedItem is string selected)
-        {
-            InsertMention(selected);
-        }
-    }
-
-    // Unlike a mention pick, this doesn't touch the prompt text - it only attaches the
-    // file, so the suggestion list can lose just this one entry rather than closing entirely.
-    private void OnSuggestedRelevantFileDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (SuggestedRelevantFilesListBox.SelectedItem is string selected)
-        {
-            ViewModel.AttachSuggestedFile(selected);
-        }
-    }
-
-    private void MoveMentionSelection(int delta)
-    {
-        var count = ViewModel.MentionSuggestions.Count;
-        if (count == 0)
-        {
-            return;
-        }
-
-        var currentIndex = MentionListBox.SelectedIndex < 0 ? -1 : MentionListBox.SelectedIndex;
-        MentionListBox.SelectedIndex = ((currentIndex + delta) % count + count) % count;
-    }
-
-    // Replaces the typed "@query" with the full "@relative/path " token and attaches the
-    // file through ViewModel.AttachMentionedFile - the same AddContextFilesAsync mechanism, just
-    // reached from the popup instead of the file picker.
-    private void InsertMention(string relativePath)
-    {
-        if (_activeMentionTrigger is not { } trigger)
-        {
-            return;
-        }
-
-        var text = PromptTextBox.Text ?? string.Empty;
-        var caretIndex = Math.Clamp(PromptTextBox.CaretIndex, 0, text.Length);
-        var insertion = $"@{relativePath} ";
-
-        PromptTextBox.Text = text[..trigger.TriggerStart] + insertion + text[caretIndex..];
-        PromptTextBox.CaretIndex = trigger.TriggerStart + insertion.Length;
-
-        _activeMentionTrigger = null;
-        ViewModel.AttachMentionedFile(relativePath);
-    }
+    private void OnAgentOutputTextChanged(object? sender, TextChangedEventArgs e) => PromptMentionInput.PinToEnd(sender);
 }
 
 --- FILE: ./Paarde.Avalonia/Views/ReviewFileDetailControl.axaml.cs ---
@@ -5627,8 +5554,11 @@ public partial class ReviewFileDetailControl : UserControl
 using Avalonia;
 using Avalonia.Controls;
 
+using Microsoft.Extensions.Logging;
+
 using Paarde.Avalonia.Helpers;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 
 namespace Paarde.Avalonia.Views;
@@ -5639,6 +5569,9 @@ public partial class ReviewPanelControl : UserControl
     // from DI), this control's DataContext is supplied externally - AssistantPanelControl binds it
     // to AssistantPanel.Review - so there's no ViewModel property/DataContext assignment here; every
     // binding in the XAML resolves against whatever DataContext is handed to this control.
+    // Where UiTask.Run reports async work that failed unexpectedly.
+    private readonly ILogger _logger = App.GetService<ILogger<ReviewPanelControl>>();
+
     private readonly ResizablePaneHelper _paneHelper;
 
     // The guided flow's Review page hides this control's own Apply button: the flow footer's
@@ -5657,7 +5590,7 @@ public partial class ReviewPanelControl : UserControl
         InitializeComponent();
 
         _paneHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.ReviewFileListWidth, defaultWidth: 280);
-        Loaded += async (_, _) => await _paneHelper.RestoreAsync();
+        Loaded += (_, _) => UiTask.Run(_logger, () => _paneHelper.RestoreAsync(), "ReviewPanelControl.Loaded");
         FileListSplitter.DragCompleted += (_, _) => _paneHelper.OnSplitterDragCompleted();
     }
 }
@@ -5747,10 +5680,13 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
+using Microsoft.Extensions.Logging;
+
 using Paarde.Avalonia.Controls;
 using Paarde.Avalonia.Helpers;
 using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 
@@ -5774,9 +5710,10 @@ public partial class ExplorerFileTabControl : UserControl
     // Same ResizablePaneHelper convention ExplorerView.axaml.cs's
     // own _paneHelper already uses for its tree pane, persisted per this control rather than
     // per-page since every open tab gets its own OutlinePanelGrid.
-    private readonly ResizablePaneHelper _outlinePaneHelper;
+    // Where UiTask.Run reports async work that failed unexpectedly.
+    private readonly ILogger _logger = App.GetService<ILogger<ExplorerFileTabControl>>();
 
-    private static ExplorerFileTabControl? s_activeEditorOwner;
+    private readonly ResizablePaneHelper _outlinePaneHelper;
 
     private readonly IActiveEditorContext _activeEditorContext;
 
@@ -5787,7 +5724,7 @@ public partial class ExplorerFileTabControl : UserControl
         _activeEditorContext = App.GetService<IActiveEditorContext>();
 
         _outlinePaneHelper = new ResizablePaneHelper(OutlinePanelGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.OutlinePanelWidth, defaultWidth: 200);
-        Loaded += async (_, _) => await _outlinePaneHelper.RestoreAsync();
+        Loaded += (_, _) => UiTask.Run(_logger, () => _outlinePaneHelper.RestoreAsync(), "ExplorerFileTabControl.Loaded");
         OutlineSplitter.DragCompleted += (_, _) => _outlinePaneHelper.OnSplitterDragCompleted();
 
         // A cross-file jump opens or activates a different tab, which gets a brand-new
@@ -5810,13 +5747,13 @@ public partial class ExplorerFileTabControl : UserControl
         // Editor itself has no ILlmRunner - this control's DataContext
         // (OpenFileTabViewModel) owns the ghost-text/completion round trip directly now, since
         // both only ever need this one file's own state.
-        Editor.GhostTextRequested += async (_, e) =>
+        Editor.GhostTextRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
                 await tab.RequestGhostTextCompletionAsync(e.TextBeforeCaret, e.TextAfterCaret);
             }
-        };
+        }, "ExplorerFileTabControl.GhostTextRequested");
 
         // A cross-file jump only reflects into Editor.Text once Content's
         // binding runs, so TextChanged is the reliable place to apply a pending caret target -
@@ -5829,7 +5766,7 @@ public partial class ExplorerFileTabControl : UserControl
         // (cross-file navigation can open or activate a different tab), so they're forwarded up
         // via the same ancestor lookup TutorialDetailControl already uses to reach
         // TutorialViewModel.
-        Editor.GoToDefinitionRequested += async (_, e) =>
+        Editor.GoToDefinitionRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is not OpenFileTabViewModel tab || this.FindAncestorOfType<ExplorerView>()?.ViewModel is not { } explorerViewModel)
             {
@@ -5838,9 +5775,9 @@ public partial class ExplorerFileTabControl : UserControl
 
             await explorerViewModel.GoToDefinitionAsync(tab.FilePath, e.Position);
             ApplyPendingCaretTarget();
-        };
+        }, "ExplorerFileTabControl.GoToDefinitionRequested");
 
-        Editor.FindReferencesRequested += async (_, e) =>
+        Editor.FindReferencesRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is not OpenFileTabViewModel tab || this.FindAncestorOfType<ExplorerView>()?.ViewModel is not { } explorerViewModel)
             {
@@ -5849,41 +5786,41 @@ public partial class ExplorerFileTabControl : UserControl
 
             var locations = await explorerViewModel.FindReferencesAsync(tab.FilePath, e.Position);
             ShowReferencesFlyout(locations);
-        };
+        }, "ExplorerFileTabControl.FindReferencesRequested");
 
         // Same "Editor just reports, ViewModel decides" split as
         // GhostTextRequested above - the round trip here hits the language server directly rather
         // than ILlmRunner. CompletionItems is bound in XAML now, so there's nothing to assign back
         // imperatively once the request completes.
-        Editor.CompletionRequested += async (_, e) =>
+        Editor.CompletionRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
                 await tab.RequestCompletionAsync(e.Position);
             }
-        };
+        }, "ExplorerFileTabControl.CompletionRequested");
 
         // Same "Editor just reports, ViewModel decides" split as
         // GhostTextRequested/CompletionRequested above - DocumentSymbols is bound in XAML, so there's
         // nothing to assign back imperatively once the request completes.
-        Editor.DocumentSymbolsRequested += async (_, _) =>
+        Editor.DocumentSymbolsRequested += (_, _) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
                 await tab.RequestDocumentSymbolsAsync();
             }
-        };
+        }, "ExplorerFileTabControl.DocumentSymbolsRequested");
 
         // Same "Editor just reports, ViewModel decides" split as
         // CompletionRequested above - HoverSuggestion is bound in XAML, so there's nothing to
         // assign back imperatively once the request completes.
-        Editor.HoverRequested += async (_, e) =>
+        Editor.HoverRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
                 await tab.RequestHoverAsync(e.Position);
             }
-        };
+        }, "ExplorerFileTabControl.HoverRequested");
 
         // The editor that last had focus owns IActiveEditorContext (the status bar's caret readout,
         // Go to Symbol's outline and jump), same as Paarde.WinUI's ExplorerFileTabControl. Losing
@@ -5895,14 +5832,14 @@ public partial class ExplorerFileTabControl : UserControl
         var textArea = Editor.TextArea;
         Editor.PropertyChanged += (_, e) =>
         {
-            if (e.Property == CodeEditor.CaretPositionProperty && textArea.IsFocused && s_activeEditorOwner == this)
+            if (e.Property == CodeEditor.CaretPositionProperty && textArea.IsFocused && _activeEditorContext.IsOwnedBy(this))
             {
                 _activeEditorContext.SetCaretPosition(Editor.CaretPosition);
             }
 
             // DocumentSymbols is re-reported on every settled-edit refresh (T3's debounce) so the
             // symbol picker never filters against a stale outline.
-            if (e.Property == CodeEditor.DocumentSymbolsProperty && s_activeEditorOwner == this && DataContext is OpenFileTabViewModel tab)
+            if (e.Property == CodeEditor.DocumentSymbolsProperty && _activeEditorContext.IsOwnedBy(this) && DataContext is OpenFileTabViewModel tab)
             {
                 _activeEditorContext.SetActiveDocument(tab.FilePath, Editor.DocumentSymbols);
             }
@@ -5910,7 +5847,7 @@ public partial class ExplorerFileTabControl : UserControl
         textArea.GotFocus += (_, _) => TakeActiveEditor();
         textArea.LostFocus += (_, _) =>
         {
-            if (s_activeEditorOwner == this)
+            if (_activeEditorContext.IsOwnedBy(this))
             {
                 _activeEditorContext.SetCaretPosition(null);
             }
@@ -5946,29 +5883,12 @@ public partial class ExplorerFileTabControl : UserControl
 
     private void TakeActiveEditor()
     {
-        if (s_activeEditorOwner != this)
-        {
-            s_activeEditorOwner?.ReleaseActiveEditor();
-            s_activeEditorOwner = this;
-            _activeEditorContext.NavigationRequested += JumpCaretTo;
-        }
-
+        _activeEditorContext.Claim(this, JumpCaretTo);
         _activeEditorContext.SetCaretPosition(Editor.CaretPosition);
         _activeEditorContext.SetActiveDocument((DataContext as OpenFileTabViewModel)?.FilePath, Editor.DocumentSymbols);
     }
 
-    private void ReleaseActiveEditor()
-    {
-        if (s_activeEditorOwner != this)
-        {
-            return;
-        }
-
-        s_activeEditorOwner = null;
-        _activeEditorContext.NavigationRequested -= JumpCaretTo;
-        _activeEditorContext.SetCaretPosition(null);
-        _activeEditorContext.SetActiveDocument(null, null);
-    }
+    private void ReleaseActiveEditor() => _activeEditorContext.Release(this);
 
     private void ShowReferencesFlyout(IReadOnlyList<LspLocation> locations)
     {
@@ -5989,255 +5909,16 @@ public partial class ExplorerFileTabControl : UserControl
     // there, not on OpenFileTabViewModel, since every tab shares the one docked panel.
     private void OnOpenInReviewButtonClick(object? sender, RoutedEventArgs e)
     {
-
---- FILE: ./Paarde.Avalonia/Views/ExplorerView.axaml.cs ---
-using System.ComponentModel;
-
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.Threading;
-
-using FluentAvalonia.UI.Controls;
-
-using Paarde.Avalonia.Helpers;
-using Paarde.Presentation.Models;
-using Paarde.Presentation.Contracts.Services;
-using Paarde.Presentation.Services;
-using Paarde.Presentation.ViewModels;
-
-namespace Paarde.Avalonia.Views;
-
-public partial class ExplorerView : UserControl
-{
-    public ExplorerViewModel ViewModel
-    {
-        get;
+        this.FindAncestorOfType<ExplorerView>()?.ViewModel?.AssistantPanel.ShowReview();
     }
 
-    private readonly ResizablePaneHelper _paneHelper;
-
-    // Same ResizablePaneHelper as the tree pane, keyed to its own setting so
-    // the two columns resize/persist independently. Not readonly/constructed eagerly like
-    // _paneHelper above - it's assigned from InitializeAssistantPanelHelperAsync, which restores
-    // the saved width asynchronously; null until that completes.
-    private ResizablePaneHelper? _assistantPanelHelper;
-
-    // The secondary (split-right) TabView's column - starts
-    // collapsed (no tabs in SecondaryGroupTabs yet) and is driven open/shut purely by
-    // ExplorerViewModel.HasSecondaryGroupTabs, via OnViewModelPropertyChanged below, rather than
-    // a user-facing toggle button like the Assistant panel's.
-    private ResizablePaneHelper? _splitGroupHelper;
-
-    // Tracks whether zen mode is currently active, plus whether the
-    // tree/Assistant panes were already collapsed *before* zen mode was entered - so turning zen
-    // mode back off only reopens panes zen mode itself closed, not ones the user had already
-    // hidden deliberately.
-    private bool _isZenModeActive;
-    private bool _wasTreeCollapsedBeforeZenMode;
-    private bool _wasAssistantPanelCollapsedBeforeZenMode;
-
-    // Ctrl+K then Z - a chord, not a single Window.KeyBindings
-    // gesture like the global Quick Open/Command Palette shortcuts, since this one is page-scoped
-    // to ExplorerViewModel (AddTransient, not a singleton) rather than global. Local KeyDown/KeyUp
-    // handlers + a timeout timer, since Avalonia has no built-in chord recognizer.
-    private readonly DispatcherTimer _chordTimeoutTimer;
-    private bool _isCtrlKArmed;
-
-    // Each tab group shows one of its own tabs (same rule as Paarde.WinUI's ExplorerView):
-    // SelectedTab if it's in that group, else whatever the group showed last, else its first tab.
-    // The TabViews used to bind SelectedItem two-way to SelectedTab, but a group that doesn't
-    // contain the selected tab then cleared it - blanking the other group too - and a reorder
-    // (Move) cleared it as well.
-    private OpenFileTabViewModel? _primaryShownTab;
-    private OpenFileTabViewModel? _secondaryShownTab;
-    private bool _isGroupSyncQueued;
-    private bool _isSyncingTabViews;
-
-    public ExplorerView()
+    private void OnReferenceSelected(object? sender, SelectionChangedEventArgs e)
     {
-        ViewModel = App.GetService<ExplorerViewModel>();
-        DataContext = ViewModel;
-        InitializeComponent();
-
-        // UX pass: narrower default so the editor gets more width on first run - only affects
-        // users with no saved width yet; TreeSplitter stays fully resizable either way.
-        _paneHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.ExplorerTreeWidth, defaultWidth: 220);
-        Loaded += async (_, _) => await _paneHelper.RestoreAsync();
-        TreeSplitter.DragCompleted += (_, _) => _paneHelper.OnSplitterDragCompleted();
-
-        Loaded += async (_, _) => await InitializeAssistantPanelHelperAsync();
-        AssistantPanelSplitter.DragCompleted += (_, _) => _assistantPanelHelper?.OnSplitterDragCompleted();
-
-        Loaded += async (_, _) => await InitializeSplitGroupHelperAsync();
-        SplitGroupSplitter.DragCompleted += (_, _) => _splitGroupHelper?.OnSplitterDragCompleted();
-
-        ViewModel.ZenModeToggled += OnZenModeToggled;
-        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-        ViewModel.PrimaryGroupTabs.CollectionChanged += (_, _) => QueueGroupSync();
-        ViewModel.SecondaryGroupTabs.CollectionChanged += (_, _) => QueueGroupSync();
-
-        _chordTimeoutTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
-        _chordTimeoutTimer.Tick += (_, _) => DisarmCtrlK();
-
-        // Tunnel, like Paarde.WinUI's PreviewKeyDown: the file tree and TabView handle Tab
-        // themselves (focus moves), so a bubbling handler never saw Ctrl+Tab.
-        AddHandler(KeyDownEvent, OnViewKeyDown, RoutingStrategies.Tunnel);
-        KeyUp += OnViewKeyUp;
-    }
-
-    // Prompts are written in the flow's Build step now, so the Assistant panel starts collapsed
-    // (the Assistant button still reopens it at 280) - only affects users with no saved width yet,
-    // same as _paneHelper's own narrower default above.
-    private async Task InitializeAssistantPanelHelperAsync()
-    {
-        var localSettingsService = App.GetService<ILocalSettingsService>();
-        // Narrower than the 360 this used to default to, so the
-        // editor's * column visibly dominates a first-run window - only affects users with no
-        // saved width yet, same as _paneHelper's own narrower default above.
-        _assistantPanelHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[4], localSettingsService, WorkspaceLayoutSettingsKeys.ExplorerAssistantPanelWidth, defaultWidth: 280, startsCollapsed: true);
-        await _assistantPanelHelper.RestoreAsync();
-    }
-
-    private void OnToggleAssistantPanelButtonClick(object? sender, RoutedEventArgs e)
-    {
-        _assistantPanelHelper?.ToggleCollapse();
-        _assistantPanelHelper?.OnSplitterDragCompleted();
-    }
-
-    // The "x" on a TabViewItem only requests a close (so FluentAvalonia can't close a dirty tab
-    // out from under CloseSelectedTabCommand's own unsaved-changes prompt) - select it first, then
-    // run the same confirm/close path the "Close Tab" button already uses.
-    private void OnTabViewTabCloseRequested(TabView? sender, TabViewTabCloseRequestedEventArgs e)
-    {
-        if (e.Item is OpenFileTabViewModel tab)
-        {
-            ViewModel.SelectedTab = tab;
-            ViewModel.CloseSelectedTabCommand.Execute(null);
-        }
-    }
-
-    // Starts collapsed - ExplorerViewModel.HasSecondaryGroupTabs is
-    // false until a tab is split right, so there's nothing to restore a persisted width into yet.
-    private async Task InitializeSplitGroupHelperAsync()
-    {
-        _splitGroupHelper = new ResizablePaneHelper(SplitGroupGrid.ColumnDefinitions[2], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.ExplorerSplitGroupWidth, defaultWidth: 320);
-        await _splitGroupHelper.RestoreAsync();
-
-        if (!ViewModel.HasSecondaryGroupTabs)
-        {
-            _splitGroupHelper.Collapse();
-        }
-    }
-
-    private void OnTabViewSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!_isSyncingTabViews && sender is TabView { SelectedItem: OpenFileTabViewModel tab })
-        {
-            ViewModel.SelectedTab = tab;
-        }
-    }
-
-    // Coalesced: a reorder is a Remove then an Insert, and a group shouldn't switch files in between.
-    private void QueueGroupSync()
-    {
-        if (_isGroupSyncQueued)
+        if (ReferencesListBox.SelectedItem is not ReferenceListItem item)
         {
             return;
         }
 
-        _isGroupSyncQueued = true;
-        Dispatcher.UIThread.Post(() =>
+        if (this.FindAncestorOfType<ExplorerView>()?.ViewModel is { } explorerViewModel)
         {
-            _isGroupSyncQueued = false;
-            _primaryShownTab = SyncGroup(ViewModel.PrimaryGroupTabs, _primaryShownTab, PrimaryTabView);
-            _secondaryShownTab = SyncGroup(ViewModel.SecondaryGroupTabs, _secondaryShownTab, SecondaryTabView);
-        });
-    }
-
-    private OpenFileTabViewModel? SyncGroup(IList<OpenFileTabViewModel> groupTabs, OpenFileTabViewModel? shownTab, TabView tabView)
-    {
-        var tab = ViewModel.SelectedTab is { } selected && groupTabs.Contains(selected)
-            ? selected
-            : shownTab is not null && groupTabs.Contains(shownTab) ? shownTab : groupTabs.FirstOrDefault();
-
-        _isSyncingTabViews = true;
-        tabView.SelectedItem = tab;
-        _isSyncingTabViews = false;
-        return tab;
-    }
-
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(ExplorerViewModel.SelectedTab))
-        {
-            QueueGroupSync();
-        }
-
-        if (e.PropertyName == nameof(ExplorerViewModel.HasSecondaryGroupTabs) && _splitGroupHelper is { } helper)
-        {
-            if (ViewModel.HasSecondaryGroupTabs)
-            {
-                helper.Restore();
-            }
-            else
-            {
-                helper.Collapse();
-            }
-        }
-    }
-
-    private void OnZenModeToggled()
-    {
-        if (_isZenModeActive)
-        {
-            _isZenModeActive = false;
-
-            if (!_wasTreeCollapsedBeforeZenMode)
-            {
-                _paneHelper.Restore();
-            }
-
-            if (!_wasAssistantPanelCollapsedBeforeZenMode)
-            {
-                _assistantPanelHelper?.Restore();
-            }
-        }
-        else
-        {
-            _isZenModeActive = true;
-            _wasTreeCollapsedBeforeZenMode = _paneHelper.IsCollapsed;
-            _wasAssistantPanelCollapsedBeforeZenMode = _assistantPanelHelper?.IsCollapsed ?? true;
-
-            _paneHelper.Collapse();
-            _assistantPanelHelper?.Collapse();
-        }
-    }
-
-    private void DisarmCtrlK()
-    {
-        _isCtrlKArmed = false;
-        _chordTimeoutTimer.Stop();
-    }
-
-    // Ctrl+K then Z toggles zen mode; Ctrl+Tab (held, repeated)
-    // opens/advances the MRU switcher - releasing Ctrl (OnViewKeyUp below) commits whichever tab
-    // is highlighted, same press-and-cycle convention as every mainstream editor's own Ctrl+Tab.
-    private void OnViewKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            if (ViewModel.IsMruSwitcherOpen)
-            {
-                ViewModel.AdvanceMruSwitcher();
-            }
-            else
-            {
-                ViewModel.OpenMruSwitcher();
-            }
-
-            e.Handled = true;
-            return;
-        }
-
-        if (_isCtrlKArmed && e.Key == Key.Z)
+            explorerViewModel.NavigateToLocation(item.Location);
