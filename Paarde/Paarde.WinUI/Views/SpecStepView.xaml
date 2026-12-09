@@ -20,8 +20,10 @@
         </Style>
     </Page.Resources>
 
-    <ScrollViewer>
-        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860">
+    <!-- Horizontal scrolling off, so the page is measured at the window's width and the column
+         centres in it (at 1024 px it used to lay out wider than the window). -->
+    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860" HorizontalAlignment="Stretch">
 
             <!-- Describe a feature: the agent drafts the spec. -->
             <Border Style="{StaticResource FlowCardStyle}"
@@ -78,7 +80,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Spec" VerticalAlignment="Center" FontWeight="SemiBold" />
-                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="0"
                           AutomationProperties.Name="Spec"
                           ItemsSource="{x:Bind ViewModel.Specs, Mode=OneWay}"
                           SelectedItem="{x:Bind ViewModel.SelectedSpec, Mode=TwoWay}">
