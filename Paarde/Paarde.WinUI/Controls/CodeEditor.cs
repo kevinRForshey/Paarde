@@ -160,34 +160,42 @@ public sealed partial class CodeEditor : UserControl
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (_isInitializing || _isReady || _isClosed)
+        try
         {
-            return;
+            if (_isInitializing || _isReady || _isClosed)
+            {
+                return;
+            }
+
+            _isInitializing = true;
+            s_environment ??= CreateEnvironmentAsync();
+            await _webView.EnsureCoreWebView2Async(await s_environment);
+
+            var core = _webView.CoreWebView2;
+
+            // No browser shortcuts (Ctrl+P print, Ctrl+F find-in-page, F5 reload...); Monaco has its own
+            // find, and the app's own shortcuts are forwarded by the page.
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsZoomControlEnabled = false;
+
+            // Served from the output folder through a virtual host: no network, no file:// URLs.
+            core.SetVirtualHostNameToFolderMapping("paarde.editor", Path.Combine(AppContext.BaseDirectory, "Editor"), CoreWebView2HostResourceAccessKind.Deny);
+            core.WebMessageReceived += OnWebMessageReceived;
+            core.Navigate("https://paarde.editor/index.html");
+
+            // WebView2 keeps running until it's closed, and the hosting page is never reused.
+            Unloaded += (_, _) =>
+            {
+                _isClosed = true;
+                _webView.Close();
+            };
         }
-
-        _isInitializing = true;
-        s_environment ??= CreateEnvironmentAsync();
-        await _webView.EnsureCoreWebView2Async(await s_environment);
-
-        var core = _webView.CoreWebView2;
-
-        // No browser shortcuts (Ctrl+P print, Ctrl+F find-in-page, F5 reload...); Monaco has its own
-        // find, and the app's own shortcuts are forwarded by the page.
-        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        core.Settings.IsStatusBarEnabled = false;
-        core.Settings.IsZoomControlEnabled = false;
-
-        // Served from the output folder through a virtual host: no network, no file:// URLs.
-        core.SetVirtualHostNameToFolderMapping("paarde.editor", Path.Combine(AppContext.BaseDirectory, "Editor"), CoreWebView2HostResourceAccessKind.Deny);
-        core.WebMessageReceived += OnWebMessageReceived;
-        core.Navigate("https://paarde.editor/index.html");
-
-        // WebView2 keeps running until it's closed, and the hosting page is never reused.
-        Unloaded += (_, _) =>
+        // Boundary: async void; WebView2 can fail to start (runtime missing or broken), which leaves the editor blank instead of crashing the app.
+        catch (Exception ex)
         {
-            _isClosed = true;
-            _webView.Close();
-        };
+            System.Diagnostics.Trace.TraceWarning($"The code editor failed to start: {ex.Message}");
+        }
     }
 
     private static async Task<CoreWebView2Environment> CreateEnvironmentAsync() =>
@@ -195,76 +203,84 @@ public sealed partial class CodeEditor : UserControl
 
     private async void OnWebMessageReceived(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
-        using var document = JsonDocument.Parse(args.WebMessageAsJson);
-        var message = document.RootElement;
-
-        switch (message.GetProperty("type").GetString())
+        try
         {
-            case "ready":
-                // Drained one at a time: calls made while a queued one is running join the end of
-                // the queue rather than overtaking it.
-                Call("setTheme", ActualTheme != ElementTheme.Light);
-                while (_pendingScripts.Count > 0)
-                {
-                    var script = _pendingScripts[0];
-                    _pendingScripts.RemoveAt(0);
-                    await ExecuteScriptAsync(script);
-                }
+            using var document = JsonDocument.Parse(args.WebMessageAsJson);
+            var message = document.RootElement;
 
-                _isReady = true;
-                break;
+            switch (message.GetProperty("type").GetString())
+            {
+                case "ready":
+                    // Drained one at a time: calls made while a queued one is running join the end of
+                    // the queue rather than overtaking it.
+                    Call("setTheme", ActualTheme != ElementTheme.Light);
+                    while (_pendingScripts.Count > 0)
+                    {
+                        var script = _pendingScripts[0];
+                        _pendingScripts.RemoveAt(0);
+                        await ExecuteScriptAsync(script);
+                    }
 
-            case "textChanged":
-                if (message.GetProperty("path").GetString() is { } path)
-                {
-                    TextEdited?.Invoke(path, message.GetProperty("text").GetString() ?? string.Empty);
-                }
+                    _isReady = true;
+                    break;
 
-                break;
+                case "textChanged":
+                    if (message.GetProperty("path").GetString() is { } path)
+                    {
+                        TextEdited?.Invoke(path, message.GetProperty("text").GetString() ?? string.Empty);
+                    }
 
-            case "caret":
-                CaretPosition = DocumentPath is null ? null : ReadPosition(message);
-                break;
+                    break;
 
-            case "focus":
-                HasEditorFocus = true;
-                EditorGotFocus?.Invoke(this, EventArgs.Empty);
-                break;
+                case "caret":
+                    CaretPosition = DocumentPath is null ? null : ReadPosition(message);
+                    break;
 
-            case "blur":
-                HasEditorFocus = false;
-                EditorLostFocus?.Invoke(this, EventArgs.Empty);
-                break;
+                case "focus":
+                    HasEditorFocus = true;
+                    EditorGotFocus?.Invoke(this, EventArgs.Empty);
+                    break;
 
-            case "hunkAction":
-                var index = message.GetProperty("index").GetInt32();
-                if (DocumentPath is not null && _hunksByPath.TryGetValue(DocumentPath, out var hunks) && index < hunks.Count)
-                {
-                    DiffHunkActionRequested?.Invoke(this, new DiffHunkAcceptRejectEventArgs(hunks[index], message.GetProperty("accept").GetBoolean()));
-                }
+                case "blur":
+                    HasEditorFocus = false;
+                    EditorLostFocus?.Invoke(this, EventArgs.Empty);
+                    break;
 
-                break;
+                case "hunkAction":
+                    var index = message.GetProperty("index").GetInt32();
+                    if (DocumentPath is not null && _hunksByPath.TryGetValue(DocumentPath, out var hunks) && index < hunks.Count)
+                    {
+                        DiffHunkActionRequested?.Invoke(this, new DiffHunkAcceptRejectEventArgs(hunks[index], message.GetProperty("accept").GetBoolean()));
+                    }
 
-            case "definition":
-                GoToDefinitionRequested?.Invoke(this, new CodeNavigationRequestedEventArgs(ReadPosition(message)));
-                break;
+                    break;
 
-            case "references":
-                FindReferencesRequested?.Invoke(this, new CodeNavigationRequestedEventArgs(ReadPosition(message)));
-                break;
+                case "definition":
+                    GoToDefinitionRequested?.Invoke(this, new CodeNavigationRequestedEventArgs(ReadPosition(message)));
+                    break;
 
-            case "shortcut":
-                ShortcutForwarded?.Invoke(message.GetProperty("gesture").GetString() ?? string.Empty);
-                break;
+                case "references":
+                    FindReferencesRequested?.Invoke(this, new CodeNavigationRequestedEventArgs(ReadPosition(message)));
+                    break;
 
-            case "request":
-                await AnswerRequestAsync(message);
-                break;
+                case "shortcut":
+                    ShortcutForwarded?.Invoke(message.GetProperty("gesture").GetString() ?? string.Empty);
+                    break;
 
-            case "error":
-                // Script errors in the editor page itself; surfaced in the Debug output only.
-                System.Diagnostics.Debug.WriteLine($"CodeEditor script error: {message.GetProperty("message").GetString()}");
-                break;
+                case "request":
+                    await AnswerRequestAsync(message);
+                    break;
+
+                case "error":
+                    // Script errors in the editor page itself; surfaced in the Debug output only.
+                    System.Diagnostics.Debug.WriteLine($"CodeEditor script error: {message.GetProperty("message").GetString()}");
+                    break;
+            }
+        }
+        // Boundary: async void; a message from the editor page that can't be read is dropped.
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Couldn't handle a message from the code editor: {ex.Message}");
         }
     }
 
@@ -304,20 +320,28 @@ public sealed partial class CodeEditor : UserControl
 
     private async void Call(string function, params object?[] arguments)
     {
-        var script = $"paarde.{function}({string.Join(",", arguments.Select(a => JsonSerializer.Serialize(a)))})";
-
-        if (_isClosed)
+        try
         {
-            return;
-        }
+            var script = $"paarde.{function}({string.Join(",", arguments.Select(a => JsonSerializer.Serialize(a)))})";
 
-        if (!_isReady)
+            if (_isClosed)
+            {
+                return;
+            }
+
+            if (!_isReady)
+            {
+                _pendingScripts.Add(script);
+                return;
+            }
+
+            await ExecuteScriptAsync(script);
+        }
+        // Boundary: async void fire-and-forget; ExecuteScriptAsync handles a closed WebView, and anything else is traced and dropped.
+        catch (Exception ex)
         {
-            _pendingScripts.Add(script);
-            return;
+            System.Diagnostics.Trace.TraceWarning($"A code editor call failed: {ex.Message}");
         }
-
-        await ExecuteScriptAsync(script);
     }
 
     // Calls are fire-and-forget (async void), so a failure here would take the whole app down.

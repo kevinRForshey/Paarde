@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Paarde.Core.Flow;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
@@ -50,13 +52,17 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
 
     public event EventHandler? StateChanged;
 
+    private readonly ILogger<FlowCoordinator> _logger;
+
     public FlowCoordinator(
         INavigationService navigationService,
         IWorkingDirectoryContext workingDirectoryContext,
         ILocalSettingsService localSettingsService,
         IUiDispatcher uiDispatcher,
-        IFlowPageAdapterFactory adapterFactory)
+        IFlowPageAdapterFactory adapterFactory,
+        ILogger<FlowCoordinator>? logger = null)
     {
+        _logger = logger ?? NullLogger<FlowCoordinator>.Instance;
         _navigationService = navigationService;
         _localSettingsService = localSettingsService;
         _adapterFactory = adapterFactory;
@@ -254,9 +260,10 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
                 OnWorkingDirectoryChanged(saved);
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
         {
             // Settings unreadable: the flow just starts with no folder.
+            _logger.LogWarning(ex, "Couldn't read the saved project folder; starting with none.");
         }
     }
 

@@ -42,17 +42,23 @@ public partial class DiffsDetailControl : UserControl
     private IReadOnlyList<DiffHunk> _hunks = [];
     private int _currentHunkIndex = -1;
 
+    // UI event boundary (async void): the platform clipboard can refuse (no owner on some Linux
+    // sessions, locked on Windows) with platform-specific exception types, so this catches broadly
+    // and traces instead of letting the exception reach the dispatcher.
     private async void OnCopyButtonClick(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not ProposedFileChangeViewModel proposedFileChange)
+        try
         {
-            return;
+            if (DataContext is ProposedFileChangeViewModel proposedFileChange
+                && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            {
+                await clipboard.SetTextAsync(proposedFileChange.ProposedContent);
+            }
         }
-
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard != null)
+        // Boundary: see the comment on the method.
+        catch (Exception ex)
         {
-            await clipboard.SetTextAsync(proposedFileChange.ProposedContent);
+            System.Diagnostics.Trace.TraceWarning($"Copy to clipboard failed: {ex.Message}");
         }
     }
 

@@ -4,18 +4,22 @@ Pronounced like Party, but with a soft t like pardy.
 
 **P**rompt **A**ssist **A**nd **R**eview **D**evelopment **E**nvironment
 
-Paarde is a desktop app that sits between you and the [Claude Code CLI](https://github.com/anthropics/claude-code).
-You describe a feature, fix, or new project in plain English; Claude Code does the work; Paarde turns
-its response into a readable, step-by-step tutorial and lets you review, edit, and selectively apply
-the proposed changes to your project before anything touches disk.
+Paarde is a desktop app for **spec-driven development** with the
+[Claude Code CLI](https://github.com/anthropics/claude-code). You write down what you want
+(requirements), how it should work (design) and the steps (tasks), approve each one, and only then
+let the agent build it. Every change the agent proposes comes back as a readable, step-by-step
+tutorial you review, edit and selectively apply before anything touches disk.
 
-It's built for learning *with* an LLM, not just accepting its output blindly — every change comes
-with an explanation, and nothing is written to your files until you choose to apply it.
+![Spec, Build, Test and Save in Paarde](Paarde/docs/images/flow.gif)
 
-It has two front ends over the same view models and services:
+It's built for learning *with* an LLM, not just accepting its output blindly. Specs are plain
+Markdown in your repository, so they outlive the chat and get committed with the code.
 
-- **Paarde.Avalonia** — runs on Windows, Linux, and macOS.
-- **Paarde.WinUI** — a native Windows (WinUI 3) app with a Monaco code editor.
+Two front ends share the same view models and services:
+
+- **Paarde.Avalonia**: the full app, on Windows, Linux and macOS.
+- **Paarde.WinUI** (preview): a native Windows (WinUI 3) app with a Monaco code editor. It
+  doesn't have all of the spec-driven workflow yet, so use the Avalonia build for that.
 
 ## Quick start
 
@@ -29,7 +33,7 @@ cd Paarde
 dotnet build Paarde.slnx
 dotnet run --project Paarde.Avalonia
 
-# Windows only: the solution that also builds the WinUI app
+# Windows only: the solution that also builds the WinUI app (preview)
 dotnet build Paarde.Windows.slnx
 dotnet run --project Paarde.WinUI
 ```
@@ -38,7 +42,10 @@ dotnet run --project Paarde.WinUI
 
 - [`Paarde/README.md`](Paarde/README.md) — the full guide: prerequisites, building, testing, and
   how to use each page.
+- [`Paarde/ARCHITECTURE.md`](Paarde/ARCHITECTURE.md) — how the code is layered, in one page, with
+  the decisions behind it in [`Paarde/docs/adr/`](Paarde/docs/adr/).
 - [`Paarde/ROADMAP.md`](Paarde/ROADMAP.md) — what's implemented, what's partial, and what's planned.
+- [`Paarde/CONTRIBUTING.md`](Paarde/CONTRIBUTING.md) — commits, tests and the coverage floor.
 
 ## License
 

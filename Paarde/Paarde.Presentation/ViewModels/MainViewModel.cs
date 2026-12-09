@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -71,6 +73,8 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
 
     public ObservableCollection<string> RecentProjects { get; } = new();
 
+    private readonly ILogger<MainViewModel> _logger;
+
     public MainViewModel(
         IRunSessionStore runSessionStore,
         ILocalSettingsService localSettingsService,
@@ -78,8 +82,10 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
         IFlowCoordinator coordinator,
         IFolderPickerService folderPicker,
         IGitService git,
-        HowItWorksViewModel howItWorks)
+        HowItWorksViewModel howItWorks,
+        ILogger<MainViewModel>? logger = null)
     {
+        _logger = logger ?? NullLogger<MainViewModel>.Instance;
         HowItWorks = howItWorks;
         _runSessionStore = runSessionStore;
         _localSettingsService = localSettingsService;
@@ -210,8 +216,10 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
             ShowNewProjectForm = false;
             await SetProjectAsync(path);
         }
+        // Boundary: creating a project writes files and runs git init. Logged, and shown on the page.
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Creating the project failed.");
             ErrorMessage = $"Couldn't create the project: {ex.Message}";
         }
     }

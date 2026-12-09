@@ -212,6 +212,7 @@ public partial class App : Application
                 GetService<IHeadroomStatusStore>().SetResult(message, severity);
             }
         }
+        // Boundary: startup (async void) touches settings, files and external tools; a failure is logged and the app still opens.
         catch (Exception ex)
         {
             GetService<ILogger<App>>().LogError(ex, "Failed to initialize theme/restore the last session/navigate to the start page on startup.");

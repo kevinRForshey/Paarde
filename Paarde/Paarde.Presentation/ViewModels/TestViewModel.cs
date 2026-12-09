@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
@@ -121,6 +123,8 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     // specs/sdd-workflow T21: the tasks the agent says it finished, to confirm or dismiss.
     public CompletionClaimsViewModel Claims { get; }
 
+    private readonly ILogger<TestViewModel> _logger;
+
     public TestViewModel(
         IFlowCoordinator coordinator,
         IBuildTestRunner runner,
@@ -129,8 +133,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         IPromptLauncher promptLauncher,
         IDialogService dialogService,
         INavigationService navigationService,
-        IPromptResultStore results)
+        IPromptResultStore results,
+        ILogger<TestViewModel>? logger = null)
     {
+        _logger = logger ?? NullLogger<TestViewModel>.Instance;
         _coordinator = coordinator;
         _runner = runner;
         _settings = settings;
@@ -152,8 +158,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         {
             await ArriveAsync(_coordinator.EntryReasonFor(typeof(TestViewModel).FullName!));
         }
+        // Boundary: arriving reads settings, specs and project files. Logged, and shown on the page.
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Loading the Test step failed.");
             ChecksSummary = $"Couldn't load the checks: {ex.Message}";
         }
     }
@@ -305,8 +313,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
                     stop |= cancelled;
                 }
+                // Boundary: the user's own build/test command runs as an external process. Logged, and shown on the page.
                 catch (Exception ex)
                 {
+                    _logger.LogWarning(ex, "Running a check command failed.");
                     row.SetState(CheckState.Failed);
                     row.Excerpt = $"Couldn't run the command: {ex.Message}";
                 }

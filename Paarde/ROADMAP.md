@@ -3283,6 +3283,10 @@ a `Frame`-free `INavigationService`, and `IWindowAppearanceService`. Tests split
 
 ### EPIC 31 — WinUI 3 front end (`Paarde.WinUI`) — ✅ Done 2026-11-10, manually verified
 
+> **Status 2026-12-08:** shipped as a **preview**. The Epic 36 spec-driven flow is built in
+> Avalonia first, and the WinUI views for it (W1–W4 in `specs/sdd-workflow/tasks.md`) are still
+> open. Release assets are named `Paarde-WinUI-preview-*`. See `docs/adr/0003`.
+
 *Why: a Windows-native front end under licensing terms preferred over Avalonia's, built on Epic
 30's `Paarde.Presentation`.*
 

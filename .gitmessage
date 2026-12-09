@@ -1,0 +1,10 @@
+# Subject: one line, 72 characters at most, imperative ("Add", "Fix", "Split").
+#   e.g. Epic 36 phase G: render smoke tests, docs and coverage
+#
+# Leave the next line blank, then the body: what changed and why, wrapped at 72.
+# A checklist of finished tasks goes here, one per line:
+#   - T31 Headless render smoke test (Paarde.Avalonia.RenderTests)
+#   - T32 Coverage floors still pass: Core 92.5%, Presentation 92.5%
+#
+# Lines starting with # are dropped. The commit-msg hook (scripts/install-hooks.sh)
+# checks the subject length, the blank line, and spelling when a dictionary is installed.

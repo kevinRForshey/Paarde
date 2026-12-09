@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Checks a commit message before git records it (installed by scripts/install-hooks.sh):
+#   1. the subject (first line) is 72 characters or fewer;
+#   2. if there's a body, it's separated from the subject by a blank line;
+#   3. no misspelled words, when aspell or hunspell has an English dictionary installed.
+# Skip it once with: git commit --no-verify
+set -euo pipefail
+
+msg_file="$1"
+repo_root="$(git rev-parse --show-toplevel)"
+words_file="$repo_root/.commit-words"
+max_subject=72
+
+# The message without comment lines or the diff that `git commit -v` appends.
+message="$(sed -e '/^# ------------------------ >8 ------------------------$/,$d' -e '/^#/d' "$msg_file")"
+subject="$(printf '%s\n' "$message" | sed -n '1p')"
+second="$(printf '%s\n' "$message" | sed -n '2p')"
+
+# Merges and fixup!/squash! commits get git's own wording; leave them alone.
+case "$subject" in
+  Merge\ *|Revert\ *|fixup!*|squash!*|amend!*) exit 0 ;;
+esac
+
+errors=()
+if [ -z "${subject// }" ]; then
+  errors+=("The subject line is empty.")
+elif [ "${#subject}" -gt "$max_subject" ]; then
+  errors+=("The subject is ${#subject} characters; keep it to $max_subject. Move the detail into the body.")
+fi
+if [ -n "$second" ]; then
+  errors+=("Leave line 2 blank so the subject stands on its own.")
+fi
+
+# Spelling. Code-like tokens are skipped: anything in backticks, words with digits, capitals
+# after the first letter (CamelCase, IDs like T31), underscores, dots or slashes.
+speller=""
+if command -v aspell > /dev/null && echo test | aspell --lang=en list > /dev/null 2>&1; then
+  speller="aspell --lang=en list"
+elif command -v hunspell > /dev/null && echo test | hunspell -d en_US -l > /dev/null 2>&1; then
+  speller="hunspell -d en_US -l"
+fi
+
+if [ -n "$speller" ]; then
+  allowed="$( [ -f "$words_file" ] && grep -v '^#' "$words_file" | tr '[:upper:]' '[:lower:]' || true)"
+  candidates="$(printf '%s\n' "$message" \
+    | sed -e 's/`[^`]*`//g' \
+    | tr -s '[:space:]' '\n' \
+    | grep -Ev '[0-9_./\\]|^.[^[:upper:]]*[[:upper:]]|^-' \
+    | sed -e "s/^[^[:alpha:]]*//" -e "s/[^[:alpha:]']*$//" -e "s/'s$//" \
+    | awk 'length($0) > 2' || true)"
+  misspelled=()
+  while IFS= read -r word; do
+    [ -z "$word" ] && continue
+    lower="$(printf '%s' "$word" | tr '[:upper:]' '[:lower:]')"
+    if ! printf '%s\n' "$allowed" | grep -qxF "$lower"; then
+      misspelled+=("$word")
+    fi
+  done < <(printf '%s\n' "$candidates" | $speller | sort -u)
+  if [ "${#misspelled[@]}" -gt 0 ]; then
+    errors+=("Possible misspellings: ${misspelled[*]}
+    (add real words to .commit-words, one per line)")
+  fi
+else
+  echo "commit-msg: spell check skipped; install an English dictionary (e.g. aspell-en or hunspell-en_us) to enable it." >&2
+fi
+
+if [ "${#errors[@]}" -gt 0 ]; then
+  echo "commit-msg: the commit message needs a fix:" >&2
+  for e in "${errors[@]}"; do echo "  - $e" >&2; done
+  echo "Your message is saved in .git/COMMIT_EDITMSG. Reuse it with: git commit -e -F .git/COMMIT_EDITMSG" >&2
+  echo "To commit anyway: git commit --no-verify" >&2
+  exit 1
+fi

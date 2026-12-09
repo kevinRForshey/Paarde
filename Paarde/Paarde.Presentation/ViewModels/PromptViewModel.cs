@@ -901,17 +901,25 @@ public partial class PromptViewModel : ObservableRecipient
 
     private async void UpdateEstimatedTokenCountDisplay()
     {
-        var version = ++_tokenEstimateVersion;
-        var fullPrompt = await BuildFullPromptAsync();
-
-        if (version != _tokenEstimateVersion)
+        try
         {
-            // A newer change (another keystroke, another attachment) started its own recompute
-            // after this one - let that one's result win instead of overwriting it with ours.
-            return;
-        }
+            var version = ++_tokenEstimateVersion;
+            var fullPrompt = await BuildFullPromptAsync();
+            if (version != _tokenEstimateVersion)
+            {
+                // A newer change (another keystroke, another attachment) started its own recompute
+                // after this one - let that one's result win instead of overwriting it with ours.
+                return;
+            }
 
-        EstimatedTokenCountDisplay = string.Format(
-            "Prompt_EstimatedTokenCount".Resolve(), TokenEstimator.EstimateTokenCount(fullPrompt));
+            EstimatedTokenCountDisplay = string.Format(
+                "Prompt_EstimatedTokenCount".Resolve(), TokenEstimator.EstimateTokenCount(fullPrompt));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // async void (fired from property/collection change handlers), so nothing above can
+            // observe a failure: an unreadable attachment just leaves the last estimate showing.
+            _logger.LogWarning(ex, "Couldn't build the prompt to estimate its token count.");
+        }
     }
 }

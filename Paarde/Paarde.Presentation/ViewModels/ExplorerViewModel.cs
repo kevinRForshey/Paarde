@@ -463,6 +463,7 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
                 NavigateToLocation(locations[0]);
             }
         }
+        // Boundary: language-server requests cross a process boundary; a failure only means no jump.
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Go-to-definition failed for {FilePath}.", filePath);
@@ -478,6 +479,7 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         {
             return await _languageServerSessionManager.GetReferencesAsync(filePath, position);
         }
+        // Boundary: language-server requests cross a process boundary; a failure only means no references.
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Find-references failed for {FilePath}.", filePath);

@@ -312,6 +312,7 @@ public partial class OpenFileTabViewModel : ObservableObject
             CompletionItems = null;
             CompletionItems = items;
         }
+        // Boundary: language-server requests cross a process boundary; a failure only means no completions.
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Completion request failed for {FilePath}.", FilePath);
@@ -327,6 +328,7 @@ public partial class OpenFileTabViewModel : ObservableObject
         {
             DocumentSymbols = await _languageServerSessionManager.GetDocumentSymbolsAsync(FilePath);
         }
+        // Boundary: language-server requests cross a process boundary; a failure only means no outline.
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Document symbols request failed for {FilePath}.", FilePath);
@@ -343,6 +345,7 @@ public partial class OpenFileTabViewModel : ObservableObject
             HoverSuggestion = null;
             HoverSuggestion = hover;
         }
+        // Boundary: language-server requests cross a process boundary; a failure only means no hover.
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Hover request failed for {FilePath}.", FilePath);

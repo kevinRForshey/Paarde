@@ -170,6 +170,7 @@ public class NavigationService : IFrameNavigationService
                 _suppressUnsavedChangesCheck = false;
             }
         }
+        // Boundary: async void from a navigation event; a failure is logged and the user stays put.
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to confirm and retry a navigation blocked by unsaved changes.");

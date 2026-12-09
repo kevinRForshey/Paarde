@@ -85,7 +85,19 @@ public partial class TerminalViewModel : ObservableObject, INavigationAware
     // Async void because INavigationAware.OnNavigatedTo returns void, same reasoning as
     // ExplorerViewModel.OnNavigatedTo - a corrupt settings file is logged rather than unwound
     // unobserved out of NavigationService.OnNavigated.
-    public async void OnNavigatedTo(object parameter) => await LoadWorkingDirectoryAsync();
+    public async void OnNavigatedTo(object parameter)
+    {
+        try
+        {
+            await LoadWorkingDirectoryAsync();
+        }
+        // Boundary: async void, and LoadWorkingDirectoryAsync already handles the expected
+        // failures; anything else is logged rather than crashing the app on navigation.
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Loading the terminal page failed.");
+        }
+    }
 
     private async Task LoadWorkingDirectoryAsync()
     {
