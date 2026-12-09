@@ -60,6 +60,12 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
     {
         app.NavigateTo("ToDo");
 
+        // Tests share the app and may run in any order, so pick TODO.md rather than assume it's open.
+        AppSession.WaitFor(
+            () => app.Window.FindFirstDescendant(app.By.ByAutomationId("SpecFilesTree"))
+                ?.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("TODO.md")))?.AsTreeItem(),
+            "TODO.md in the Spec files tree").Select();
+
         var item = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("First task"))),
             () => "\"First task\" in the ToDo tree; tree items: "
@@ -140,6 +146,10 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
         var filesTree = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByAutomationId("SpecFilesTree")),
             "the Spec files tree");
+        // docs/plan.md sits under a folder node, which starts collapsed.
+        AppSession.WaitFor(
+            () => filesTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("docs")))?.AsTreeItem(),
+            "the docs folder in the Spec files tree").Expand();
         AppSession.WaitFor(
             () => filesTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("plan.md")))?.AsTreeItem(),
             () => "docs/plan.md in the Spec files tree; tree items: "

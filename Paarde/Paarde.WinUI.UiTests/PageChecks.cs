@@ -1,4 +1,5 @@
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Capturing;
 using FlaUI.Core.Definitions;
 
 namespace Paarde.WinUI.UiTests;
@@ -75,7 +76,26 @@ internal static class PageChecks
             }
         }
 
+        if (problems.Count > 0)
+        {
+            problems.Add(SaveScreenshot(app));
+        }
+
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    // Into PAARDE_UITEST_LOGS (CI uploads it), so a layout failure can be looked at.
+    private static string SaveScreenshot(AppSession app)
+    {
+        var folder = Environment.GetEnvironmentVariable("PAARDE_UITEST_LOGS");
+        if (string.IsNullOrEmpty(folder))
+        {
+            return "(set PAARDE_UITEST_LOGS to save a screenshot)";
+        }
+
+        var path = Path.Combine(Directory.CreateDirectory(folder).FullName, $"layout-{DateTime.UtcNow:HHmmssfff}.png");
+        Capture.Screen().ToFile(path);
+        return $"Screenshot: {path}";
     }
 
     // The element plus its nearest ancestors, so a failure says where the control is.

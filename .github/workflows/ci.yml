@@ -168,4 +168,12 @@ jobs:
       - name: Show Paarde.WinUI.UiTests app logs
         if: failure()
         shell: pwsh
-        run: Get-ChildItem "${{ runner.temp }}/uitest-logs" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ }
+        run: Get-ChildItem "${{ runner.temp }}/uitest-logs" -Recurse -Filter *.txt -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ }
+
+      - name: Upload Paarde.WinUI.UiTests logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: winui-uitest-logs
+          path: ${{ runner.temp }}/uitest-logs
+          if-no-files-found: ignore
