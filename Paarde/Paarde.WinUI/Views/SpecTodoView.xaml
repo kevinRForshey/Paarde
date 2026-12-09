@@ -284,7 +284,9 @@
                                       IsThreeState="False"
                                       IsTabStop="False"
                                       AutomationProperties.Name="{x:Bind Title}"
-                                      IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
+                                      IsChecked="{x:Bind IsChecked, Mode=OneWay}"
+                                      Tag="{x:Bind}"
+                                      Click="OnItemCheckBoxClick"
                                       Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(IsGroupHeader)}" />
                             <Border Grid.Column="1"
                                     Padding="6,0"

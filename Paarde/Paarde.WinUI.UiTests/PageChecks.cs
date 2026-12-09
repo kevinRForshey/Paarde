@@ -102,7 +102,7 @@ internal static class PageChecks
     private static string Describe(AutomationElement element)
     {
         var path = new List<string>();
-        for (var current = element; current != null && path.Count < 4; current = current.Parent)
+        for (var current = element; current != null && path.Count < 6; current = current.Parent)
         {
             var automationId = current.Properties.AutomationId.ValueOrDefault;
             var name = current.Properties.Name.ValueOrDefault;
@@ -110,7 +110,7 @@ internal static class PageChecks
             path.Add($"{current.Properties.ControlType.ValueOrDefault}[{current.Properties.ClassName.ValueOrDefault}"
                 + (string.IsNullOrEmpty(automationId) ? string.Empty : $" #{automationId}")
                 + (string.IsNullOrEmpty(name) ? string.Empty : $" \"{name}\"")
-                + "]");
+                + $" x={current.BoundingRectangle.Left}..{current.BoundingRectangle.Right}]");
         }
 
         // Icon-only buttons have nothing else to identify them by.

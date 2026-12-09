@@ -141,6 +141,17 @@ public sealed partial class SpecTodoView : Page
         e.Handled = handled || e.Key == VirtualKey.Tab;
     }
 
+    // A row's check box toggles through the view model once its click has finished. The toggle
+    // rebuilds the tree, and doing that inside the check box's own two-way binding update tears the
+    // row down mid-update, which crashes WinUI with no managed exception.
+    private void OnItemCheckBoxClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SpecTodoItemViewModel row })
+        {
+            DispatcherQueue.TryEnqueue(() => ViewModel.Checklist.ToggleCheckedCommand.Execute(row));
+        }
+    }
+
     private void OnItemsTreeDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         // Ignore double-clicks on the checkbox or the expander chevron.
