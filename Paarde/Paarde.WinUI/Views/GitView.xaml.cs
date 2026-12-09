@@ -14,6 +14,8 @@ public sealed partial class GitView : Page
 
     public GitView()
     {
+        throw new InvalidOperationException("Deliberate break: checks the --smoke run fails CI.");
+#pragma warning disable CS0162
         ViewModel = App.GetService<GitViewModel>();
         InitializeComponent();
     }
