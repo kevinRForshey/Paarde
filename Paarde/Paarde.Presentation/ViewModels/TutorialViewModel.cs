@@ -5,6 +5,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
+using Paarde.Presentation.ViewModels.Tutorial;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Helpers;
 using Paarde.Core.Models;
@@ -30,7 +31,8 @@ public partial class TutorialViewModel : ObservableRecipient
     private readonly IPromptTemplateProvider _promptTemplateProvider;
     private readonly IFileSavePickerService _fileSavePickerService;
     private readonly ILocalSettingsService _localSettingsService;
-    private readonly IBuildTestRunner _buildTestRunner;
+    private readonly PostApplyChecks _postApplyChecks;
+    private readonly IFileChangeApplyService _fileChangeApplyService;
     private readonly ILogger<TutorialViewModel> _logger;
 
     // The step TutorialDetailControl should scroll to once it's materialized for the file a
@@ -128,7 +130,7 @@ public partial class TutorialViewModel : ObservableRecipient
     // show before the first apply of the session.
     public bool HasApplyHistory => ApplyHistoryEntries.Count > 0;
 
-    public TutorialViewModel(IPromptResultStore promptResultStore, IApplyOrchestrationService applyOrchestrationService, IApplyHistoryLog applyHistoryLog, IDialogService dialogService, ILlmRunner llmRunner, IPromptTemplateProvider promptTemplateProvider, IFileSavePickerService fileSavePickerService, ILocalSettingsService localSettingsService, IBuildTestRunner buildTestRunner, ILogger<TutorialViewModel>? logger = null)
+    public TutorialViewModel(IPromptResultStore promptResultStore, IApplyOrchestrationService applyOrchestrationService, IApplyHistoryLog applyHistoryLog, IDialogService dialogService, ILlmRunner llmRunner, IPromptTemplateProvider promptTemplateProvider, IFileSavePickerService fileSavePickerService, ILocalSettingsService localSettingsService, IBuildTestRunner buildTestRunner, IFileChangeApplyService fileChangeApplyService, ILogger<TutorialViewModel>? logger = null)
     {
         _promptResultStore = promptResultStore;
         _applyOrchestrationService = applyOrchestrationService;
@@ -138,7 +140,8 @@ public partial class TutorialViewModel : ObservableRecipient
         _promptTemplateProvider = promptTemplateProvider;
         _fileSavePickerService = fileSavePickerService;
         _localSettingsService = localSettingsService;
-        _buildTestRunner = buildTestRunner;
+        _postApplyChecks = new PostApplyChecks(localSettingsService, buildTestRunner);
+        _fileChangeApplyService = fileChangeApplyService;
         _logger = logger ?? NullLogger<TutorialViewModel>.Instance;
 
         // ObservableCollection<T> raises PropertyChanged("Count") on its own, but HasNoFiles/
@@ -236,8 +239,13 @@ public partial class TutorialViewModel : ObservableRecipient
 
     partial void OnIsRefiningChanged(bool value) => RefineSelectedFileCommand.NotifyCanExecuteChanged();
 
+    // One step card per hunk of file, for the Review panel's ReviewFileDetailControl. Built here so
+    // the views don't need the result store, apply service or runner the steps act through.
+    public IEnumerable<TutorialStepViewModel> CreateSteps(ProposedFileChangeViewModel file) =>
+        file.Hunks.Select((hunk, i) => new TutorialStepViewModel(hunk, file, _promptResultStore.WorkingDirectoryPath, _promptResultStore.SessionId, _fileChangeApplyService, _llmRunner, this, stepNumber: i + 1, totalSteps: file.Hunks.Count));
+
     // "Take once" accessor for the step target a TutorialJumpRequest set - called by
-    // TutorialDetailControl.axaml.cs once it's materialized for the target file.
+    // ReviewFileDetailControl once it's materialized for the target file.
     public ProposedHunk? TakePendingStepTarget()
     {
         var target = _pendingStepTarget;
@@ -371,97 +379,19 @@ public partial class TutorialViewModel : ObservableRecipient
     // Set by the guided flow (FlowPageAdapterFactory); false keeps the Epic 12 post-apply checks.
     public bool DeferPostApplyChecksToFlow { get; set; }
 
-    // A hung build/test command must not hang the whole apply flow - mirrors the safety
-    // property (not the UI) of Prompt_RunTimedOut's CLI-run timeout, but fixed rather than a second
-    // Settings-configurable value: unlike a long-running agentic CLI turn, a build or test command
-    // that's still running after this long is realistically stuck, not just slow.
-    private const int BuildTestTimeoutSeconds = 300;
-
-    // Runs the Settings-page-configured build/test commands against the working
-    // directory right after an apply, appending their outcome to the same messageParts list
-    // ApplySelectedAsync is already building up. A blank command (saved-but-blank, not merely
-    // unset - see SettingsViewModel's own comment on this) skips that step entirely; the test
-    // command additionally only runs if the build step was skipped or succeeded, since a test run
-    // against code that doesn't build isn't a meaningful signal.
+    // Runs the Settings build/test commands after an apply (Tutorial/PostApplyChecks), adding
+    // their outcome to the apply summary and keeping a failure for "Send errors to Claude".
     private async Task RunConfiguredBuildAndTestAsync(List<string> messageParts)
     {
         ClearPendingBuildTestFailure();
 
-        var buildCommand = await _localSettingsService.ReadSettingAsync<string>(BuildTestSettingsKeys.BuildCommand);
-        var buildFailed = false;
-
-        if (!string.IsNullOrWhiteSpace(buildCommand))
+        var outcome = await _postApplyChecks.RunAsync(_promptResultStore.WorkingDirectoryPath);
+        messageParts.AddRange(outcome.Messages);
+        if (outcome.Failure is { } failure)
         {
-            var buildResult = await RunWithTimeoutAsync(buildCommand);
-            buildFailed = buildResult is null || !buildResult.Succeeded;
-
-            if (buildResult is null)
-            {
-                messageParts.Add(string.Format("Tutorial_ApplySelectedBuildTimedOut".Resolve(), BuildTestTimeoutSeconds));
-                SetPendingBuildTestFailure(buildCommand, string.Format("Tutorial_ApplySelectedBuildTimedOut".Resolve(), BuildTestTimeoutSeconds));
-            }
-            else if (buildResult.Succeeded)
-            {
-                messageParts.Add(string.Format("Tutorial_ApplySelectedBuildSucceeded".Resolve(), buildResult.Duration.TotalSeconds));
-            }
-            else
-            {
-                var output = FirstNonBlank(buildResult.StandardError, buildResult.StandardOutput);
-                messageParts.Add(string.Format("Tutorial_ApplySelectedBuildFailed".Resolve(), buildResult.ExitCode, output));
-                SetPendingBuildTestFailure(buildCommand, output);
-            }
-        }
-
-        var testCommand = await _localSettingsService.ReadSettingAsync<string>(BuildTestSettingsKeys.TestCommand);
-
-        if (string.IsNullOrWhiteSpace(testCommand))
-        {
-            return;
-        }
-
-        if (buildFailed)
-        {
-            messageParts.Add("Tutorial_ApplySelectedTestSkippedBuildFailed".Resolve());
-            return;
-        }
-
-        var testResult = await RunWithTimeoutAsync(testCommand);
-
-        if (testResult is null)
-        {
-            messageParts.Add(string.Format("Tutorial_ApplySelectedTestTimedOut".Resolve(), BuildTestTimeoutSeconds));
-            SetPendingBuildTestFailure(testCommand, string.Format("Tutorial_ApplySelectedTestTimedOut".Resolve(), BuildTestTimeoutSeconds));
-        }
-        else if (testResult.Succeeded)
-        {
-            messageParts.Add(string.Format("Tutorial_ApplySelectedTestSucceeded".Resolve(), testResult.Duration.TotalSeconds));
-        }
-        else
-        {
-            var output = FirstNonBlank(testResult.StandardError, testResult.StandardOutput);
-            messageParts.Add(string.Format("Tutorial_ApplySelectedTestFailed".Resolve(), testResult.ExitCode, output));
-            SetPendingBuildTestFailure(testCommand, output);
+            SetPendingBuildTestFailure(failure.Command, failure.Output);
         }
     }
-
-    // Null means "timed out" - RunAsync's own contract (see IBuildTestRunner) only throws
-    // OperationCanceledException for a cancellation/timeout, never for an ordinary command failure,
-    // so that's the only exception worth catching here.
-    private async Task<CommandResult?> RunWithTimeoutAsync(string command)
-    {
-        using var timeoutCancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(BuildTestTimeoutSeconds));
-
-        try
-        {
-            return await _buildTestRunner.RunAsync(command, _promptResultStore.WorkingDirectoryPath, timeoutCancellationTokenSource.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
-    }
-
-    private static string FirstNonBlank(string preferred, string fallback) => string.IsNullOrWhiteSpace(preferred) ? fallback : preferred;
 
     // Lets SendBuildTestErrorsToClaudeCommand act on the most recent build/test failure -
     // cleared at the start of every RunConfiguredBuildAndTestAsync call so a stale failure from an

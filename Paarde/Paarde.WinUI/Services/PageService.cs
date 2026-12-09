@@ -33,6 +33,18 @@ public class PageService : IPageService
         Configure<GitViewModel, GitView>();
     }
 
+    // Every page key, in the order configured; the --smoke run (SmokeRun) visits each one.
+    public IReadOnlyList<string> PageKeys
+    {
+        get
+        {
+            lock (_pages)
+            {
+                return [.. _pages.Keys];
+            }
+        }
+    }
+
     public Type GetPageType(string key)
     {
         Type? pageType;

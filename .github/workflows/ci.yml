@@ -130,3 +130,29 @@ jobs:
       # thread per process.
       - name: Test Paarde.Avalonia.RenderTests
         run: dotnet test Paarde.Avalonia.RenderTests/Paarde.Avalonia.RenderTests.csproj --no-build --configuration Release
+
+      # The WinUI counterpart of RenderTests (WinUI has no headless mode): start the real app with
+      # --smoke on a throwaway settings folder and project. It opens every page and exits 1 if one
+      # doesn't open or anything is logged at Error (see Paarde.WinUI/Helpers/SmokeRun.cs).
+      - name: Smoke test Paarde.WinUI
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP "paarde-smoke"
+          $project = Join-Path $data "project"
+          New-Item -ItemType Directory -Force -Path (Join-Path $project "specs/demo") | Out-Null
+          Set-Content (Join-Path $project "Sample.cs") "namespace Sample;`n`npublic class Greeter { }`n"
+          Set-Content (Join-Path $project "specs/demo/requirements.md") "# Demo`n`n- R1 It greets.`n"
+          # LocalSettingsService's format: each value is itself a JSON string.
+          @{ SavedWorkingDirectory = ($project | ConvertTo-Json) } | ConvertTo-Json | Set-Content (Join-Path $data "LocalSettings.json")
+          $env:LocalSettingsOptions__ApplicationDataFolder = $data
+
+          $exe = Get-ChildItem Paarde.WinUI/bin/Release -Recurse -Filter Paarde.WinUI.exe | Select-Object -First 1
+          $app = Start-Process $exe.FullName -ArgumentList "--smoke" -WorkingDirectory $project -PassThru
+          $null = $app.Handle  # without a cached handle, ExitCode comes back empty
+          $failed = $null
+          if (-not $app.WaitForExit(240000)) { $app.Kill(); $failed = "timed out" }
+          elseif ($app.ExitCode -ne 0) { $failed = "exit code $($app.ExitCode)" }
+
+          Get-ChildItem (Join-Path $data "Logs") -Filter "winui-log-*.txt" | Get-Content
+          if ($failed) { Write-Error "Paarde.WinUI smoke test failed: $failed"; exit 1 }

@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Text;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -419,7 +418,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private async Task DraftSpecAsync()
     {
         var folder = _coordinator.WorkingDirectoryPath;
-        var target = NewSpecPath(folder, NewSpecNameSource);
+        var target = SpecScaffold.NewSpecPath(folder, NewSpecNameSource);
         var relative = Path.GetRelativePath(folder, target).Replace('\\', '/');
 
         DraftError = string.Empty;
@@ -467,7 +466,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     [RelayCommand(CanExecute = nameof(CanDraftRequirements))]
     private async Task DraftRequirementsAsync()
     {
-        var specFolder = Path.GetDirectoryName(NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
+        var specFolder = Path.GetDirectoryName(SpecScaffold.NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
         var description = FeatureDescription;
         try
         {
@@ -509,13 +508,13 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     [RelayCommand(CanExecute = nameof(CanWriteMyself))]
     private async Task WriteSpecMyselfAsync()
     {
-        var specFolder = Path.GetDirectoryName(NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
+        var specFolder = Path.GetDirectoryName(SpecScaffold.NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
         try
         {
             var spec = SpecFolder.ForFolder(specFolder);
             var description = FeatureDescription;
             Directory.CreateDirectory(specFolder);
-            await File.WriteAllTextAsync(spec.RequirementsPath, RequirementsStarter(spec.Name, description));
+            await File.WriteAllTextAsync(spec.RequirementsPath, SpecScaffold.RequirementsStarter(spec.Name, description));
             ClearNewSpecForm();
             await OpenNewSpecAsync(specFolder);
             if (Workspace is { } opened)
@@ -548,58 +547,6 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         RefreshSpecList();
         var spec = Specs.FirstOrDefault(o => o.Key == Path.GetFullPath(specFolder))?.Spec ?? SpecFolder.ForFolder(specFolder);
         await OpenAsync(spec, remember: true);
-    }
-
-    internal static string RequirementsStarter(string name, string description)
-    {
-        var template = SpecTemplates.Requirements(name);
-        var text = description.Trim();
-        const string marker = "<!-- What problem does this solve, and for whom? What exists today? -->";
-        return text.Length == 0 || !template.Contains(marker) ? template : template.Replace(marker, marker + "\n\n" + text);
-    }
-
-    // specs/<slug>/tasks.md, with -2, -3… when the folder already exists.
-    public static string NewSpecPath(string workingDirectory, string description)
-    {
-        var slug = Slug(description);
-        var path = Path.Combine(workingDirectory, "specs", slug, "tasks.md");
-        for (var i = 2; Directory.Exists(Path.GetDirectoryName(path)); i++)
-        {
-            path = Path.Combine(workingDirectory, "specs", $"{slug}-{i}", "tasks.md");
-        }
-
-        return path;
-    }
-
-    // The first few words, lower-case, joined by dashes ("Add a login page" → "add-a-login-page").
-    public static string Slug(string text)
-    {
-        var words = new List<string>();
-        var current = new StringBuilder();
-        foreach (var c in text.ToLowerInvariant())
-        {
-            if (char.IsAsciiLetterOrDigit(c))
-            {
-                current.Append(c);
-            }
-            else if (current.Length > 0)
-            {
-                words.Add(current.ToString());
-                current.Clear();
-            }
-
-            if (words.Count == 5)
-            {
-                break;
-            }
-        }
-
-        if (current.Length > 0 && words.Count < 5)
-        {
-            words.Add(current.ToString());
-        }
-
-        return words.Count == 0 ? "new-feature" : string.Join('-', words);
     }
 
     public static string DraftPrompt(string description, string relativePath) => SpecPrompts.QuickTasks(description, relativePath);
@@ -782,56 +729,4 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     }
 
     partial void OnFlowHelpChanged(string? value) => FlowStatus = value;
-}
-
-// One entry in the Spec step's picker: the spec's name and a compact phase summary (R1.3).
-public sealed partial class SpecPickerOption : ObservableObject
-{
-    [ObservableProperty]
-    private string summary = string.Empty;
-
-    public SpecPickerOption(SpecFolder spec, GateResult gate)
-    {
-        Spec = spec;
-        Key = SpecStepViewModel.SpecKey(spec);
-        Update(gate);
-    }
-
-    public SpecFolder Spec { get; }
-
-    internal string Key { get; }
-
-    public string Name => Spec.Name;
-
-    // Kept for hosts that bind the picker's text by this name.
-    public string DisplayPath => Name;
-
-    public string FullPath => Spec.FolderPath ?? Spec.TasksPath;
-
-    public void Update(GateResult gate) => Summary = Summarize(gate);
-
-    // "Requirements ✓ · Design ● · Tasks 3/8"; a single document is just "3/8 done".
-    public static string Summarize(GateResult gate)
-    {
-        var tasks = gate.TaskCount > 0 ? $" {gate.DoneTaskCount}/{gate.TaskCount}" : string.Empty;
-        if (gate.Kind == SpecKind.SingleDocument)
-        {
-            return gate.TaskCount > 0 ? $"{gate.DoneTaskCount}/{gate.TaskCount} done" : "No tasks";
-        }
-
-        var parts = gate.Phases
-            .Where(p => p.Status != PhaseStatus.Skipped)
-            .Select(p => SpecPhaseViewModel.PhaseTitle(p.Phase) + " " + Glyph(p.Status) + (p.Phase == SpecPhase.Tasks ? tasks : string.Empty));
-        return (gate.Kind == SpecKind.Quick ? "Quick · " : string.Empty) + string.Join(" · ", parts);
-    }
-
-    public override string ToString() => Name;
-
-    private static string Glyph(PhaseStatus status) => status switch
-    {
-        PhaseStatus.Approved => "✓",
-        PhaseStatus.Changed => "!",
-        PhaseStatus.Draft => "●",
-        _ => "○",
-    };
 }

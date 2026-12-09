@@ -59,7 +59,7 @@ public class SpecStepViewModelTests : IDisposable
         }
 
         var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
-        var tutorial = new TutorialViewModel(_results, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner());
+        var tutorial = new TutorialViewModel(_results, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
         var spec = new SpecTodoViewModel(new FakeSpecFileService(), () => new FakeSpecFileWatcher(), _settings, _workingDirectory, new FakeFilePickerService(), new FakeFolderPickerService(), _dialog, _navigation, new FakeUiDispatcher());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
         var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results);
@@ -364,13 +364,6 @@ public class SpecStepViewModelTests : IDisposable
         phase.CancelEditCommand.Execute(null);
 
         Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
-    }
-
-    [Fact]
-    public void RequirementsStarter_KeepsTheTemplateWhenThereIsNoDescription()
-    {
-        Assert.Equal(SpecTemplates.Requirements("x"), SpecStepViewModel.RequirementsStarter("x", "  "));
-        Assert.Contains("Because.", SpecStepViewModel.RequirementsStarter("x", "Because."));
     }
 
     [Fact]

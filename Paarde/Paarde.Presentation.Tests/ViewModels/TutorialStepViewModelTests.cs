@@ -23,7 +23,8 @@ public class TutorialStepViewModelTests
         new PromptTemplateProvider(),
         new FakeFileSavePickerService(),
         new FakeLocalSettingsService(),
-        new FakeBuildTestRunner());
+        new FakeBuildTestRunner(),
+        new FakeFileChangeApplyService());
 
     private TutorialStepViewModel CreateSut(string? resumeSessionId = "session-1") =>
         new(

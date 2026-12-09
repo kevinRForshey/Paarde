@@ -11,23 +11,6 @@ public class FlowStepHelperTests : IDisposable
 
     public void Dispose() => Directory.Delete(_temp, recursive: true);
 
-    [Theory]
-    [InlineData("Add a login page", "add-a-login-page")]
-    [InlineData("  CSV -> JSON converter, with column picking and more words", "csv-json-converter-with-column")]
-    [InlineData("!!!", "new-feature")]
-    public void Slug_UsesTheFirstFiveWords(string text, string expected) =>
-        Assert.Equal(expected, SpecStepViewModel.Slug(text));
-
-    [Fact]
-    public void NewSpecPath_AvoidsExistingFolders()
-    {
-        Assert.Equal(Path.Combine(_temp, "specs", "login", "tasks.md"), SpecStepViewModel.NewSpecPath(_temp, "Login"));
-
-        Directory.CreateDirectory(Path.Combine(_temp, "specs", "login"));
-
-        Assert.Equal(Path.Combine(_temp, "specs", "login-2", "tasks.md"), SpecStepViewModel.NewSpecPath(_temp, "Login"));
-    }
-
     [Fact]
     public void SuggestedChecks_DetectsADotNetProject()
     {

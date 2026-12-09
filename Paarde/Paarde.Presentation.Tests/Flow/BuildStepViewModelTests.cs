@@ -24,7 +24,7 @@ public class BuildStepViewModelTests
     private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut()
     {
         var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
-        var tutorial = new TutorialViewModel(_results, _apply, new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner());
+        var tutorial = new TutorialViewModel(_results, _apply, new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
         var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results);
         _workingDirectory.SetCurrent("/repo");

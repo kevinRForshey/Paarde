@@ -19,7 +19,7 @@ public class TutorialViewModelTests
     private readonly FakeLocalSettingsService _localSettingsService = new();
     private readonly FakeBuildTestRunner _buildTestRunner = new();
 
-    private TutorialViewModel CreateSut() => new(_promptResultStore, _applyOrchestrationService, _applyHistoryLog, _dialogService, _llmRunner, _promptTemplateProvider, _fileSavePickerService, _localSettingsService, _buildTestRunner);
+    private TutorialViewModel CreateSut() => new(_promptResultStore, _applyOrchestrationService, _applyHistoryLog, _dialogService, _llmRunner, _promptTemplateProvider, _fileSavePickerService, _localSettingsService, _buildTestRunner, new FakeFileChangeApplyService());
 
     // ExplorerViewModel now takes a real AssistantPanelViewModel (wrapping its own,
     // unrelated PromptViewModel/TutorialViewModel pair, each needing only fakes for their own
@@ -31,7 +31,7 @@ public class TutorialViewModelTests
         var localSettingsService = new FakeLocalSettingsService();
         var llmRunner = new FakeLlmRunner();
         var compose = new PromptViewModel(llmRunner, localSettingsService, new FakeFolderPickerService(), new FakeFilePickerService(), promptResultStore, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), new FakeWorkingDirectoryContext(), new FakeUiDispatcher());
-        var review = new TutorialViewModel(promptResultStore, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), new FakeDialogService(), llmRunner, new PromptTemplateProvider(), new FakeFileSavePickerService(), localSettingsService, new FakeBuildTestRunner());
+        var review = new TutorialViewModel(promptResultStore, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), new FakeDialogService(), llmRunner, new PromptTemplateProvider(), new FakeFileSavePickerService(), localSettingsService, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
         var assistantPanel = new AssistantPanelViewModel(compose, review, promptResultStore);
 
         return new ExplorerViewModel(localSettingsService, promptResultStore, llmRunner, new FakeFileChangeApplyService(), new FakeDialogService(), new FakeLanguageServerSessionManager(), new FakeFolderPickerService(), assistantPanel, new FakeUiDispatcher());
@@ -1002,4 +1002,16 @@ public class TutorialViewModelTests
         }
     }
 
+    [Fact]
+    public void CreateSteps_MakesOneNumberedStepPerHunk()
+    {
+        var sut = CreateSut();
+        var file = new ProposedFileChangeViewModel("a.cs", "proposed") { Hunks = [new ProposedHunk("One", "e1", "s1", null), new ProposedHunk("Two", "e2", "s2", null)] };
+
+        var steps = sut.CreateSteps(file).ToList();
+
+        Assert.Equal([1, 2], steps.Select(s => s.StepNumber));
+        Assert.All(steps, s => Assert.Equal(2, s.TotalSteps));
+        Assert.Same(file.Hunks[1], steps[1].Hunk);
+    }
 }

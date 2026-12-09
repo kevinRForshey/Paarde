@@ -1,40 +1,21 @@
 namespace Paarde.Presentation.Tests;
 
-// CONTRIBUTING.md: a view model stays under 800 lines. The ones already over it are listed with
-// their size on 2026-12-08 and may only shrink: when one gets smaller, lower its number here (or
-// remove it once it's under the limit). Split row, tree or persistence logic into a helper class
-// tested on its own, as ViewModels/SpecTodo/ does for SpecTodoViewModel.
+// CONTRIBUTING.md: every file under ViewModels/ stays under 800 lines. When one grows past it,
+// move row, tree, persistence or command-running logic into a helper class tested on its own, as
+// ViewModels/SpecTodo/, Prompt/ and Tutorial/ do.
 public class ViewModelSizeTests
 {
     private const int Limit = 800;
 
-    private static readonly Dictionary<string, int> KnownLarge = new(StringComparer.Ordinal)
-    {
-        ["TutorialViewModel.cs"] = 841,
-        ["SpecStepViewModel.cs"] = 837,
-        ["TestViewModel.cs"] = 825,
-    };
-
     [Fact]
-    public void ViewModels_StayUnderTheLimit_AndKnownLargeOnesOnlyShrink()
+    public void ViewModels_StayUnderTheLimit()
     {
         var folder = Path.Combine(FindRepoRoot(), "Paarde.Presentation", "ViewModels");
-        var problems = new List<string>();
-
-        foreach (var file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
-        {
-            var name = Path.GetFileName(file);
-            var lines = File.ReadLines(file).Count();
-            var cap = KnownLarge.GetValueOrDefault(name, Limit);
-            if (lines > cap)
-            {
-                problems.Add($"{name}: {lines} lines (allowed {cap}). Move logic into a tested helper class.");
-            }
-            else if (KnownLarge.ContainsKey(name) && lines < cap)
-            {
-                problems.Add($"{name}: down to {lines} lines. Lower its entry in ViewModelSizeTests from {cap} to {Math.Max(lines, Limit)} (or remove it if under {Limit}).");
-            }
-        }
+        var problems = Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
+            .Select(file => (Name: Path.GetFileName(file), Lines: File.ReadLines(file).Count()))
+            .Where(f => f.Lines > Limit)
+            .Select(f => $"{f.Name}: {f.Lines} lines (limit {Limit}). Move logic into a tested helper class.")
+            .ToList();
 
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }

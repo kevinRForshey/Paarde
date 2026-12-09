@@ -51,9 +51,12 @@ dated note saying what was built, especially if it was built differently from th
   log and show a status, `async void` only on guarded event handlers.
 - Warnings fail the build in every project. WinUI only builds on Windows, so the Windows CI job
   is what catches its warnings.
-- A view model stays under 800 lines. Three older ones are over it; `ViewModelSizeTests` lists
-  them with today's size and fails if one grows. When you shrink one, lower its number. Move row,
-  tree or persistence logic into a helper class that's tested on its own (see `ViewModels/SpecTodo/`).
+- A view model stays under 800 lines, and `ViewModelSizeTests` fails the build when one goes over.
+  Move row, tree, persistence or command-running logic into a helper class that's tested on its
+  own (see `ViewModels/SpecTodo/`, `ViewModels/Prompt/` and `ViewModels/Tutorial/`).
+- A view's code-behind gets its view model from `App.GetService`, plus UI plumbing only (a logger,
+  `ILocalSettingsService` for pane widths, `IActiveEditorContext`). Runners, stores and file
+  services are reached through the view model. `ViewServiceLookupTests` enforces this.
 - `ErrorHandlingPolicyTests` checks ADR 6 across every front end: each `async void` wraps its
   whole body in `try`, and each broad catch has a comment saying why it's broad.
 
