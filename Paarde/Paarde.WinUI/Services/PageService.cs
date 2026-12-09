@@ -40,7 +40,7 @@ public class PageService : IPageService
         {
             lock (_pages)
             {
-                return [.. _pages.Keys];
+                return _pages.Keys.ToList();
             }
         }
     }
