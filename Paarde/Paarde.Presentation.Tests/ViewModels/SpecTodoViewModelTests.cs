@@ -68,10 +68,10 @@ public class SpecTodoViewModelTests : IDisposable
     }
 
     private static SpecTodoItemViewModel Row(SpecTodoViewModel sut, string title) =>
-        sut.RootItems.SelectMany(r => r.SelfAndDescendants()).First(r => r.Title == title);
+        sut.Checklist.RootItems.SelectMany(r => r.SelfAndDescendants()).First(r => r.Title == title);
 
     private static bool HasRow(SpecTodoViewModel sut, string title) =>
-        sut.RootItems.SelectMany(r => r.SelfAndDescendants()).Any(r => r.Title == title);
+        sut.Checklist.RootItems.SelectMany(r => r.SelfAndDescendants()).Any(r => r.Title == title);
 
     private FakeUiDispatcher.FakeUiTimer ExternalChangeTimer =>
         _dispatcher.CreatedTimers.Single(t => t.Interval == SpecTodoViewModel.ExternalChangeDebounce);
@@ -109,7 +109,7 @@ public class SpecTodoViewModelTests : IDisposable
 
         var sut = await OpenAsync(empty);
 
-        Assert.Empty(sut.AvailableSpecs);
+        Assert.Empty(sut.Files.AvailableSpecs);
         Assert.Equal("SpecTodo_NoSpecs".Resolve(), sut.EmptyStateMessage);
     }
 
@@ -118,30 +118,30 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        Assert.Equal(["specs/demo/tasks.md", "ROADMAP.md"], sut.AvailableSpecs.Select(o => o.DisplayPath));
+        Assert.Equal(["specs/demo/tasks.md", "ROADMAP.md"], sut.Files.AvailableSpecs.Select(o => o.DisplayPath));
         Assert.Equal(_tasksPath, sut.SelectedSpec?.FullPath);
         Assert.True(sut.HasDocument);
         Assert.Equal(_tasksPath, _watcher.WatchedPath);
-        Assert.Equal("Roadmap", Assert.Single(sut.RootItems).Title);
-        Assert.Equal(["Engine", "UI"], sut.RootItems[0].Children.Select(r => r.Title));
-        Assert.Equal((2, 5), (sut.DoneCount, sut.TotalCount));
-        Assert.Equal("2 of 5 done (40%)", sut.ProgressText);
+        Assert.Equal("Roadmap", Assert.Single(sut.Checklist.RootItems).Title);
+        Assert.Equal(["Engine", "UI"], sut.Checklist.RootItems[0].Children.Select(r => r.Title));
+        Assert.Equal((2, 5), (sut.Checklist.DoneCount, sut.Checklist.TotalCount));
+        Assert.Equal("2 of 5 done (40%)", sut.Checklist.ProgressText);
     }
 
     [Fact]
     public async Task Refresh_RestoresTheRememberedSpecAndViewStatePerWorkingDirectory()
     {
         var first = await OpenAsync();
-        first.SelectedSpec = first.AvailableSpecs.Single(o => o.FullPath == _roadmapPath);
+        first.SelectedSpec = first.Files.AvailableSpecs.Single(o => o.FullPath == _roadmapPath);
         await first.LastOperation;
-        first.Filter = SpecTodoFilter.Open;
+        first.Checklist.Filter = SpecTodoFilter.Open;
         first.AutoSave = true;
 
         var second = CreateSut();
         await second.RefreshAsync();
 
         Assert.Equal(_roadmapPath, second.OpenSpecPath);
-        Assert.Equal(SpecTodoFilter.Open, second.Filter);
+        Assert.Equal(SpecTodoFilter.Open, second.Checklist.Filter);
         Assert.True(second.AutoSave);
     }
 
@@ -158,13 +158,13 @@ public class SpecTodoViewModelTests : IDisposable
 
         Assert.Equal(other, sut.WorkingDirectoryPath);
         Assert.Equal(Path.Combine(other, "TODO.md"), sut.OpenSpecPath);
-        Assert.Equal("Other", Assert.Single(sut.RootItems).Title);
+        Assert.Equal("Other", Assert.Single(sut.Checklist.RootItems).Title);
     }
 
     // ---------------------------------------------------------------- spec folder, file tree, document pane
 
     private static IEnumerable<SpecFileNodeViewModel> AllNodes(SpecTodoViewModel sut) =>
-        sut.SpecTree.SelectMany(n => n.SelfAndDescendants());
+        sut.Files.SpecTree.SelectMany(n => n.SelfAndDescendants());
 
     [Fact]
     public async Task SpecTree_ListsEveryMarkdownFileUnderFoldersWithTheOpenFileSelected()
@@ -174,15 +174,15 @@ public class SpecTodoViewModelTests : IDisposable
 
         var sut = await OpenAsync();
 
-        Assert.Equal(["specs", "notes.md", "ROADMAP.md"], sut.SpecTree.Select(n => n.Name));
-        var demo = Assert.Single(sut.SpecTree[0].Children);
+        Assert.Equal(["specs", "notes.md", "ROADMAP.md"], sut.Files.SpecTree.Select(n => n.Name));
+        var demo = Assert.Single(sut.Files.SpecTree[0].Children);
         Assert.True(demo.IsFolder);
         Assert.True(demo.IsExpanded);
         Assert.Equal(["design.md", "tasks.md"], demo.Children.Select(n => n.Name));
-        Assert.Equal(_tasksPath, sut.SelectedSpecNode?.File?.FullPath);
-        Assert.Equal("4 Markdown files", sut.SpecFileCountText);
-        Assert.Equal(_root, sut.SpecFolderPath);
-        Assert.False(sut.HasCustomSpecFolder);
+        Assert.Equal(_tasksPath, sut.Files.SelectedSpecNode?.File?.FullPath);
+        Assert.Equal("4 Markdown files", sut.Files.SpecFileCountText);
+        Assert.Equal(_root, sut.Files.SpecFolderPath);
+        Assert.False(sut.Files.HasCustomSpecFolder);
     }
 
     [Fact]
@@ -190,11 +190,11 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.SpecFileFilter = "tasks";
+        sut.Files.SpecFileFilter = "tasks";
 
         Assert.Equal(["tasks.md"], AllNodes(sut).Where(n => n.IsFile).Select(n => n.Name));
-        Assert.Equal("specs", Assert.Single(sut.SpecTree).Name);
-        Assert.Equal("1 of 2 Markdown files", sut.SpecFileCountText);
+        Assert.Equal("specs", Assert.Single(sut.Files.SpecTree).Name);
+        Assert.Equal("1 of 2 Markdown files", sut.Files.SpecFileCountText);
     }
 
     [Fact]
@@ -202,11 +202,11 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.SelectedSpecNode = AllNodes(sut).First(n => n.Name == "ROADMAP.md");
+        sut.Files.SelectedSpecNode = AllNodes(sut).First(n => n.Name == "ROADMAP.md");
         await sut.LastOperation;
 
         Assert.Equal(_roadmapPath, sut.SelectedSpec?.FullPath);
-        Assert.Equal("Ship it", Assert.Single(sut.RootItems).Children.Single().Title);
+        Assert.Equal("Ship it", Assert.Single(sut.Checklist.RootItems).Children.Single().Title);
         Assert.Contains("Ship it", sut.DocumentText);
     }
 
@@ -222,17 +222,17 @@ public class SpecTodoViewModelTests : IDisposable
             var sut = await OpenAsync();
 
             _folderPicker.FolderToReturn = other.FullName;
-            await sut.ChooseSpecFolderCommand.ExecuteAsync(null);
+            await sut.Files.ChooseSpecFolderCommand.ExecuteAsync(null);
 
-            Assert.True(sut.HasCustomSpecFolder);
+            Assert.True(sut.Files.HasCustomSpecFolder);
             Assert.Equal(deep, sut.SelectedSpec?.FullPath);
             Assert.Equal("a/b/plan.md", sut.SelectedSpec?.DisplayPath.Replace('\\', '/'));
             Assert.True(HasRow(sut, "Deep task"));
 
-            await sut.UseWorkingDirectoryFolderCommand.ExecuteAsync(null);
+            await sut.Files.UseWorkingDirectoryFolderCommand.ExecuteAsync(null);
 
-            Assert.False(sut.HasCustomSpecFolder);
-            Assert.Equal(_root, sut.SpecFolderPath);
+            Assert.False(sut.Files.HasCustomSpecFolder);
+            Assert.Equal(_root, sut.Files.SpecFolderPath);
             Assert.Equal(_tasksPath, sut.SelectedSpec?.FullPath);
         }
         finally
@@ -248,14 +248,14 @@ public class SpecTodoViewModelTests : IDisposable
         Assert.Equal(Spec, sut.DocumentText);
         Assert.NotEmpty(sut.DocumentBlocks);
 
-        sut.ToggleCheckedCommand.Execute(Row(sut, "Page"));
+        sut.Checklist.ToggleCheckedCommand.Execute(Row(sut, "Page"));
 
         Assert.Contains("- [x] Page", sut.DocumentText);
 
-        sut.SelectedItem = Row(sut, "Page");
-        Assert.Equal(11, sut.SelectedSourceLine);
-        sut.SelectedItem = null;
-        Assert.Equal(-1, sut.SelectedSourceLine);
+        sut.Checklist.SelectedItem = Row(sut, "Page");
+        Assert.Equal(11, sut.Checklist.SelectedSourceLine);
+        sut.Checklist.SelectedItem = null;
+        Assert.Equal(-1, sut.Checklist.SelectedSourceLine);
     }
 
     [Fact]
@@ -265,7 +265,7 @@ public class SpecTodoViewModelTests : IDisposable
         Row(sut, "Page").IsChecked = true;
         _dialog.ConfirmResultToReturn = false;
 
-        sut.SelectedSpec = sut.AvailableSpecs.Single(o => o.FullPath == _roadmapPath);
+        sut.SelectedSpec = sut.Files.AvailableSpecs.Single(o => o.FullPath == _roadmapPath);
         await sut.LastOperation;
 
         Assert.Equal(1, _dialog.ConfirmCallCount);
@@ -283,17 +283,17 @@ public class SpecTodoViewModelTests : IDisposable
         _filePicker.FilesToReturn = [outside];
         var sut = await OpenAsync();
 
-        await sut.BrowseCommand.ExecuteAsync(null);
+        await sut.Files.BrowseCommand.ExecuteAsync(null);
 
         Assert.Equal([".md", ".markdown"], Assert.Single(_filePicker.LastRequest!.Filters).Extensions);
         Assert.False(_filePicker.LastRequest.AllowMultiple);
         Assert.Equal(outside, sut.OpenSpecPath);
-        Assert.Contains(sut.AvailableSpecs, o => o.DisplayPath == "notes/plan.markdown");
+        Assert.Contains(sut.Files.AvailableSpecs, o => o.DisplayPath == "notes/plan.markdown");
 
         // Remembered for this directory (R2.2).
         var again = CreateSut();
         await again.RefreshAsync();
-        Assert.Contains(again.AvailableSpecs, o => o.FullPath == outside);
+        Assert.Contains(again.Files.AvailableSpecs, o => o.FullPath == outside);
         Assert.Equal(outside, again.OpenSpecPath);
     }
 
@@ -304,7 +304,7 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.Filter = SpecTodoFilter.Open;
+        sut.Checklist.Filter = SpecTodoFilter.Open;
 
         Assert.False(HasRow(sut, "Parse"));
         Assert.False(HasRow(sut, "Sub one"));
@@ -317,9 +317,9 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.IsFilterDone = true;
+        sut.Checklist.IsFilterDone = true;
 
-        Assert.Equal(SpecTodoFilter.Done, sut.Filter);
+        Assert.Equal(SpecTodoFilter.Done, sut.Checklist.Filter);
         Assert.True(HasRow(sut, "Parse"));
         Assert.True(HasRow(sut, "Sub one"));
         Assert.True(HasRow(sut, "Write")); // ancestor of a match
@@ -333,7 +333,7 @@ public class SpecTodoViewModelTests : IDisposable
         var sut = await OpenAsync();
         Row(sut, "Write").IsExpanded = false;
 
-        sut.SearchText = "sub TWO";
+        sut.Checklist.SearchText = "sub TWO";
 
         Assert.True(HasRow(sut, "Sub two"));
         Assert.False(HasRow(sut, "Sub one"));
@@ -341,7 +341,7 @@ public class SpecTodoViewModelTests : IDisposable
         Assert.True(Row(sut, "Write").IsExpanded);
 
         // Clearing the search brings back the remembered collapsed state.
-        sut.SearchText = string.Empty;
+        sut.Checklist.SearchText = string.Empty;
         Assert.False(Row(sut, "Write").IsExpanded);
     }
 
@@ -350,7 +350,7 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.SearchText = "subtask";
+        sut.Checklist.SearchText = "subtask";
 
         Assert.True(HasRow(sut, "Sub one"));
         Assert.True(HasRow(sut, "Sub two"));
@@ -362,11 +362,11 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.IsByKindView = true;
+        sut.Checklist.IsByKindView = true;
 
-        Assert.Equal(["Epics", "Tasks", "Subtasks", "Sections"], sut.RootItems.Select(g => g.Title));
-        Assert.All(sut.RootItems, g => Assert.True(g.IsGroupHeader));
-        var subtasks = sut.RootItems.Single(g => g.Title == "Subtasks");
+        Assert.Equal(["Epics", "Tasks", "Subtasks", "Sections"], sut.Checklist.RootItems.Select(g => g.Title));
+        Assert.All(sut.Checklist.RootItems, g => Assert.True(g.IsGroupHeader));
+        var subtasks = sut.Checklist.RootItems.Single(g => g.Title == "Subtasks");
         Assert.Equal("1/2", subtasks.CounterText);
         Assert.Equal("Roadmap › Engine › Write", subtasks.Children[0].PathText);
         Assert.All(subtasks.Children, r => Assert.Empty(r.Children));
@@ -391,17 +391,17 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.CollapseAllCommand.Execute(null);
-        Assert.All(sut.RootItems.SelectMany(r => r.SelfAndDescendants()).Where(r => r.HasChildren), r => Assert.False(r.IsExpanded));
+        sut.Checklist.CollapseAllCommand.Execute(null);
+        Assert.All(sut.Checklist.RootItems.SelectMany(r => r.SelfAndDescendants()).Where(r => r.HasChildren), r => Assert.False(r.IsExpanded));
         SettingsTimer.Tick();
         await sut.LastOperation;
 
         var again = CreateSut();
         await again.RefreshAsync();
-        Assert.False(again.RootItems[0].IsExpanded);
+        Assert.False(again.Checklist.RootItems[0].IsExpanded);
         Assert.False(Row(again, "Write").IsExpanded);
 
-        again.ExpandAllCommand.Execute(null);
+        again.Checklist.ExpandAllCommand.Execute(null);
         Assert.True(Row(again, "Write").IsExpanded);
     }
 
@@ -417,7 +417,7 @@ public class SpecTodoViewModelTests : IDisposable
 
         Assert.True(Row(sut, "Write").IsDone);
         Assert.True(Row(sut, "Sub two").IsDone);
-        Assert.Equal((4, 5), (sut.DoneCount, sut.TotalCount));
+        Assert.Equal((4, 5), (sut.Checklist.DoneCount, sut.Checklist.TotalCount));
         Assert.True(sut.HasPendingChanges);
         Assert.Equal("ToDo •", sut.PageTitle);
         Assert.True(Row(sut, "Sub two").IsModified);
@@ -428,8 +428,8 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.ToggleCheckedCommand.Execute(Row(sut, "Page"));
-        sut.ToggleCheckedCommand.Execute(Row(sut, "Page"));
+        sut.Checklist.ToggleCheckedCommand.Execute(Row(sut, "Page"));
+        sut.Checklist.ToggleCheckedCommand.Execute(Row(sut, "Page"));
 
         Assert.False(sut.HasPendingChanges);
         Assert.False(sut.SaveCommand.CanExecute(null));
@@ -439,14 +439,14 @@ public class SpecTodoViewModelTests : IDisposable
     public async Task MarkDoneAndNotDone_ApplyToTheSelectedItem()
     {
         var sut = await OpenAsync();
-        Assert.False(sut.MarkDoneCommand.CanExecute(null));
+        Assert.False(sut.Checklist.MarkDoneCommand.CanExecute(null));
 
-        sut.SelectedItem = Row(sut, "Page");
-        sut.MarkDoneCommand.Execute(null);
+        sut.Checklist.SelectedItem = Row(sut, "Page");
+        sut.Checklist.MarkDoneCommand.Execute(null);
         Assert.True(Row(sut, "Page").IsDone);
-        Assert.Equal("Page", sut.SelectedItem?.Title); // selection survives the rebuild
+        Assert.Equal("Page", sut.Checklist.SelectedItem?.Title); // selection survives the rebuild
 
-        sut.MarkNotDoneCommand.Execute(null);
+        sut.Checklist.MarkNotDoneCommand.Execute(null);
         Assert.False(Row(sut, "Page").IsDone);
     }
 
@@ -469,12 +469,12 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        Assert.True(sut.AddItemCommand.CanExecute(null));
-        Assert.False(sut.AddChildCommand.CanExecute(null));
-        Assert.False(sut.EditItemCommand.CanExecute(null));
-        Assert.False(sut.DeleteCommand.CanExecute(null));
-        Assert.False(sut.MoveUpCommand.CanExecute(null));
-        Assert.False(sut.IndentCommand.CanExecute(null));
+        Assert.True(sut.Checklist.AddItemCommand.CanExecute(null));
+        Assert.False(sut.Checklist.AddChildCommand.CanExecute(null));
+        Assert.False(sut.Checklist.EditItemCommand.CanExecute(null));
+        Assert.False(sut.Checklist.DeleteCommand.CanExecute(null));
+        Assert.False(sut.Checklist.MoveUpCommand.CanExecute(null));
+        Assert.False(sut.Checklist.IndentCommand.CanExecute(null));
     }
 
     [Fact]
@@ -482,38 +482,38 @@ public class SpecTodoViewModelTests : IDisposable
     {
         var sut = await OpenAsync();
 
-        sut.SelectedItem = Row(sut, "Parse");
-        Assert.False(sut.MoveUpCommand.CanExecute(null));
-        Assert.True(sut.MoveDownCommand.CanExecute(null));
-        Assert.False(sut.IndentCommand.CanExecute(null));
-        Assert.False(sut.OutdentCommand.CanExecute(null));
+        sut.Checklist.SelectedItem = Row(sut, "Parse");
+        Assert.False(sut.Checklist.MoveUpCommand.CanExecute(null));
+        Assert.True(sut.Checklist.MoveDownCommand.CanExecute(null));
+        Assert.False(sut.Checklist.IndentCommand.CanExecute(null));
+        Assert.False(sut.Checklist.OutdentCommand.CanExecute(null));
 
-        sut.SelectedItem = Row(sut, "Write");
-        Assert.True(sut.IndentCommand.CanExecute(null));
-        sut.IndentCommand.Execute(null);
+        sut.Checklist.SelectedItem = Row(sut, "Write");
+        Assert.True(sut.Checklist.IndentCommand.CanExecute(null));
+        sut.Checklist.IndentCommand.Execute(null);
 
         Assert.Equal(["Write"], Row(sut, "Parse").Children.Select(r => r.Title));
-        Assert.Equal("Write", sut.SelectedItem?.Title);
-        Assert.True(sut.OutdentCommand.CanExecute(null));
+        Assert.Equal("Write", sut.Checklist.SelectedItem?.Title);
+        Assert.True(sut.Checklist.OutdentCommand.CanExecute(null));
     }
 
     [Fact]
     public async Task AddItem_OpensTheEditorAndAddsASiblingAfterTheSelection()
     {
         var sut = await OpenAsync();
-        sut.SelectedItem = Row(sut, "Parse");
+        sut.Checklist.SelectedItem = Row(sut, "Parse");
 
-        sut.AddItemCommand.Execute(null);
-        var editor = Assert.IsType<SpecTodoItemEditorViewModel>(sut.Editor);
+        sut.Checklist.AddItemCommand.Execute(null);
+        var editor = Assert.IsType<SpecTodoItemEditorViewModel>(sut.Checklist.Editor);
         Assert.Equal(SpecTodoEditorMode.AddSibling, editor.Mode);
         Assert.False(editor.CommitCommand.CanExecute(null)); // blank title
 
         editor.Title = "Serialize";
         editor.CommitCommand.Execute(null);
 
-        Assert.Null(sut.Editor);
+        Assert.Null(sut.Checklist.Editor);
         Assert.Equal(["Parse", "Serialize", "Write"], Row(sut, "Engine").Children.Select(r => r.Title));
-        Assert.Equal("Serialize", sut.SelectedItem?.Title);
+        Assert.Equal("Serialize", sut.Checklist.SelectedItem?.Title);
         Assert.True(sut.HasPendingChanges);
     }
 
@@ -521,10 +521,10 @@ public class SpecTodoViewModelTests : IDisposable
     public async Task AddChild_UnderAHeading_CanAddASubHeading()
     {
         var sut = await OpenAsync();
-        sut.SelectedItem = Row(sut, "UI");
+        sut.Checklist.SelectedItem = Row(sut, "UI");
 
-        sut.AddChildCommand.Execute(null);
-        var editor = sut.Editor!;
+        sut.Checklist.AddChildCommand.Execute(null);
+        var editor = sut.Checklist.Editor!;
         Assert.True(editor.CanChooseHeading);
         editor.Title = "Polish";
         editor.Kind = SpecItemKind.Story;
@@ -539,14 +539,14 @@ public class SpecTodoViewModelTests : IDisposable
     public async Task AddChild_UnderATaskListLine_OnlyOffersTaskListLines()
     {
         var sut = await OpenAsync();
-        sut.SelectedItem = Row(sut, "Page");
+        sut.Checklist.SelectedItem = Row(sut, "Page");
 
-        sut.AddChildCommand.Execute(null);
+        sut.Checklist.AddChildCommand.Execute(null);
 
-        Assert.False(sut.Editor!.CanChooseHeading);
-        Assert.Equal(SpecItemKind.Subtask, sut.Editor.Kind);
-        sut.Editor.CancelCommand.Execute(null);
-        Assert.Null(sut.Editor);
+        Assert.False(sut.Checklist.Editor!.CanChooseHeading);
+        Assert.Equal(SpecItemKind.Subtask, sut.Checklist.Editor.Kind);
+        sut.Checklist.Editor.CancelCommand.Execute(null);
+        Assert.Null(sut.Checklist.Editor);
         Assert.False(sut.HasPendingChanges);
     }
 
@@ -554,12 +554,12 @@ public class SpecTodoViewModelTests : IDisposable
     public async Task EditItem_RenamesAndChangesKind()
     {
         var sut = await OpenAsync();
-        sut.SelectedItem = Row(sut, "Page");
+        sut.Checklist.SelectedItem = Row(sut, "Page");
 
-        sut.EditItemCommand.Execute(null);
-        sut.Editor!.Title = "Main page";
-        sut.Editor.Kind = SpecItemKind.Bug;
-        sut.Editor.CommitCommand.Execute(null);
+        sut.Checklist.EditItemCommand.Execute(null);
+        sut.Checklist.Editor!.Title = "Main page";
+        sut.Checklist.Editor.Kind = SpecItemKind.Bug;
+        sut.Checklist.Editor.CommitCommand.Execute(null);
         await sut.SaveCommand.ExecuteAsync(null);
 
         Assert.EndsWith("- [ ] Bug: Main page\n", File.ReadAllText(_tasksPath));
@@ -569,19 +569,19 @@ public class SpecTodoViewModelTests : IDisposable
     public async Task Delete_AsksFirstAndSelectsANeighbour()
     {
         var sut = await OpenAsync();
-        sut.SelectedItem = Row(sut, "Write");
+        sut.Checklist.SelectedItem = Row(sut, "Write");
 
         _dialog.ConfirmResultToReturn = false;
-        await sut.DeleteCommand.ExecuteAsync(null);
+        await sut.Checklist.DeleteCommand.ExecuteAsync(null);
         Assert.True(HasRow(sut, "Write"));
         Assert.Contains("2 sub-items", _dialog.LastConfirmMessage);
 
         _dialog.ConfirmResultToReturn = true;
-        await sut.DeleteCommand.ExecuteAsync(null);
+        await sut.Checklist.DeleteCommand.ExecuteAsync(null);
 
         Assert.False(HasRow(sut, "Write"));
         Assert.False(HasRow(sut, "Sub one"));
-        Assert.Equal("Parse", sut.SelectedItem?.Title);
+        Assert.Equal("Parse", sut.Checklist.SelectedItem?.Title);
         Assert.True(sut.HasPendingChanges);
     }
 
@@ -705,13 +705,13 @@ public class SpecTodoViewModelTests : IDisposable
     public async Task ExternalChange_WithoutPendingChanges_ReloadsKeepingSelection()
     {
         var sut = await OpenAsync();
-        sut.SelectedItem = Row(sut, "Page");
+        sut.Checklist.SelectedItem = Row(sut, "Page");
         File.WriteAllText(_tasksPath, Spec.Replace("- [ ] Page", "- [x] Page"));
 
         await RaiseExternalChangeAsync(sut);
 
         Assert.True(Row(sut, "Page").IsDone);
-        Assert.Equal("Page", sut.SelectedItem?.Title);
+        Assert.Equal("Page", sut.Checklist.SelectedItem?.Title);
         Assert.False(sut.ExternalChangePending);
     }
 
@@ -790,7 +790,7 @@ public class SpecTodoViewModelTests : IDisposable
         _dispatcher.RunPending();
 
         Assert.True(sut.SpecMissing);
-        Assert.Contains(sut.AvailableSpecs, o => o.FullPath == renamed);
+        Assert.Contains(sut.Files.AvailableSpecs, o => o.FullPath == renamed);
         Assert.Equal(_tasksPath, sut.OpenSpecPath);
     }
 
@@ -825,18 +825,18 @@ public class SpecTodoViewModelTests : IDisposable
     public async Task OpenItemInExplorer_PassesTheItemsLine_AndNeedsASaveAfterStructuralEdits()
     {
         var sut = await OpenAsync();
-        sut.SelectedItem = Row(sut, "Sub two");
+        sut.Checklist.SelectedItem = Row(sut, "Sub two");
 
         sut.OpenItemInExplorerCommand.Execute(null);
 
         Assert.Equal(new LspLocation(_tasksPath, new LspPosition(7, 0)), _navigation.LastParameter);
 
-        sut.SelectedItem = Row(sut, "Parse");
-        sut.MoveDownCommand.Execute(null);
+        sut.Checklist.SelectedItem = Row(sut, "Parse");
+        sut.Checklist.MoveDownCommand.Execute(null);
         Assert.False(sut.OpenItemInExplorerCommand.CanExecute(null));
 
         await sut.SaveCommand.ExecuteAsync(null);
-        sut.SelectedItem = Row(sut, "Parse");
+        sut.Checklist.SelectedItem = Row(sut, "Parse");
         Assert.True(sut.OpenItemInExplorerCommand.CanExecute(null));
     }
 

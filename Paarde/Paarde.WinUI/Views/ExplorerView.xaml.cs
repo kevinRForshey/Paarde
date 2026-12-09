@@ -1,12 +1,14 @@
 using System.ComponentModel;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml;
 
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
@@ -21,6 +23,9 @@ namespace Paarde.WinUI.Views;
 public sealed partial class ExplorerView : Page
 {
     private const double MruSwitcherWidth = 360;
+
+    // Where UiTask.Run reports async work that failed unexpectedly.
+    private readonly ILogger _logger = App.GetService<ILogger<ExplorerView>>();
 
     private readonly ResizablePaneHelper _paneHelper;
 
@@ -65,7 +70,7 @@ public sealed partial class ExplorerView : Page
         _splitGroupHelper.AttachSplitter(SplitGroupSplitter);
         AssistantPanelSplitter.AddHandler(ManipulationCompletedEvent, new ManipulationCompletedEventHandler((_, _) => _assistantPanelHelper?.OnSplitterDragCompleted()), handledEventsToo: true);
 
-        Loaded += async (_, _) =>
+        Loaded += (_, _) => UiTask.Run(_logger, async () =>
         {
             await _paneHelper.RestoreAsync();
             await InitializeAssistantPanelHelperAsync();
@@ -76,7 +81,7 @@ public sealed partial class ExplorerView : Page
             {
                 _splitGroupHelper.Collapse();
             }
-        };
+        }, "ExplorerView.Loaded");
 
         AttachFileTab(PrimaryFileTab);
 

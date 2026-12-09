@@ -24,9 +24,7 @@
                      Watermark="Describe the feature, fix or change you want. Use @ to mention a file."
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     TextChanged="OnPromptTextBoxTextChanged"
-                     KeyDown="OnPromptTextBoxKeyDown" />
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
 
             <!-- T14.1.1: @mention picker, anchored to the TextBox itself. -->
             <Popup Name="MentionPopup"
@@ -40,8 +38,7 @@
                         MaxHeight="160"
                         MinWidth="240">
                     <ListBox Name="MentionListBox"
-                             ItemsSource="{Binding MentionSuggestions}"
-                             DoubleTapped="OnMentionSuggestionDoubleTapped" />
+                             ItemsSource="{Binding MentionSuggestions}" />
                 </Border>
             </Popup>
         </Panel>
@@ -97,8 +94,7 @@
                             </Grid>
                             <ListBox Name="SuggestedRelevantFilesListBox"
                                      ItemsSource="{Binding SuggestedRelevantFiles}"
-                                     MaxHeight="96"
-                                     DoubleTapped="OnSuggestedRelevantFileDoubleTapped" />
+                                     MaxHeight="96" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

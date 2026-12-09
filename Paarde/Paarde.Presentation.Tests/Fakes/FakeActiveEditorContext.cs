@@ -23,11 +23,19 @@ public class FakeActiveEditorContext : IActiveEditorContext
     public void SetActiveDocument(string? filePath, LspDocumentSymbol? documentSymbols) =>
         DocumentChanged?.Invoke(filePath, documentSymbols);
 
-    public event Action<LspPosition>? NavigationRequested;
+    public object? Owner { get; private set; }
 
-    public void RequestNavigation(LspPosition position)
+    public void Claim(object owner, Action<LspPosition> navigate) => Owner = owner;
+
+    public void Release(object owner)
     {
-        RequestNavigationCalls.Add(position);
-        NavigationRequested?.Invoke(position);
+        if (ReferenceEquals(Owner, owner))
+        {
+            Owner = null;
+        }
     }
+
+    public bool IsOwnedBy(object owner) => ReferenceEquals(Owner, owner);
+
+    public void RequestNavigation(LspPosition position) => RequestNavigationCalls.Add(position);
 }

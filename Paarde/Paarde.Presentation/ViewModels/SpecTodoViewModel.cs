@@ -1,5 +1,3 @@
-using System.Collections.ObjectModel;
-
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -9,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Helpers;
 using Paarde.Core.Models;
-using Paarde.Core.SpecTodo;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
@@ -23,51 +20,28 @@ namespace Paarde.Presentation.ViewModels;
 // back losslessly through Paarde.Core.SpecTodo. A DI singleton like TerminalViewModel so pending
 // changes and the file watcher survive navigating away and back.
 //
-// Every mutation goes through Apply: run a SpecEditor operation, rebuild the rows from the
-// document (specs are small; rebuilding avoids a diffing layer), then auto-save if enabled.
-public partial class SpecTodoViewModel : ObservableObject, INavigationAware, IConfirmNavigationAway, IDisposable
+// This class owns the open file: which spec is open, reading, saving, undo, and changes made on
+// disk (R6, R7), plus the working directory and the page's remembered settings. Its panes are
+// their own view models: Files (the spec-file tree) and Checklist (the rows and item commands).
+// SpecDocumentSession holds the file's snapshot and parsed document.
+public partial class SpecTodoViewModel : ObservableObject, INavigationAware, IConfirmNavigationAway, IDisposable, ISpecTodoFilesHost
 {
     internal static readonly TimeSpan ExternalChangeDebounce = TimeSpan.FromMilliseconds(300);
     internal static readonly TimeSpan SettingsSaveDebounce = TimeSpan.FromMilliseconds(500);
 
-    private static readonly FilePickerRequest BrowseRequest = new(
-        "Open a spec",
-        AllowMultiple: false,
-        [new FileTypeFilter("Markdown", [".md", ".markdown"])]);
-
     private readonly ISpecFileService _fileService;
-    private readonly ISpecFileWatcher _watcher;
     private readonly ILocalSettingsService _localSettingsService;
     private readonly IWorkingDirectoryContext _workingDirectoryContext;
-    private readonly IFilePickerService _filePickerService;
-    private readonly IFolderPickerService _folderPickerService;
     private readonly IDialogService _dialogService;
     private readonly INavigationService _navigationService;
     private readonly IUiDispatcher _uiDispatcher;
     private readonly ILogger<SpecTodoViewModel> _logger;
-    private readonly IUiTimer _externalChangeTimer;
-    private readonly IUiTimer _settingsSaveTimer;
-
-    private readonly SpecTodoWorkspaceStore _workspaces;
-    private readonly SpecTodoRowBuilder _rowBuilder;
-    private SpecTodoWorkspaceState _state = new();
-    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
-
-    // Spec-file tree folders the user collapsed (relative paths); in memory only.
-    private readonly HashSet<string> _collapsedFolders = new(StringComparer.Ordinal);
-    private bool _syncingSpecTree;
-
-    private string? _specPath;
-    private SpecFileSnapshot? _snapshot;
-    private SpecDocument? _document;
-    private SpecEditor? _editor;
-
-    // The file's text before the last save, for Undo Save (R6.6). One level only.
-    private string? _undoText;
+    private readonly SpecFileMonitor _monitor;
+    private readonly SpecTodoSettings _settings;
+    private readonly SpecDocumentSession _session;
 
     // True while state is being copied into properties, so their change handlers don't write it back.
     private bool _restoring;
-    private bool _rebuilding;
     private bool _isSaving;
     private bool _saveAgain;
     private bool _disposed;
@@ -77,32 +51,6 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     [ObservableProperty]
     private SpecFileOption? selectedSpec;
-
-    [ObservableProperty]
-    private SpecTodoItemViewModel? selectedItem;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsHierarchyView), nameof(IsByKindView))]
-    private SpecTodoViewMode viewMode;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFilterAll), nameof(IsFilterOpen), nameof(IsFilterDone))]
-    private SpecTodoFilter filter;
-
-    [ObservableProperty]
-    private string searchText = string.Empty;
-
-    [ObservableProperty]
-    private int doneCount;
-
-    [ObservableProperty]
-    private int totalCount;
-
-    [ObservableProperty]
-    private double progressPercent;
-
-    [ObservableProperty]
-    private string progressText = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnsavedChanges), nameof(PageTitle))]
@@ -130,25 +78,8 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private string emptyStateMessage = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditorOpen))]
-    private SpecTodoItemEditorViewModel? editor;
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDocument), nameof(IsDocumentPaneVisible))]
     private bool isLoaded;
-
-    // The folder the spec-file tree lists: the chosen spec folder, else the working directory.
-    [ObservableProperty]
-    private string specFolderPath = string.Empty;
-
-    [ObservableProperty]
-    private SpecFileNodeViewModel? selectedSpecNode;
-
-    [ObservableProperty]
-    private string specFileFilter = string.Empty;
-
-    [ObservableProperty]
-    private string specFileCountText = string.Empty;
 
     [ObservableProperty]
     private bool showSpecFiles = true;
@@ -168,11 +99,6 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     [ObservableProperty]
     private IReadOnlyList<MarkdownBlock> documentBlocks = [];
 
-    // 0-based source line of the selected checklist item, for the document pane to scroll to and
-    // highlight; -1 when nothing is selected or line numbers went stale after a structural edit.
-    [ObservableProperty]
-    private int selectedSourceLine = -1;
-
     public SpecTodoViewModel(
         ISpecFileService fileService,
         Func<ISpecFileWatcher> watcherFactory,
@@ -186,33 +112,23 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         ILogger<SpecTodoViewModel>? logger = null)
     {
         _fileService = fileService;
-        _watcher = watcherFactory();
         _localSettingsService = localSettingsService;
         _workingDirectoryContext = workingDirectoryContext;
-        _filePickerService = filePickerService;
-        _folderPickerService = folderPickerService;
         _dialogService = dialogService;
         _navigationService = navigationService;
         _uiDispatcher = uiDispatcher;
         _logger = logger ?? NullLogger<SpecTodoViewModel>.Instance;
-        _workspaces = new SpecTodoWorkspaceStore(localSettingsService, _logger);
-        _rowBuilder = new SpecTodoRowBuilder(Toggle, OnRowExpandedChanged);
-
-        _externalChangeTimer = uiDispatcher.CreateTimer(ExternalChangeDebounce, OnExternalChangeTimerTick);
-        _settingsSaveTimer = uiDispatcher.CreateTimer(SettingsSaveDebounce, OnSettingsSaveTimerTick);
-
-        _watcher.Changed += OnWatcherChanged;
-        _watcher.Deleted += OnWatcherDeleted;
-        _watcher.Renamed += OnWatcherRenamed;
+        _session = new SpecDocumentSession(fileService);
+        _monitor = new SpecFileMonitor(watcherFactory(), uiDispatcher, ExternalChangeDebounce, _logger, () => Track(CheckExternalChangeAsync()), OnSpecDeleted, OnSpecRenamed);
+        _settings = new SpecTodoSettings(new SpecTodoWorkspaceStore(localSettingsService, _logger), uiDispatcher, SettingsSaveDebounce, Track);
+        Files = new SpecTodoFilesViewModel(filePickerService, folderPickerService, _logger, this);
+        Checklist = new SpecTodoChecklistViewModel(dialogService, OnChecklistEdited, _settings.SaveNow, _settings.SaveSoon, OpenItemInExplorerCommand.NotifyCanExecuteChanged);
         _workingDirectoryContext.Changed += OnWorkingDirectoryChanged;
     }
 
-    public ObservableCollection<SpecFileOption> AvailableSpecs { get; } = new();
+    public SpecTodoFilesViewModel Files { get; }
 
-    // AvailableSpecs as a folder tree (filtered by SpecFileFilter), for the spec-file pane.
-    public ObservableCollection<SpecFileNodeViewModel> SpecTree { get; } = new();
-
-    public bool HasCustomSpecFolder => _state.SpecFolder is not null;
+    public SpecTodoChecklistViewModel Checklist { get; }
 
     public bool IsDocumentPaneVisible => ShowDocument && HasDocument;
 
@@ -228,9 +144,6 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         set => DocumentAsSource = !value;
     }
 
-    // What the tree binds to, already filtered and (in By-Kind view) grouped.
-    public ObservableCollection<SpecTodoItemViewModel> RootItems { get; } = new();
-
     // The last asynchronous operation started from a synchronous entry point (navigation, a
     // working-directory change, a selection change), so tests can await it.
     internal Task LastOperation { get; private set; } = Task.CompletedTask;
@@ -243,71 +156,20 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     public bool HasEmptyState => EmptyStateMessage.Length > 0;
 
-    public bool IsEditorOpen => Editor is not null;
+    public bool CanUndoSave => _session.UndoText is not null && !HasPendingChanges && !_isSaving;
 
-    public bool CanUndoSave => _undoText is not null && !HasPendingChanges && !_isSaving;
+    public string? OpenSpecPath => _session.Path;
 
-    public string? OpenSpecPath => _specPath;
+    string? ISpecTodoFilesHost.SelectedSpecPath => SelectedSpec?.FullPath;
 
-    public bool IsHierarchyView
+    // Setting SelectedSpec opens the file (with the discard check).
+    Task ISpecTodoFilesHost.OpenFileAsync(SpecFileOption file)
     {
-        get => ViewMode == SpecTodoViewMode.Hierarchy;
-        set
-        {
-            if (value)
-            {
-                ViewMode = SpecTodoViewMode.Hierarchy;
-            }
-        }
+        SelectedSpec = file;
+        return LastOperation;
     }
 
-    public bool IsByKindView
-    {
-        get => ViewMode == SpecTodoViewMode.ByKind;
-        set
-        {
-            if (value)
-            {
-                ViewMode = SpecTodoViewMode.ByKind;
-            }
-        }
-    }
-
-    public bool IsFilterAll
-    {
-        get => Filter == SpecTodoFilter.All;
-        set
-        {
-            if (value)
-            {
-                Filter = SpecTodoFilter.All;
-            }
-        }
-    }
-
-    public bool IsFilterOpen
-    {
-        get => Filter == SpecTodoFilter.Open;
-        set
-        {
-            if (value)
-            {
-                Filter = SpecTodoFilter.Open;
-            }
-        }
-    }
-
-    public bool IsFilterDone
-    {
-        get => Filter == SpecTodoFilter.Done;
-        set
-        {
-            if (value)
-            {
-                Filter = SpecTodoFilter.Done;
-            }
-        }
-    }
+    void ISpecTodoFilesHost.SaveSettings() => _settings.SaveNow();
 
     // ---------------------------------------------------------------- navigation (R1, R2.3)
 
@@ -318,9 +180,9 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     // to match what the dialog said. With auto-save on there is nothing to discard.
     public void OnNavigatedFrom()
     {
-        if (HasUnsavedChanges && _snapshot is not null)
+        if (HasUnsavedChanges && _session.Snapshot is { } snapshot)
         {
-            ApplySnapshot(_snapshot, SelectedItem?.Key);
+            ApplySnapshot(snapshot, Checklist.SelectedItem?.Key);
             SetStatus("SpecTodo_Discarded".Resolve(), NotificationSeverity.Informational);
         }
     }
@@ -340,7 +202,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             workingDirectory = string.Empty;
         }
 
-        if (_workspaces.IsLoaded && SamePath(workingDirectory, WorkingDirectoryPath) && (_specPath is not null || HasCustomSpecFolder))
+        if (_settings.IsLoaded && SpecPaths.Same(workingDirectory, WorkingDirectoryPath) && (_session.Path is not null || Files.HasCustomSpecFolder))
         {
             await RefreshAvailableSpecsAsync();
             return;
@@ -352,7 +214,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private void OnWorkingDirectoryChanged(string path) =>
         _uiDispatcher.Post(() =>
         {
-            if (!SamePath(path, WorkingDirectoryPath) || !_workspaces.IsLoaded)
+            if (!SpecPaths.Same(path, WorkingDirectoryPath) || !_settings.IsLoaded)
             {
                 Track(SwitchWorkingDirectoryAsync(path));
             }
@@ -360,11 +222,11 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     private async Task SwitchWorkingDirectoryAsync(string workingDirectory)
     {
-        if (HasUnsavedChanges && _document is not null)
+        if (HasUnsavedChanges && _session.Document is not null)
         {
             var save = await _dialogService.ConfirmAsync(
                 "SpecTodo_SwitchTitle".Resolve(),
-                string.Format("SpecTodo_SwitchMessage".Resolve(), Path.GetFileName(_specPath)),
+                string.Format("SpecTodo_SwitchMessage".Resolve(), Path.GetFileName(_session.Path)),
                 "SpecTodo_Save".Resolve(),
                 "SpecTodo_Discard".Resolve());
             if (save)
@@ -373,36 +235,30 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             }
         }
 
-        await _workspaces.LoadAsync();
-
+        await _settings.SwitchToAsync(workingDirectory);
         WorkingDirectoryPath = workingDirectory;
-        _state = string.IsNullOrWhiteSpace(workingDirectory) ? new SpecTodoWorkspaceState() : _workspaces.For(workingDirectory);
+        var state = _settings.State;
 
         _restoring = true;
         try
         {
-            AutoSave = _state.AutoSave;
-            Filter = _state.Filter;
-            ViewMode = _state.ViewMode;
-            ShowSpecFiles = _state.ShowSpecFiles;
-            ShowDocument = _state.ShowDocument;
-            DocumentAsSource = _state.DocumentAsSource;
-            SearchText = string.Empty;
-            SpecFileFilter = string.Empty;
+            AutoSave = state.AutoSave;
+            ShowSpecFiles = state.ShowSpecFiles;
+            ShowDocument = state.ShowDocument;
+            DocumentAsSource = state.DocumentAsSource;
         }
         finally
         {
             _restoring = false;
         }
 
+        Checklist.Restore(state);
         CloseSpec();
-        _collapsedFolders.Clear();
-        UpdateSpecFolder();
+        Files.Reset(state, workingDirectory);
 
-        if (string.IsNullOrWhiteSpace(SpecFolderPath) || !Directory.Exists(SpecFolderPath))
+        if (!Files.SpecFolderExists)
         {
-            AvailableSpecs.Clear();
-            RebuildSpecTree();
+            Files.Clear();
             SetSelectedSpecSilently(null);
             EmptyStateMessage = "SpecTodo_NoWorkingDirectory".Resolve();
             return;
@@ -410,10 +266,8 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
         await RefreshAvailableSpecsAsync();
 
-        var remembered = _state.SpecPath is { } p && File.Exists(p)
-            ? FindOrAddOption(p)
-            : null;
-        var target = remembered ?? AvailableSpecs.FirstOrDefault();
+        var remembered = state.SpecPath is { } p && File.Exists(p) ? Files.FindOrAdd(p) : null;
+        var target = remembered ?? Files.AvailableSpecs.FirstOrDefault();
         if (target is null)
         {
             SetSelectedSpecSilently(null);
@@ -425,52 +279,24 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         await OpenSpecAsync(target.FullPath, selectKey: null);
     }
 
-    // The chosen spec folder when it still exists, else the working directory.
-    private void UpdateSpecFolder()
+    // The files pane's "Choose Folder…" / "Use Working Directory".
+    async Task ISpecTodoFilesHost.SetSpecFolderAsync(string? folder)
     {
-        SpecFolderPath = _state.SpecFolder is { } folder && Directory.Exists(folder) ? folder : WorkingDirectoryPath;
-        OnPropertyChanged(nameof(HasCustomSpecFolder));
-        UseWorkingDirectoryFolderCommand.NotifyCanExecuteChanged();
-    }
-
-    // "Choose Folder…": list every Markdown file under a folder, in all subfolders.
-    [RelayCommand]
-    private async Task ChooseSpecFolderAsync()
-    {
-        var folder = await _folderPickerService.PickFolderAsync();
-        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
-        {
-            return;
-        }
-
-        await SetSpecFolderAsync(SamePath(folder, WorkingDirectoryPath) ? null : SpecPaths.Normalize(folder));
-    }
-
-    [RelayCommand(CanExecute = nameof(HasCustomSpecFolder))]
-    private Task UseWorkingDirectoryFolderAsync() => SetSpecFolderAsync(null);
-
-    [RelayCommand]
-    private Task RefreshSpecFilesAsync() => RefreshAvailableSpecsAsync();
-
-    private async Task SetSpecFolderAsync(string? folder)
-    {
-        _state.SpecFolder = folder;
-        PersistStateNow();
-        _collapsedFolders.Clear();
-        SpecFileFilter = string.Empty;
-        UpdateSpecFolder();
+        Files.UseFolder(folder);
+        _settings.SaveNow();
         await RefreshAvailableSpecsAsync();
 
         // Keep the open spec when it is in the new folder; otherwise open the folder's best spec.
-        if (_specPath is not null && IsUnder(_specPath, SpecFolderPath))
+        var specFolder = Files.SpecFolderPath;
+        if (_session.Path is not null && SpecPaths.IsUnder(_session.Path, specFolder))
         {
             return;
         }
 
-        var target = AvailableSpecs.FirstOrDefault(o => IsUnder(o.FullPath, SpecFolderPath));
+        var target = Files.AvailableSpecs.FirstOrDefault(o => SpecPaths.IsUnder(o.FullPath, specFolder));
         if (target is null)
         {
-            if (_specPath is null)
+            if (_session.Path is null)
             {
                 EmptyStateMessage = "SpecTodo_NoSpecs".Resolve();
             }
@@ -489,52 +315,17 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     private async Task RefreshAvailableSpecsAsync()
     {
-        var folder = SpecFolderPath;
-        IReadOnlyList<string> discovered;
-        try
-        {
-            discovered = await Task.Run(() => SpecFileDiscovery.DiscoverAll(folder));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogError(ex, "Spec discovery failed in {Directory}.", folder);
-            discovered = [];
-        }
-
-        if (!SamePath(folder, SpecFolderPath))
-        {
-            return; // switched again while discovering
-        }
-
-        var paths = discovered.ToList();
-        foreach (var extra in _state.ExtraSpecPaths)
-        {
-            if (File.Exists(extra) && !paths.Any(d => SamePath(d, extra)))
-            {
-                paths.Add(extra);
-            }
-        }
-
-        if (_specPath is not null && !paths.Any(d => SamePath(d, _specPath)))
-        {
-            paths.Add(_specPath);
-        }
-
         var selected = SelectedSpec?.FullPath;
-        AvailableSpecs.Clear();
-        foreach (var path in paths)
+        if (await Files.RefreshAsync())
         {
-            AvailableSpecs.Add(new SpecFileOption(path, DisplayPathFor(path)));
+            SetSelectedSpecSilently(Files.Find(selected));
         }
-
-        SetSelectedSpecSilently(selected is null ? null : AvailableSpecs.FirstOrDefault(o => SamePath(o.FullPath, selected)));
-        RebuildSpecTree();
     }
 
     partial void OnSelectedSpecChanged(SpecFileOption? oldValue, SpecFileOption? newValue)
     {
-        SyncSpecTreeSelection();
-        if (_restoring || newValue is null || SamePath(newValue.FullPath, _specPath))
+        Files.SyncSelection();
+        if (_restoring || newValue is null || SpecPaths.Same(newValue.FullPath, _session.Path))
         {
             return;
         }
@@ -566,7 +357,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         {
             _logger.LogError(ex, "Failed to read spec {Path}.", path);
             SetStatus(string.Format("SpecTodo_ReadError".Resolve(), ex.Message), NotificationSeverity.Error);
-            if (!SamePath(path, _specPath))
+            if (!SpecPaths.Same(path, _session.Path))
             {
                 CloseSpec();
                 EmptyStateMessage = string.Format("SpecTodo_ReadError".Resolve(), ex.Message);
@@ -575,116 +366,80 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             return;
         }
 
-        var switching = !SamePath(path, _specPath);
-        _specPath = path;
-        if (switching)
+        if (_session.Open(path, snapshot))
         {
-            _undoText = null;
-            LoadCollapsedKeys();
+            Checklist.UseSpec(path);
             ClearStatus();
         }
 
         EmptyStateMessage = string.Empty;
-        ApplySnapshot(snapshot, selectKey);
+        ShowLoaded(selectKey);
 
-        _state.SpecPath = path;
-        PersistStateNow();
+        _settings.State.SpecPath = path;
+        _settings.SaveNow();
 
-        try
-        {
-            _watcher.Watch(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            _logger.LogWarning(ex, "Can't watch spec {Path}; external changes won't be picked up until Save.", path);
-        }
+        _monitor.Watch(path);
     }
 
+    // Replaces the document with snapshot's text, dropping unsaved edits.
     private void ApplySnapshot(SpecFileSnapshot snapshot, string? selectKey)
     {
-        _snapshot = snapshot;
-        _document = SpecParser.Parse(snapshot.Text);
-        _editor = new SpecEditor(_document);
-        Editor = null;
+        _session.Load(snapshot);
+        ShowLoaded(selectKey);
+    }
+
+    private void ShowLoaded(string? selectKey)
+    {
         ExternalChangePending = false;
         SpecMissing = false;
         IsLoaded = true;
-        RebuildRows(selectItem: null, selectKey);
+        Checklist.Attach(_session.Document, _session.Editor, selectKey);
         UpdatePendingState();
     }
 
     private void CloseSpec()
     {
-        _watcher.Stop();
-        _externalChangeTimer.Stop();
-        _specPath = null;
-        _snapshot = null;
-        _document = null;
-        _editor = null;
-        _undoText = null;
-        Editor = null;
+        _monitor.Stop();
+        _session.Close();
         ExternalChangePending = false;
         SpecMissing = false;
         IsLoaded = false;
-        _collapsed.Clear();
-        RebuildRows(null, null);
+        Checklist.UseSpec(null);
+        Checklist.Attach(null, null, null);
         UpdatePendingState();
         ClearStatus();
     }
 
-    private void OnWatcherChanged() =>
-        _uiDispatcher.Post(() =>
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _externalChangeTimer.Stop();
-            _externalChangeTimer.Start();
-        });
-
-    private void OnWatcherDeleted() =>
-        _uiDispatcher.Post(() =>
-        {
-            if (_disposed || _specPath is null)
-            {
-                return;
-            }
-
-            SpecMissing = true;
-            SetStatus(string.Format("SpecTodo_Deleted".Resolve(), Path.GetFileName(_specPath)), NotificationSeverity.Warning);
-        });
-
-    private void OnWatcherRenamed(string newPath) =>
-        _uiDispatcher.Post(() =>
-        {
-            if (_disposed || _specPath is null)
-            {
-                return;
-            }
-
-            SpecMissing = true;
-            SetStatus(string.Format("SpecTodo_Renamed".Resolve(), Path.GetFileName(_specPath), DisplayPathFor(newPath)), NotificationSeverity.Warning);
-
-            // Offer the new name in the picker (R7.5) without opening it: pending changes stay.
-            if (File.Exists(newPath) && !AvailableSpecs.Any(o => SamePath(o.FullPath, newPath)))
-            {
-                AvailableSpecs.Add(new SpecFileOption(newPath, DisplayPathFor(newPath)));
-                RebuildSpecTree();
-            }
-        });
-
-    private void OnExternalChangeTimerTick()
+    private void OnSpecDeleted()
     {
-        _externalChangeTimer.Stop();
-        Track(CheckExternalChangeAsync());
+        if (_session.Path is { } path)
+        {
+            SpecMissing = true;
+            SetStatus(string.Format("SpecTodo_Deleted".Resolve(), Path.GetFileName(path)), NotificationSeverity.Warning);
+        }
+    }
+
+    private void OnSpecRenamed(string newPath)
+    {
+        if (_session.Path is not { } path)
+        {
+            return;
+        }
+
+        SpecMissing = true;
+        SetStatus(string.Format("SpecTodo_Renamed".Resolve(), Path.GetFileName(path), Files.Display(newPath)), NotificationSeverity.Warning);
+
+        // Offer the new name in the picker (R7.5) without opening it: pending changes stay.
+        if (File.Exists(newPath))
+        {
+            Files.FindOrAdd(newPath);
+        }
     }
 
     // R7.1 / R7.2: our own writes come back as the snapshot's text and are ignored.
     internal async Task CheckExternalChangeAsync()
     {
-        if (_specPath is not { } path || _snapshot is null)
+        if (_session.Path is not { } path || _session.Snapshot is null)
         {
             return;
         }
@@ -704,7 +459,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             return;
         }
 
-        if (!SamePath(path, _specPath) || _snapshot is null)
+        if (!SpecPaths.Same(path, _session.Path) || _session.Snapshot is null)
         {
             return;
         }
@@ -715,16 +470,15 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             ClearStatus();
         }
 
-        if (current.Text == _snapshot.Text)
+        if (!_session.ChangedOnDisk(current))
         {
-            _snapshot = current; // same text, newer timestamp
             return;
         }
 
         if (!HasPendingChanges && !_isSaving)
         {
-            ApplySnapshot(current, SelectedItem?.Key);
-            _undoText = null;
+            ApplySnapshot(current, Checklist.SelectedItem?.Key);
+            _session.ForgetUndo();
             OnPropertyChanged(nameof(CanUndoSave));
             SetStatus("SpecTodo_ReloadedExternal".Resolve(), NotificationSeverity.Informational);
         }
@@ -735,83 +489,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         }
     }
 
-    // ---------------------------------------------------------------- rows (R3)
-
-    private void RebuildRows(SpecItem? selectItem, string? selectKey)
-    {
-        _rebuilding = true;
-        try
-        {
-            RootItems.Clear();
-            SpecTodoItemViewModel? toSelect = null;
-
-            if (_document is not null)
-            {
-                var rows = _rowBuilder.Build(_document, new SpecTodoRowQuery(ViewMode, Filter, SearchText), _collapsed);
-                foreach (var row in rows)
-                {
-                    RootItems.Add(row);
-                }
-
-                var all = RootItems.SelectMany(r => r.SelfAndDescendants()).Where(r => !r.IsGroupHeader).ToList();
-                toSelect = selectItem is not null
-                    ? all.FirstOrDefault(r => ReferenceEquals(r.Item, selectItem))
-                    : selectKey is not null ? all.FirstOrDefault(r => r.Key == selectKey) : null;
-            }
-
-            SelectedItem = toSelect;
-            UpdateProgress();
-        }
-        finally
-        {
-            _rebuilding = false;
-        }
-
-        NotifyCommands();
-    }
-
-    private void RebuildKeepingSelection() => RebuildRows(SelectedItem?.Item, null);
-
-    private void UpdateProgress()
-    {
-        var (done, total) = _document?.Progress() ?? (0, 0);
-        DoneCount = done;
-        TotalCount = total;
-        ProgressPercent = total == 0 ? 0 : Math.Round(done * 100.0 / total);
-        ProgressText = _document is null ? string.Empty : string.Format("SpecTodo_Progress".Resolve(), done, total, (int)ProgressPercent);
-    }
-
-    partial void OnFilterChanged(SpecTodoFilter value)
-    {
-        if (_restoring)
-        {
-            return;
-        }
-
-        _state.Filter = value;
-        PersistStateNow();
-        RebuildKeepingSelection();
-    }
-
-    partial void OnViewModeChanged(SpecTodoViewMode value)
-    {
-        if (_restoring)
-        {
-            return;
-        }
-
-        _state.ViewMode = value;
-        PersistStateNow();
-        RebuildKeepingSelection();
-    }
-
-    partial void OnSearchTextChanged(string value)
-    {
-        if (!_restoring)
-        {
-            RebuildKeepingSelection();
-        }
-    }
+    // ---------------------------------------------------------------- page settings
 
     partial void OnAutoSaveChanged(bool value)
     {
@@ -820,305 +498,50 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
             return;
         }
 
-        _state.AutoSave = value;
-        PersistStateNow();
+        _settings.State.AutoSave = value;
+        _settings.SaveNow();
         if (value && HasPendingChanges)
         {
             Track(SaveCoreAsync());
         }
     }
 
-    partial void OnShowSpecFilesChanged(bool value)
+    partial void OnShowSpecFilesChanged(bool value) => Remember(s => s.ShowSpecFiles = value);
+
+    partial void OnShowDocumentChanged(bool value) => Remember(s => s.ShowDocument = value);
+
+    partial void OnDocumentAsSourceChanged(bool value) => Remember(s => s.DocumentAsSource = value);
+
+    private void Remember(Action<SpecTodoWorkspaceState> set)
     {
         if (!_restoring)
         {
-            _state.ShowSpecFiles = value;
-            PersistStateNow();
+            set(_settings.State);
+            _settings.SaveNow();
         }
     }
 
-    partial void OnShowDocumentChanged(bool value)
+    private void OnChecklistEdited()
     {
-        if (!_restoring)
-        {
-            _state.ShowDocument = value;
-            PersistStateNow();
-        }
-    }
-
-    partial void OnDocumentAsSourceChanged(bool value)
-    {
-        if (!_restoring)
-        {
-            _state.DocumentAsSource = value;
-            PersistStateNow();
-        }
-    }
-
-    partial void OnSelectedItemChanged(SpecTodoItemViewModel? value)
-    {
-        SelectedSourceLine = value is { CanLocate: true, Item: { } item } ? item.SourceLine : -1;
-        if (!_rebuilding)
-        {
-            NotifyCommands();
-        }
-    }
-
-    // ---------------------------------------------------------------- expansion (R3.8)
-
-    private void OnRowExpandedChanged(SpecTodoItemViewModel row, bool expanded)
-    {
-        if (expanded)
-        {
-            _collapsed.Remove(row.Key);
-        }
-        else
-        {
-            _collapsed.Add(row.Key);
-        }
-
-        SaveCollapsedKeys();
-    }
-
-    [RelayCommand(CanExecute = nameof(CanUseDocument))]
-    private void ExpandAll()
-    {
-        _collapsed.Clear();
-        foreach (var row in RootItems.SelectMany(r => r.SelfAndDescendants()).Where(r => r.HasChildren))
-        {
-            row.SetExpandedSilently(true);
-        }
-
-        SaveCollapsedKeys();
-    }
-
-    [RelayCommand(CanExecute = nameof(CanUseDocument))]
-    private void CollapseAll()
-    {
-        foreach (var row in RootItems.SelectMany(r => r.SelfAndDescendants()).Where(r => r.HasChildren))
-        {
-            _collapsed.Add(row.Key);
-            row.SetExpandedSilently(false);
-        }
-
-        SaveCollapsedKeys();
-    }
-
-    private string CollapsedPrefix => (_specPath ?? string.Empty) + "|";
-
-    private void LoadCollapsedKeys()
-    {
-        _collapsed.Clear();
-        var prefix = CollapsedPrefix;
-        foreach (var key in _state.CollapsedKeys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)))
-        {
-            _collapsed.Add(key[prefix.Length..]);
-        }
-    }
-
-    private void SaveCollapsedKeys()
-    {
-        if (_specPath is null)
-        {
-            return;
-        }
-
-        var prefix = CollapsedPrefix;
-        _state.CollapsedKeys.RemoveAll(k => k.StartsWith(prefix, StringComparison.Ordinal));
-        _state.CollapsedKeys.AddRange(_collapsed.Order(StringComparer.Ordinal).Select(k => prefix + k));
-
-        // Expansion toggles come in bursts; write once they settle.
-        _settingsSaveTimer.Stop();
-        _settingsSaveTimer.Start();
-    }
-
-    // ---------------------------------------------------------------- checking (R4)
-
-    private void Toggle(SpecTodoItemViewModel row)
-    {
-        if (row.Item is { } item)
-        {
-            var done = item.Status != SpecItemStatus.Done;
-            Apply(e => e.SetChecked(item, done));
-        }
-    }
-
-    [RelayCommand]
-    private void ToggleChecked(SpecTodoItemViewModel? row)
-    {
-        row ??= SelectedItem;
-        if (row is not null)
-        {
-            Toggle(row);
-        }
-    }
-
-    [RelayCommand(CanExecute = nameof(HasSelectedItem))]
-    private void MarkDone() => Apply(e => e.SetChecked(SelectedItem!.Item!, true));
-
-    [RelayCommand(CanExecute = nameof(HasSelectedItem))]
-    private void MarkNotDone() => Apply(e => e.SetChecked(SelectedItem!.Item!, false));
-
-    // ---------------------------------------------------------------- editing (R5)
-
-    private void Apply(Func<SpecEditor, bool> op, SpecItem? select = null)
-    {
-        if (_editor is null || !op(_editor))
-        {
-            return;
-        }
-
-        RebuildRows(select ?? SelectedItem?.Item, null);
         UpdatePendingState();
         if (AutoSave)
         {
             Track(SaveCoreAsync());
         }
     }
-
-    [RelayCommand(CanExecute = nameof(CanUseDocument))]
-    private void AddItem()
-    {
-        var anchor = SelectedItem?.Item;
-        var kind = anchor?.Kind
-            ?? (_document!.Root.ChildItems.Any(i => i.IsHeading) ? SpecItemKind.Section : SpecItemKind.Task);
-        Editor = new SpecTodoItemEditorViewModel(
-            SpecTodoEditorMode.AddSibling,
-            string.Empty,
-            kind,
-            asHeading: anchor?.IsHeading ?? false,
-            canChooseHeading: false,
-            commit: ed =>
-            {
-                SpecItem? created = null;
-                Apply(e => (created = e.AddSibling(anchor, ed.Title, ed.Kind)) is not null, () => created);
-                Editor = null;
-                return true;
-            },
-            cancel: CloseEditor);
-    }
-
-    [RelayCommand(CanExecute = nameof(HasSelectedItem))]
-    private void AddChild()
-    {
-        var parent = SelectedItem!.Item!;
-        var canChooseHeading = SpecEditor.CanAddChildAsHeading(parent);
-        Editor = new SpecTodoItemEditorViewModel(
-            SpecTodoEditorMode.AddChild,
-            string.Empty,
-            parent.IsCheckbox ? SpecItemKind.Subtask : SpecItemKind.Task,
-            asHeading: false,
-            canChooseHeading,
-            commit: ed =>
-            {
-                SpecItem? created = null;
-                Apply(e => (created = e.AddChild(parent, ed.Title, ed.Kind, ed.AsHeading && canChooseHeading)) is not null, () => created);
-                Editor = null;
-                return true;
-            },
-            cancel: CloseEditor);
-    }
-
-    [RelayCommand(CanExecute = nameof(HasSelectedItem))]
-    private void EditItem()
-    {
-        var item = SelectedItem!.Item!;
-        Editor = new SpecTodoItemEditorViewModel(
-            SpecTodoEditorMode.Edit,
-            item.Title,
-            item.Kind,
-            asHeading: item.IsHeading,
-            canChooseHeading: false,
-            commit: ed =>
-            {
-                // Non-short-circuit: both may apply.
-                Apply(e => e.Rename(item, ed.Title) | e.SetKind(item, ed.Kind), item);
-                Editor = null;
-                return true;
-            },
-            cancel: CloseEditor);
-    }
-
-    private void Apply(Func<SpecEditor, bool> op, Func<SpecItem?> select)
-    {
-        if (_editor is null || !op(_editor))
-        {
-            return;
-        }
-
-        RebuildRows(select(), null);
-        UpdatePendingState();
-        if (AutoSave)
-        {
-            Track(SaveCoreAsync());
-        }
-    }
-
-    private void CloseEditor() => Editor = null;
-
-    [RelayCommand(CanExecute = nameof(HasSelectedItem))]
-    private async Task DeleteAsync()
-    {
-        var item = SelectedItem!.Item!;
-        var below = item.Descendants().Count(d => !ReferenceEquals(d, item));
-        var message = below == 0
-            ? string.Format("SpecTodo_DeleteMessage".Resolve(), item.Title)
-            : string.Format("SpecTodo_DeleteMessageWithChildren".Resolve(), item.Title, below);
-        if (!await _dialogService.ConfirmAsync("SpecTodo_DeleteTitle".Resolve(), message, "SpecTodo_Delete".Resolve(), "SpecTodo_Cancel".Resolve()))
-        {
-            return;
-        }
-
-        // Select a neighbour so keyboard deletion can continue down the list.
-        var siblings = (item.Parent ?? _document!.Root).ChildItems.ToList();
-        var index = siblings.IndexOf(item);
-        var neighbour = index + 1 < siblings.Count ? siblings[index + 1]
-            : index > 0 ? siblings[index - 1]
-            : item.Parent?.Parent is not null ? item.Parent : null;
-
-        Apply(e =>
-        {
-            e.Delete(item);
-            return true;
-        }, neighbour);
-    }
-
-    [RelayCommand(CanExecute = nameof(CanMoveUp))]
-    private void MoveUp() => Apply(e => e.Move(SelectedItem!.Item!, up: true));
-
-    [RelayCommand(CanExecute = nameof(CanMoveDown))]
-    private void MoveDown() => Apply(e => e.Move(SelectedItem!.Item!, up: false));
-
-    [RelayCommand(CanExecute = nameof(CanIndent))]
-    private void Indent() => Apply(e => e.Indent(SelectedItem!.Item!));
-
-    [RelayCommand(CanExecute = nameof(CanOutdent))]
-    private void Outdent() => Apply(e => e.Outdent(SelectedItem!.Item!));
-
-    private bool CanUseDocument() => _editor is not null;
-
-    private bool HasSelectedItem() => _editor is not null && SelectedItem?.Item is not null;
-
-    private bool CanMoveUp() => HasSelectedItem() && _editor!.CanMove(SelectedItem!.Item!, up: true);
-
-    private bool CanMoveDown() => HasSelectedItem() && _editor!.CanMove(SelectedItem!.Item!, up: false);
-
-    private bool CanIndent() => HasSelectedItem() && _editor!.CanIndent(SelectedItem!.Item!);
-
-    private bool CanOutdent() => HasSelectedItem() && _editor!.CanOutdent(SelectedItem!.Item!);
 
     // ---------------------------------------------------------------- saving (R6, R7.3)
 
     private void UpdatePendingState()
     {
-        // Compared by text so toggling an item back and forth leaves nothing pending.
-        var text = _document is null || _snapshot is null ? string.Empty
-            : _document.IsModified ? SpecSerializer.Serialize(_document)
-            : _snapshot.Text;
-        HasPendingChanges = _document is not null && _snapshot is not null
-            && _document.IsModified
-            && text != _snapshot.Text;
-        UpdateDocument(text);
+        var text = _session.CurrentText;
+        HasPendingChanges = _session.IsPending(text);
+        if (text != DocumentText)
+        {
+            DocumentText = text;
+            DocumentBlocks = MarkdownBlockParser.Parse(text);
+        }
+
         OnPropertyChanged(nameof(CanUndoSave));
         NotifyCommands();
     }
@@ -1161,83 +584,63 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     private async Task<bool> SaveOnceAsync()
     {
-        if (_document is null || _snapshot is null || _specPath is null)
-        {
-            return false;
-        }
-
-        var text = SpecSerializer.Serialize(_document);
-        if (text == _snapshot.Text)
-        {
-            return true;
-        }
-
-        var before = _snapshot;
-        SpecFileSnapshot written;
+        SpecWriteOutcome outcome;
         try
         {
-            try
-            {
-                written = await _fileService.WriteAsync(before, text);
-            }
-            catch (SpecFileConflictException conflict)
-            {
-                // R7.2 / R7.3: never overwrite an external change silently.
-                ExternalChangePending = true;
-                SetStatus("SpecTodo_ExternalChange".Resolve(), NotificationSeverity.Warning);
-                var overwrite = await _dialogService.ConfirmAsync(
-                    "SpecTodo_ConflictTitle".Resolve(),
-                    "SpecTodo_ConflictMessage".Resolve(),
-                    "SpecTodo_Overwrite".Resolve(),
-                    "SpecTodo_Cancel".Resolve());
-                if (!overwrite)
-                {
-                    return false;
-                }
-
-                before = conflict.Current;
-                written = await _fileService.WriteAsync(before, text);
-            }
+            outcome = await _session.WriteAsync(ConfirmOverwriteAsync, () => _saveAgain);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // R6.7: keep the pending changes.
-            _logger.LogError(ex, "Failed to save spec {Path}.", _specPath);
+            _logger.LogError(ex, "Failed to save spec {Path}.", _session.Path);
             SetStatus(string.Format("SpecTodo_SaveError".Resolve(), ex.Message), NotificationSeverity.Error);
             return false;
         }
 
+        if (outcome != SpecWriteOutcome.Written)
+        {
+            return outcome == SpecWriteOutcome.Unchanged;
+        }
+
         if (_saveAgain)
         {
-            // Another edit arrived during the write: keep the document (and its newer edits),
-            // move the baseline to what was written.
-            _snapshot = written;
+            // Another edit arrived during the write: the session kept the document (and its newer
+            // edits) and moved the baseline to what was written.
             UpdatePendingState();
         }
         else
         {
-            ApplySnapshot(written, SelectedItem?.Key);
+            ShowLoaded(Checklist.SelectedItem?.Key);
         }
 
-        _undoText = before.Text;
         SetStatus("SpecTodo_Saved".Resolve(), NotificationSeverity.Success);
         return true;
+    }
+
+    // R7.2 / R7.3: never overwrite an external change silently.
+    private Task<bool> ConfirmOverwriteAsync()
+    {
+        ExternalChangePending = true;
+        SetStatus("SpecTodo_ExternalChange".Resolve(), NotificationSeverity.Warning);
+        return _dialogService.ConfirmAsync(
+            "SpecTodo_ConflictTitle".Resolve(),
+            "SpecTodo_ConflictMessage".Resolve(),
+            "SpecTodo_Overwrite".Resolve(),
+            "SpecTodo_Cancel".Resolve());
     }
 
     [RelayCommand(CanExecute = nameof(CanSave))]
     private Task RevertAsync() => ReloadFromDiskAsync();
 
-    private bool CanReload() => _specPath is not null && !_isSaving;
+    private bool CanReload() => _session.Path is not null && !_isSaving;
 
     [RelayCommand(CanExecute = nameof(CanReload))]
     private async Task ReloadAsync()
     {
-        if (HasPendingChanges && !await ConfirmDiscardAsync())
+        if (!HasPendingChanges || await ConfirmDiscardAsync())
         {
-            return;
+            await ReloadFromDiskAsync();
         }
-
-        await ReloadFromDiskAsync();
     }
 
     // The external-change InfoBar's "Reload (discard mine)" (R7.2): already a confirmation.
@@ -1254,10 +657,10 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
     private async Task ReloadFromDiskAsync()
     {
-        if (_specPath is { } path)
+        if (_session.Path is { } path)
         {
             var hadPending = HasPendingChanges;
-            await OpenSpecAsync(path, SelectedItem?.Key);
+            await OpenSpecAsync(path, Checklist.SelectedItem?.Key);
             if (hadPending && !HasPendingChanges)
             {
                 SetStatus("SpecTodo_Discarded".Resolve(), NotificationSeverity.Informational);
@@ -1268,26 +671,21 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     [RelayCommand(CanExecute = nameof(CanUndoSave))]
     private async Task UndoSaveAsync()
     {
-        if (_undoText is null || _snapshot is null)
-        {
-            return;
-        }
-
         try
         {
-            var written = await _fileService.WriteAsync(_snapshot, _undoText);
-            _undoText = null;
-            ApplySnapshot(written, SelectedItem?.Key);
-            SetStatus("SpecTodo_SaveUndone".Resolve(), NotificationSeverity.Success);
+            if (await _session.UndoSaveAsync())
+            {
+                ShowLoaded(Checklist.SelectedItem?.Key);
+                SetStatus("SpecTodo_SaveUndone".Resolve(), NotificationSeverity.Success);
+            }
         }
         catch (SpecFileConflictException)
         {
-            _undoText = null;
             SetStatus("SpecTodo_UndoConflict".Resolve(), NotificationSeverity.Warning);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogError(ex, "Failed to undo the last save of {Path}.", _specPath);
+            _logger.LogError(ex, "Failed to undo the last save of {Path}.", _session.Path);
             SetStatus(string.Format("SpecTodo_SaveError".Resolve(), ex.Message), NotificationSeverity.Error);
         }
         finally
@@ -1300,165 +698,24 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     private Task<bool> ConfirmDiscardAsync() =>
         _dialogService.ConfirmAsync(
             "SpecTodo_DiscardTitle".Resolve(),
-            string.Format("SpecTodo_DiscardMessage".Resolve(), Path.GetFileName(_specPath)),
+            string.Format("SpecTodo_DiscardMessage".Resolve(), Path.GetFileName(_session.Path)),
             "SpecTodo_Discard".Resolve(),
             "SpecTodo_Cancel".Resolve());
 
-    // ---------------------------------------------------------------- picker & Explorer (R2.2, R2.5, R3.9)
-
-    [RelayCommand]
-    private async Task BrowseAsync()
-    {
-        var picked = await _filePickerService.PickFilesAsync(BrowseRequest);
-        if (picked.Count == 0)
-        {
-            return;
-        }
-
-        var path = picked[0];
-        if (!string.IsNullOrWhiteSpace(WorkingDirectoryPath)
-            && !AvailableSpecs.Any(o => SamePath(o.FullPath, path))
-            && !_state.ExtraSpecPaths.Any(p => SamePath(p, path)))
-        {
-            _state.ExtraSpecPaths.Add(path);
-            PersistStateNow();
-        }
-
-        // Setting SelectedSpec opens it (with the discard check).
-        SelectedSpec = FindOrAddOption(path);
-        await LastOperation;
-    }
+    // ---------------------------------------------------------------- Explorer (R2.5, R3.9)
 
     [RelayCommand(CanExecute = nameof(CanReload))]
-    private void OpenInExplorer() => _navigationService.NavigateTo(typeof(ExplorerViewModel).FullName!, _specPath);
+    private void OpenInExplorer() => _navigationService.NavigateTo(typeof(ExplorerViewModel).FullName!, _session.Path);
 
-    private bool CanOpenItemInExplorer() => SelectedItem is { CanLocate: true, Item: not null } && _specPath is not null;
+    private bool CanOpenItemInExplorer() => Checklist.SelectedItem is { CanLocate: true, Item: not null } && _session.Path is not null;
 
     [RelayCommand(CanExecute = nameof(CanOpenItemInExplorer))]
     private void OpenItemInExplorer() =>
         _navigationService.NavigateTo(
             typeof(ExplorerViewModel).FullName!,
-            new LspLocation(_specPath!, new LspPosition(SelectedItem!.Item!.SourceLine, 0)));
-
-    // ---------------------------------------------------------------- spec-file tree & document
-
-    private void UpdateDocument(string text)
-    {
-        if (text == DocumentText)
-        {
-            return;
-        }
-
-        DocumentText = text;
-        DocumentBlocks = MarkdownBlockParser.Parse(text);
-    }
-
-    partial void OnSpecFileFilterChanged(string value)
-    {
-        if (!_restoring)
-        {
-            RebuildSpecTree();
-        }
-    }
-
-    partial void OnSelectedSpecNodeChanged(SpecFileNodeViewModel? value)
-    {
-        // Folders only expand; picking a file opens it the same way the old picker did.
-        if (!_syncingSpecTree && value?.File is { } file)
-        {
-            SelectedSpec = file;
-        }
-    }
-
-    private void RebuildSpecTree()
-    {
-        _syncingSpecTree = true;
-        try
-        {
-            var (nodes, shown) = SpecFileTreeBuilder.Build(AvailableSpecs, SpecFolderPath, SpecFileFilter, _collapsedFolders, OnSpecFolderExpandedChanged);
-            SpecTree.Clear();
-            foreach (var node in nodes)
-            {
-                SpecTree.Add(node);
-            }
-
-            SpecFileCountText = !string.IsNullOrWhiteSpace(SpecFileFilter)
-                ? string.Format("SpecTodo_SpecFileCountFiltered".Resolve(), shown, AvailableSpecs.Count)
-                : AvailableSpecs.Count == 1 ? "SpecTodo_SpecFileCountOne".Resolve()
-                : string.Format("SpecTodo_SpecFileCount".Resolve(), AvailableSpecs.Count);
-        }
-        finally
-        {
-            _syncingSpecTree = false;
-        }
-
-        SyncSpecTreeSelection();
-    }
-
-    // Selects the open spec's row, expanding its folders, without reopening it.
-    private void SyncSpecTreeSelection()
-    {
-        var path = SelectedSpec?.FullPath;
-        var node = path is null ? null : SpecTree.SelectMany(n => n.SelfAndDescendants()).FirstOrDefault(n => n.IsFile && SamePath(n.Path, path));
-        for (var parent = node?.Parent; parent is not null; parent = parent.Parent)
-        {
-            parent.IsExpanded = true;
-        }
-
-        _syncingSpecTree = true;
-        try
-        {
-            SelectedSpecNode = node;
-        }
-        finally
-        {
-            _syncingSpecTree = false;
-        }
-    }
-
-    private void OnSpecFolderExpandedChanged(SpecFileNodeViewModel node, bool expanded)
-    {
-        if (expanded)
-        {
-            _collapsedFolders.Remove(node.Path);
-        }
-        else
-        {
-            _collapsedFolders.Add(node.Path);
-        }
-    }
-
-    // ---------------------------------------------------------------- settings
-
-    private void PersistStateNow()
-    {
-        _settingsSaveTimer.Stop();
-        Track(SaveSettingsAsync());
-    }
-
-    private void OnSettingsSaveTimerTick()
-    {
-        _settingsSaveTimer.Stop();
-        Track(SaveSettingsAsync());
-    }
-
-    private Task SaveSettingsAsync() =>
-        string.IsNullOrWhiteSpace(WorkingDirectoryPath) ? Task.CompletedTask : _workspaces.SaveAsync();
+            new LspLocation(_session.Path!, new LspPosition(Checklist.SelectedItem!.Item!.SourceLine, 0)));
 
     // ---------------------------------------------------------------- helpers
-
-    private SpecFileOption FindOrAddOption(string path)
-    {
-        var option = AvailableSpecs.FirstOrDefault(o => SamePath(o.FullPath, path));
-        if (option is null)
-        {
-            option = new SpecFileOption(path, DisplayPathFor(path));
-            AvailableSpecs.Add(option);
-            RebuildSpecTree();
-        }
-
-        return option;
-    }
 
     private void SetSelectedSpecSilently(SpecFileOption? option)
     {
@@ -1473,24 +730,13 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         }
     }
 
-    // Relative to the spec folder when the file is inside it.
-    private string DisplayPathFor(string path) => SpecPaths.Display(path, SpecFolderPath);
-
-    private static bool IsUnder(string path, string folder) => SpecPaths.IsUnder(path, folder);
-
-    private static bool SamePath(string? a, string? b) => SpecPaths.Same(a, b);
-
     private void SetStatus(string message, NotificationSeverity severity)
     {
         StatusMessage = message;
         StatusSeverity = severity;
     }
 
-    private void ClearStatus()
-    {
-        StatusMessage = string.Empty;
-        StatusSeverity = NotificationSeverity.Informational;
-    }
+    private void ClearStatus() => SetStatus(string.Empty, NotificationSeverity.Informational);
 
     private void Track(Task task)
     {
@@ -1507,10 +753,7 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         IRelayCommand[] commands =
         [
             SaveCommand, RevertCommand, ReloadCommand, ReloadDiscardMineCommand, UndoSaveCommand,
-            MarkDoneCommand, MarkNotDoneCommand, AddItemCommand, AddChildCommand, EditItemCommand,
-            DeleteCommand, MoveUpCommand, MoveDownCommand, IndentCommand, OutdentCommand,
-            ExpandAllCommand, CollapseAllCommand, OpenInExplorerCommand, OpenItemInExplorerCommand,
-            UseWorkingDirectoryFolderCommand,
+            OpenInExplorerCommand, OpenItemInExplorerCommand,
         ];
         foreach (var command in commands)
         {
@@ -1527,12 +770,8 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
         _disposed = true;
         _workingDirectoryContext.Changed -= OnWorkingDirectoryChanged;
-        _watcher.Changed -= OnWatcherChanged;
-        _watcher.Deleted -= OnWatcherDeleted;
-        _watcher.Renamed -= OnWatcherRenamed;
-        _watcher.Dispose();
-        _externalChangeTimer.Stop();
-        _settingsSaveTimer.Stop();
+        _monitor.Dispose();
+        _settings.Stop();
         GC.SuppressFinalize(this);
     }
 }

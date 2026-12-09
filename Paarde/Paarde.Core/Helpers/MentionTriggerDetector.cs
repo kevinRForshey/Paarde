@@ -35,4 +35,20 @@ public static class MentionTriggerDetector
 
         return new MentionTrigger(index, text[(index + 1)..caretIndex]);
     }
+
+    // The prompt text with the typed "@query" replaced by "@relativePath ", and where the caret
+    // goes (just after the inserted token).
+    public static (string Text, int Caret) Insert(string text, int caretIndex, MentionTrigger trigger, string relativePath)
+    {
+        var caret = Math.Clamp(caretIndex, trigger.TriggerStart, text.Length);
+        var insertion = $"@{relativePath} ";
+        return (text[..trigger.TriggerStart] + insertion + text[caret..], trigger.TriggerStart + insertion.Length);
+    }
+
+    // The next highlighted index in a list of count suggestions, wrapping at both ends; -1 (none
+    // selected) moves to the first or last.
+    public static int MoveSelection(int selectedIndex, int delta, int count) =>
+        count == 0 ? -1
+        : selectedIndex < 0 ? (delta > 0 ? 0 : count - 1)
+        : ((selectedIndex + delta) % count + count) % count;
 }

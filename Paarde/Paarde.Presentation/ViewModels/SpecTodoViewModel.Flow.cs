@@ -16,16 +16,16 @@ public partial class SpecTodoViewModel : IFlowSpecSource
     public IReadOnlyList<string> GetDoneItemTitles() => LeafItems(done: true);
 
     public SpecBuildContext? GetBuildContext() =>
-        _specPath is null ? null : SpecBuildContext.Load(_specPath, _document);
+        _session.Path is null ? null : SpecBuildContext.Load(_session.Path, _session.Document);
 
     public IReadOnlyList<BuildTask> ResolveTasks(IReadOnlyList<string> ids)
     {
-        if (_document is null || ids.Count == 0)
+        if (_session.Document is null || ids.Count == 0)
         {
             return [];
         }
 
-        var assigner = TaskIdAssigner.Assign(_document);
+        var assigner = TaskIdAssigner.Assign(_session.Document);
         var result = new List<BuildTask>();
         foreach (var id in ids)
         {
@@ -41,15 +41,15 @@ public partial class SpecTodoViewModel : IFlowSpecSource
     public async Task<int> MarkTasksDoneAsync(IReadOnlyList<string> ids)
     {
         var tasks = ResolveTasks(ids);
-        if (_editor is null || tasks.Count == 0)
+        if (_session.Editor is not { } editor || tasks.Count == 0)
         {
             return 0;
         }
 
-        var ticked = tasks.Count(t => _editor.SetChecked(t.Item!, true));
+        var ticked = tasks.Count(t => editor.SetChecked(t.Item!, true));
         if (ticked > 0)
         {
-            RebuildRows(SelectedItem?.Item, null);
+            Checklist.Refresh();
             UpdatePendingState();
             await SaveCoreAsync();
         }
@@ -63,13 +63,13 @@ public partial class SpecTodoViewModel : IFlowSpecSource
     {
         get
         {
-            if (string.IsNullOrEmpty(_specPath))
+            if (string.IsNullOrEmpty(_session.Path))
             {
                 return null;
             }
 
-            var fileName = Path.GetFileNameWithoutExtension(_specPath);
-            var folder = Path.GetFileName(Path.GetDirectoryName(_specPath));
+            var fileName = Path.GetFileNameWithoutExtension(_session.Path);
+            var folder = Path.GetFileName(Path.GetDirectoryName(_session.Path));
             return fileName is "tasks" or "requirements" or "design" && !string.IsNullOrEmpty(folder) ? folder : fileName;
         }
     }
@@ -78,13 +78,13 @@ public partial class SpecTodoViewModel : IFlowSpecSource
     // document order, indented by depth. Open items are highlighted when highlightOpen is set
     // (the spec is being reworked after a failed test).
     public IReadOnlyList<SpecChecklistRow> GetChecklist(bool highlightOpen = false) =>
-        _document is null ? [] : SpecChecklistBuilder.Build(_document, highlightOpen);
+        _session.Document is null ? [] : SpecChecklistBuilder.Build(_session.Document, highlightOpen);
 
     // Opens a spec file by path (the flow's Spec step picker and New spec), asking first when the
     // open spec has unsaved edits.
     public async Task<bool> OpenSpecFileAsync(string path)
     {
-        if (SamePath(path, _specPath) && _document is not null)
+        if (_session.IsOpen(path))
         {
             return true;
         }
@@ -94,15 +94,15 @@ public partial class SpecTodoViewModel : IFlowSpecSource
             return false;
         }
 
-        SetSelectedSpecSilently(FindOrAddOption(path));
+        SetSelectedSpecSilently(Files.FindOrAdd(path));
         await OpenSpecAsync(path, selectKey: null);
-        return SamePath(path, _specPath);
+        return _session.IsOpen(path);
     }
 
     private IReadOnlyList<string> LeafItems(bool done) =>
-        _document is null
+        _session.Document is null
             ? []
-            : _document.AllItems()
+            : _session.Document.AllItems()
                 .Where(i => i.HasOwnCheckbox && i.CheckableItems().Count() == 1 && i.Checked == done)
                 .Select(i => i.Title)
                 .ToList();

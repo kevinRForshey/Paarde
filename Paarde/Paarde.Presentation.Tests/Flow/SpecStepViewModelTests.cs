@@ -554,7 +554,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal("Done editing →", page.FlowPrimaryLabel);
         Assert.Equal("← Back to the checklist", page.FlowBackLabel);
 
-        h.Spec.ToggleCheckedCommand.Execute(h.Spec.RootItems.SelectMany(r => r.SelfAndDescendants()).First(r => r.Title == "Add a --help flag"));
+        h.Spec.Checklist.ToggleCheckedCommand.Execute(h.Spec.Checklist.RootItems.SelectMany(r => r.SelfAndDescendants()).First(r => r.Title == "Add a --help flag"));
 
         Assert.Equal("Save and go back", page.FlowPrimaryLabel);
 

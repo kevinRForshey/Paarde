@@ -15,7 +15,29 @@ public class ActiveEditorContext : IActiveEditorContext
     public void SetActiveDocument(string? filePath, LspDocumentSymbol? documentSymbols) =>
         DocumentChanged?.Invoke(filePath, documentSymbols);
 
-    public event Action<LspPosition>? NavigationRequested;
+    private object? _owner;
+    private Action<LspPosition>? _navigate;
 
-    public void RequestNavigation(LspPosition position) => NavigationRequested?.Invoke(position);
+    public void Claim(object owner, Action<LspPosition> navigate)
+    {
+        _owner = owner;
+        _navigate = navigate;
+    }
+
+    public void Release(object owner)
+    {
+        if (!IsOwnedBy(owner))
+        {
+            return;
+        }
+
+        _owner = null;
+        _navigate = null;
+        SetCaretPosition(null);
+        SetActiveDocument(null, null);
+    }
+
+    public bool IsOwnedBy(object owner) => ReferenceEquals(_owner, owner);
+
+    public void RequestNavigation(LspPosition position) => _navigate?.Invoke(position);
 }

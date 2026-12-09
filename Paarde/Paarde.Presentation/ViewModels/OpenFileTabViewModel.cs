@@ -1,5 +1,6 @@
 using System.ComponentModel;
 
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Models;
 
 using Paarde.Presentation.Strings;
@@ -32,6 +33,11 @@ public partial class OpenFileTabViewModel : ObservableObject
 
     private string _originalContentOnDisk;
     private CancellationTokenSource? _ghostTextCancellationTokenSource;
+
+    // One in flight per kind: a newer request cancels the older, whose late answer is dropped.
+    private readonly LatestRequest _completionRequest = new();
+    private readonly LatestRequest _documentSymbolsRequest = new();
+    private readonly LatestRequest _hoverRequest = new();
 
     public string FilePath { get; }
 
@@ -308,9 +314,19 @@ public partial class OpenFileTabViewModel : ObservableObject
     {
         try
         {
-            var items = await _languageServerSessionManager.GetCompletionAsync(FilePath, position);
+            var token = _completionRequest.Start();
+            var items = await _languageServerSessionManager.GetCompletionAsync(FilePath, position, token);
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
             CompletionItems = null;
             CompletionItems = items;
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer completion request replaced this one.
         }
         // Boundary: language-server requests cross a process boundary; a failure only means no completions.
         catch (Exception ex)
@@ -326,7 +342,16 @@ public partial class OpenFileTabViewModel : ObservableObject
     {
         try
         {
-            DocumentSymbols = await _languageServerSessionManager.GetDocumentSymbolsAsync(FilePath);
+            var token = _documentSymbolsRequest.Start();
+            var symbols = await _languageServerSessionManager.GetDocumentSymbolsAsync(FilePath, token);
+            if (!token.IsCancellationRequested)
+            {
+                DocumentSymbols = symbols;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer outline request replaced this one.
         }
         // Boundary: language-server requests cross a process boundary; a failure only means no outline.
         catch (Exception ex)
@@ -341,9 +366,19 @@ public partial class OpenFileTabViewModel : ObservableObject
     {
         try
         {
-            var hover = await _languageServerSessionManager.GetHoverAsync(FilePath, position);
+            var token = _hoverRequest.Start();
+            var hover = await _languageServerSessionManager.GetHoverAsync(FilePath, position, token);
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
             HoverSuggestion = null;
             HoverSuggestion = hover;
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer hover request replaced this one.
         }
         // Boundary: language-server requests cross a process boundary; a failure only means no hover.
         catch (Exception ex)

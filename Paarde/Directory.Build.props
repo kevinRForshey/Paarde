@@ -9,9 +9,9 @@
     <AnalysisLevel>latest</AnalysisLevel>
   </PropertyGroup>
 
-  <!-- Warnings fail the build everywhere except the WinUI projects, which only build on Windows
-       and so can't be kept warning-free from the Linux CI job; see docs/adr/0006. -->
-  <PropertyGroup Condition="!$(MSBuildProjectName.StartsWith('Paarde.WinUI'))">
+  <!-- Warnings fail the build in every project, WinUI included (the Windows CI job builds it);
+       see docs/adr/0006. -->
+  <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 </Project>

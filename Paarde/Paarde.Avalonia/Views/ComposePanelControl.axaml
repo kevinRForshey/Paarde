@@ -93,8 +93,7 @@
                     </Grid>
                     <ListBox Name="SuggestedRelevantFilesListBox"
                              ItemsSource="{Binding SuggestedRelevantFiles}"
-                             MaxHeight="96"
-                             DoubleTapped="OnSuggestedRelevantFileDoubleTapped" />
+                             MaxHeight="96" />
                 </StackPanel>
             </Border>
         </StackPanel>
@@ -113,9 +112,7 @@
                      VerticalContentAlignment="Top"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     TextChanged="OnPromptTextBoxTextChanged"
-                     KeyDown="OnPromptTextBoxKeyDown" />
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
 
             <!-- T14.1.1: a lightweight popup rather than reusing AvaloniaEdit's CompletionWindow,
                  since the prompt box is a plain TextBox, not a CodeEditor. Anchored to the TextBox
@@ -134,8 +131,7 @@
                         MaxHeight="160"
                         MinWidth="240">
                     <ListBox Name="MentionListBox"
-                             ItemsSource="{Binding MentionSuggestions}"
-                             DoubleTapped="OnMentionSuggestionDoubleTapped" />
+                             ItemsSource="{Binding MentionSuggestions}" />
                 </Border>
             </Popup>
         </Grid>

@@ -120,8 +120,7 @@
                     </Grid>
                     <ListView x:Name="SuggestedRelevantFilesList"
                               ItemsSource="{x:Bind ViewModel.SuggestedRelevantFiles, Mode=OneWay}"
-                              MaxHeight="96"
-                              DoubleTapped="OnSuggestedRelevantFileDoubleTapped" />
+                              MaxHeight="96" />
                 </StackPanel>
             </Border>
         </StackPanel>
@@ -148,9 +147,7 @@
                      MinHeight="96"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     TextChanged="OnPromptTextBoxTextChanged"
-                     PreviewKeyDown="OnPromptTextBoxPreviewKeyDown" />
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
 
             <!-- T14.1.1: anchored below the TextBox itself, like Avalonia's, not at the caret. Not
                  light-dismiss, so the TextBox keeps keyboard input while it's open; Escape or any
@@ -164,8 +161,7 @@
                         MaxHeight="160"
                         MinWidth="240">
                     <ListView x:Name="MentionList"
-                              ItemsSource="{x:Bind ViewModel.MentionSuggestions, Mode=OneWay}"
-                              DoubleTapped="OnMentionSuggestionDoubleTapped" />
+                              ItemsSource="{x:Bind ViewModel.MentionSuggestions, Mode=OneWay}" />
                 </Border>
             </Popup>
         </Grid>

@@ -40,9 +40,7 @@
                      PlaceholderText="Describe the feature, fix or change you want. Use @ to mention a file."
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     TextChanged="OnPromptTextBoxTextChanged"
-                     PreviewKeyDown="OnPromptTextBoxPreviewKeyDown" />
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
 
             <!-- T14.1.1: @mention picker, anchored below the TextBox (see ComposePanelControl). -->
             <Popup x:Name="MentionPopup"
@@ -53,8 +51,7 @@
                         MaxHeight="160"
                         MinWidth="240">
                     <ListView x:Name="MentionList"
-                              ItemsSource="{x:Bind ViewModel.MentionSuggestions, Mode=OneWay}"
-                              DoubleTapped="OnMentionSuggestionDoubleTapped" />
+                              ItemsSource="{x:Bind ViewModel.MentionSuggestions, Mode=OneWay}" />
                 </Border>
             </Popup>
         </Grid>
@@ -118,8 +115,7 @@
                                 </Grid>
                                 <ListView x:Name="SuggestedRelevantFilesList"
                                           ItemsSource="{x:Bind ViewModel.SuggestedRelevantFiles}"
-                                          MaxHeight="96"
-                                          DoubleTapped="OnSuggestedRelevantFileDoubleTapped" />
+                                          MaxHeight="96" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

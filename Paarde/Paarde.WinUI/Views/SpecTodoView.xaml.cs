@@ -37,9 +37,14 @@ public sealed partial class SpecTodoView : Page
         Loaded += (_, _) =>
         {
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            ViewModel.Checklist.PropertyChanged += OnChecklistPropertyChanged;
             UpdatePaneColumns();
         };
-        Unloaded += (_, _) => ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        Unloaded += (_, _) =>
+        {
+            ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            ViewModel.Checklist.PropertyChanged -= OnChecklistPropertyChanged;
+        };
     }
 
     // Pane widths to restore when a hidden pane comes back (the splitters change them).
@@ -51,10 +56,12 @@ public sealed partial class SpecTodoView : Page
         if (e.PropertyName is nameof(SpecTodoViewModel.ShowSpecFiles) or nameof(SpecTodoViewModel.IsDocumentPaneVisible))
         {
             UpdatePaneColumns();
-            return;
         }
+    }
 
-        if (e.PropertyName != nameof(SpecTodoViewModel.Editor))
+    private void OnChecklistPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SpecTodoChecklistViewModel.Editor))
         {
             return;
         }
@@ -62,7 +69,7 @@ public sealed partial class SpecTodoView : Page
         // Opening the editor focuses its title; closing it returns focus to the tree.
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (ViewModel.Editor is not null)
+            if (ViewModel.Checklist.Editor is not null)
             {
                 EditorTitleBox.Focus(FocusState.Programmatic);
                 EditorTitleBox.SelectAll();
@@ -118,14 +125,14 @@ public sealed partial class SpecTodoView : Page
 
         var handled = (e.Key, shift, alt) switch
         {
-            (VirtualKey.Space, false, false) => Execute(ViewModel.ToggleCheckedCommand),
-            (VirtualKey.F2, false, false) => Execute(ViewModel.EditItemCommand),
-            (VirtualKey.Delete, false, false) => Execute(ViewModel.DeleteCommand),
+            (VirtualKey.Space, false, false) => Execute(ViewModel.Checklist.ToggleCheckedCommand),
+            (VirtualKey.F2, false, false) => Execute(ViewModel.Checklist.EditItemCommand),
+            (VirtualKey.Delete, false, false) => Execute(ViewModel.Checklist.DeleteCommand),
             (VirtualKey.Enter, false, false) => Execute(ViewModel.OpenItemInExplorerCommand),
-            (VirtualKey.Tab, false, false) => Execute(ViewModel.IndentCommand),
-            (VirtualKey.Tab, true, false) => Execute(ViewModel.OutdentCommand),
-            (VirtualKey.Up, false, true) => Execute(ViewModel.MoveUpCommand),
-            (VirtualKey.Down, false, true) => Execute(ViewModel.MoveDownCommand),
+            (VirtualKey.Tab, false, false) => Execute(ViewModel.Checklist.IndentCommand),
+            (VirtualKey.Tab, true, false) => Execute(ViewModel.Checklist.OutdentCommand),
+            (VirtualKey.Up, false, true) => Execute(ViewModel.Checklist.MoveUpCommand),
+            (VirtualKey.Down, false, true) => Execute(ViewModel.Checklist.MoveDownCommand),
             _ => false,
         };
 
@@ -151,7 +158,7 @@ public sealed partial class SpecTodoView : Page
 
     private void OnEditorTitleKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (ViewModel.Editor is not { } editor)
+        if (ViewModel.Checklist.Editor is not { } editor)
         {
             return;
         }

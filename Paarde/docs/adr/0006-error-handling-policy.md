@@ -22,18 +22,22 @@ see them. But a broad `catch (Exception)` also hides real bugs, and an exception
    propagate.
 3. **`async void` only for event handlers** (and `INavigationAware.OnNavigatedTo`, which is
    one). Its whole body is inside a try/catch that follows rule 1. Anything else returns `Task`.
+   An event is never subscribed with an `async` lambda (that's an unguarded `async void`); a
+   view that starts async work from an event uses `UiTask.Run(logger, work, "what")`, which logs
+   anything the callee didn't handle.
    Fire-and-forget work goes through a tracker (for example `SpecTodoViewModel.Track`) that keeps
    the task for tests to await and logs a fault.
 4. **Cancellation isn't an error.** `OperationCanceledException` from a user's Stop is handled
    as a normal outcome, not logged as a failure.
 5. **Warnings fail the build** (`TreatWarningsAsErrors` in `Directory.Build.props`, with .NET
-   analyzers at `latest`). The WinUI projects are left out until they can be built in the same
-   loop ([ADR 3](0003-two-front-ends-winui-preview.md)).
+   analyzers at `latest`), WinUI included. WinUI builds only in the Windows CI job, which is
+   where its warnings are caught ([ADR 3](0003-two-front-ends-winui-preview.md)).
 
 ## Enforcement
 
 `ErrorHandlingPolicyTests` (in Paarde.Presentation.Tests) scans Core, Presentation, Avalonia and
-WinUI source on every CI run: an `async void` whose body doesn't start with `try`, or a broad
+WinUI source on every CI run: an `async void` whose body doesn't start with `try`, a
+`+= async` lambda, or a broad
 catch with no comment directly above it (or as its first line), fails the build. The usual
 comment starts with `// Boundary:` and says what the call crosses.
 

@@ -39,12 +39,14 @@ public partial class SpecTodoView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.Checklist.PropertyChanged += OnChecklistPropertyChanged;
         UpdatePaneColumns();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.Checklist.PropertyChanged -= OnChecklistPropertyChanged;
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -56,13 +58,19 @@ public partial class SpecTodoView : UserControl
             case nameof(SpecTodoViewModel.IsDocumentPaneVisible):
                 UpdatePaneColumns();
                 break;
+        }
+    }
 
-            case nameof(SpecTodoViewModel.Editor) when ViewModel.Editor is not null:
+    private void OnChecklistPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(SpecTodoChecklistViewModel.Editor) when ViewModel.Checklist.Editor is not null:
                 Dispatcher.UIThread.Post(() => EditorTitleBox.Focus(), DispatcherPriority.Input);
                 break;
 
             // Closing the editor, or a rebuild after an edit, would otherwise leave focus nowhere.
-            case nameof(SpecTodoViewModel.Editor):
+            case nameof(SpecTodoChecklistViewModel.Editor):
                 Dispatcher.UIThread.Post(() => ItemsTree.Focus(), DispatcherPriority.Input);
                 break;
         }
@@ -104,14 +112,14 @@ public partial class SpecTodoView : UserControl
     {
         var handled = (e.Key, e.KeyModifiers) switch
         {
-            (Key.Space, KeyModifiers.None) => Execute(ViewModel.ToggleCheckedCommand),
-            (Key.F2, KeyModifiers.None) => Execute(ViewModel.EditItemCommand),
-            (Key.Delete, KeyModifiers.None) => Execute(ViewModel.DeleteCommand),
+            (Key.Space, KeyModifiers.None) => Execute(ViewModel.Checklist.ToggleCheckedCommand),
+            (Key.F2, KeyModifiers.None) => Execute(ViewModel.Checklist.EditItemCommand),
+            (Key.Delete, KeyModifiers.None) => Execute(ViewModel.Checklist.DeleteCommand),
             (Key.Enter, KeyModifiers.None) => Execute(ViewModel.OpenItemInExplorerCommand),
-            (Key.Tab, KeyModifiers.None) => Execute(ViewModel.IndentCommand),
-            (Key.Tab, KeyModifiers.Shift) => Execute(ViewModel.OutdentCommand),
-            (Key.Up, KeyModifiers.Alt) => Execute(ViewModel.MoveUpCommand),
-            (Key.Down, KeyModifiers.Alt) => Execute(ViewModel.MoveDownCommand),
+            (Key.Tab, KeyModifiers.None) => Execute(ViewModel.Checklist.IndentCommand),
+            (Key.Tab, KeyModifiers.Shift) => Execute(ViewModel.Checklist.OutdentCommand),
+            (Key.Up, KeyModifiers.Alt) => Execute(ViewModel.Checklist.MoveUpCommand),
+            (Key.Down, KeyModifiers.Alt) => Execute(ViewModel.Checklist.MoveDownCommand),
             _ => false,
         };
 
@@ -136,7 +144,7 @@ public partial class SpecTodoView : UserControl
 
     private void OnEditorTitleKeyDown(object? sender, KeyEventArgs e)
     {
-        if (ViewModel.Editor is not { } editor)
+        if (ViewModel.Checklist.Editor is not { } editor)
         {
             return;
         }

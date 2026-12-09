@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
 
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.WinUI.Helpers;
@@ -13,6 +15,9 @@ public sealed partial class HistoryView : Page
     {
         get;
     }
+
+    // Where UiTask.Run reports async work that failed unexpectedly.
+    private readonly ILogger _logger = App.GetService<ILogger<HistoryView>>();
 
     private readonly ResizablePaneHelper _sessionListPaneHelper;
     private readonly ResizablePaneHelper _fileListPaneHelper;
@@ -28,10 +33,10 @@ public sealed partial class HistoryView : Page
         _sessionListPaneHelper.AttachSplitter(SessionListSplitter);
         _fileListPaneHelper.AttachSplitter(HistoryFileListSplitter);
 
-        Loaded += async (_, _) =>
+        Loaded += (_, _) => UiTask.Run(_logger, async () =>
         {
             await _sessionListPaneHelper.RestoreAsync();
             await _fileListPaneHelper.RestoreAsync();
-        };
+        }, "HistoryView.Loaded");
     }
 }
