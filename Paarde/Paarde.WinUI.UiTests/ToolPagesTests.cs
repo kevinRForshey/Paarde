@@ -7,7 +7,8 @@ using FlaUI.Core.WindowsAPI;
 
 namespace Paarde.WinUI.UiTests;
 
-public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<EditorFocusedApp>
+// The tools pages, reached from the flow through the Explorer link (AppSession.OpenTools).
+public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
 {
     [Fact]
     public void MainWindow_IsTitledPaarde()
@@ -194,6 +195,27 @@ public class EditorFocusedSmokeTests(EditorFocusedApp app) : IClassFixture<Edito
             () => app.Window.FindFirstDescendant(app.By.ByAutomationId("QuickOpenQueryBox")) == null ? app.Window : null,
             "the Quick Open box to close");
 
+        PageChecks.AssertHealthy(app);
+    }
+
+    // The panel starts shut; it once "reopened" at its 0 px starting width.
+    [Fact]
+    public void Explorer_AgentPanel_StartsShut_AndTheAgentButtonOpensIt()
+    {
+        app.NavigateTo("Explorer");
+        var findPresetBox = () => app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.ComboBox).And(app.By.ByName("Preset")));
+        var agentButton = app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.Button).And(app.By.ByName("Agent")));
+        Assert.NotNull(agentButton);
+        Assert.Null(findPresetBox());
+
+        agentButton.Patterns.Invoke.Pattern.Invoke();
+
+        var presetBox = AppSession.WaitFor(findPresetBox, "the Agent panel's Preset box");
+        Assert.True(presetBox.BoundingRectangle.Width > 0);
+        PageChecks.AssertControlsFitTheWindowWidth(app);
+
+        agentButton.Patterns.Invoke.Pattern.Invoke();
+        AppSession.WaitFor(() => findPresetBox() == null ? app.Window : null, "the Agent panel to close");
         PageChecks.AssertHealthy(app);
     }
 }

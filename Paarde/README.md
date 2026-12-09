@@ -176,11 +176,11 @@ dotnet build Paarde.Windows.slnx
 # Run the WinUI app
 dotnet run --project Paarde.WinUI
 
-# UI smoke tests (FlaUI): launch the built app, so they need an unlocked, interactive desktop
+# UI tests (FlaUI, also run by CI): launch the built app, so they need an unlocked, interactive desktop
 dotnet test Paarde.WinUI.UiTests
 
 # Page smoke run (CI does this on every push): opens every page, exits 1 on any logged error
-Paarde.WinUI/bin/Debug/net10.0-windows10.0.26100.0/win-x64/Paarde.WinUI.exe --smoke
+Paarde.WinUI/bin/x64/Debug/net10.0-windows10.0.26100.0/win-x64/Paarde.WinUI.exe --smoke
 ```
 
 - Needs Windows 10 version 2004 (build 19041) or later, x64 or ARM64, and the WebView2 runtime

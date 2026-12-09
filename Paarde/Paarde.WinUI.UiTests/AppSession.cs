@@ -25,7 +25,7 @@ public class AppSession : IDisposable
     private readonly Application _application;
     private readonly UIA3Automation _automation = new();
 
-    public AppSession(bool flowWizardMode)
+    public AppSession()
     {
         DataFolder = Directory.CreateTempSubdirectory("PaardeUiTests_").FullName;
         ProjectFolder = Directory.CreateDirectory(Path.Combine(DataFolder, "project")).FullName;
@@ -43,7 +43,6 @@ public class AppSession : IDisposable
         // LocalSettingsService's format: each value is itself a JSON string.
         var settings = new Dictionary<string, string>
         {
-            ["Interface.Mode"] = flowWizardMode ? "1" : "0",
             ["SavedWorkingDirectory"] = JsonSerializer.Serialize(ProjectFolder),
         };
         File.WriteAllText(Path.Combine(DataFolder, "LocalSettings.json"), JsonSerializer.Serialize(settings));
@@ -76,12 +75,33 @@ public class AppSession : IDisposable
 
     public bool HasExited => _application.HasExited;
 
+    // The app starts on a flow step with the nav pane hidden (specs/sdd-workflow R8.1); the flow
+    // header's Explorer link leaves the flow for the tools pages, which brings the pane back.
+    public void OpenTools()
+    {
+        if (FindNavItem("History") != null)
+        {
+            return;
+        }
+
+        var explorerLink = WaitFor(FindExplorerLink, "the flow header's Explorer link");
+        explorerLink.Patterns.Invoke.Pattern.Invoke();
+        WaitFor(() => FindNavItem("History"), "the nav pane to appear after leaving the flow");
+    }
+
+    public AutomationElement? FindExplorerLink() =>
+        Window.FindFirstDescendant(By.ByControlType(ControlType.Hyperlink).And(By.ByName("Explorer")))
+        ?? Window.FindFirstDescendant(By.ByControlType(ControlType.Button).And(By.ByName("Explorer")));
+
+    public AutomationElement? FindNavItem(string name) =>
+        Window.FindFirstDescendant(By.ByControlType(ControlType.ListItem).And(By.ByName(name)));
+
     // Selects a NavigationView item the way a click does (Invoke raises ItemInvoked, which is what
     // NavigationViewService navigates on) and waits until the shell marks it selected.
     public void NavigateTo(string pageName)
     {
-        var item = WaitFor(() => Window.FindFirstDescendant(By.ByControlType(ControlType.ListItem).And(By.ByName(pageName))),
-            $"navigation item \"{pageName}\"");
+        OpenTools();
+        var item = WaitFor(() => FindNavItem(pageName), $"navigation item \"{pageName}\"");
 
         if (item.Patterns.Invoke.IsSupported)
         {
