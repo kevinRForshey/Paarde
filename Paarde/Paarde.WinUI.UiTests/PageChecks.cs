@@ -78,6 +78,15 @@ internal static class PageChecks
 
         if (problems.Count > 0)
         {
+            // Everything that reaches past the window's right edge, to find what makes the page wide.
+            problems.Add("past the right edge: " + string.Join("; ", app.Window.FindAllDescendants()
+                .Where(e => !e.BoundingRectangle.IsEmpty && e.BoundingRectangle.Right > window.Right + 1)
+                .Take(25)
+                .Select(e => $"{e.Properties.ControlType.ValueOrDefault}[{e.Properties.ClassName.ValueOrDefault} \"{e.Properties.Name.ValueOrDefault}\"] x={e.BoundingRectangle.Left}..{e.BoundingRectangle.Right}")));
+        }
+
+        if (problems.Count > 0)
+        {
             problems.Add(SaveScreenshot(app));
         }
 
