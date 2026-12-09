@@ -1,9 +1,10 @@
 using System.ComponentModel;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml;
 
 using Paarde.Core.Models;
 using Paarde.Core.ViewModels;
@@ -23,6 +24,9 @@ public sealed partial class ExplorerFileTabControl : UserControl
     {
         public override string ToString() => DisplayText;
     }
+
+    // Where UiTask.Run reports async work that failed unexpectedly.
+    private readonly ILogger _logger = App.GetService<ILogger<ExplorerFileTabControl>>();
 
     private readonly IActiveEditorContext _activeEditorContext;
     private readonly ResizablePaneHelper _outlinePaneHelper;
@@ -63,7 +67,7 @@ public sealed partial class ExplorerFileTabControl : UserControl
         _documentSymbolsTimer = DispatcherQueue.CreateTimer();
         _documentSymbolsTimer.Interval = TimeSpan.FromMilliseconds(400);
         _documentSymbolsTimer.IsRepeating = false;
-        _documentSymbolsTimer.Tick += (_, _) => UiTask.Run(async () =>
+        _documentSymbolsTimer.Tick += (_, _) => UiTask.Run(_logger, async () =>
         {
             if (ViewModel is { } tab)
             {
@@ -133,7 +137,7 @@ public sealed partial class ExplorerFileTabControl : UserControl
             return tab.HoverSuggestion;
         };
 
-        Loaded += (_, _) => UiTask.Run(async () =>
+        Loaded += (_, _) => UiTask.Run(_logger, async () =>
         {
             await _outlinePaneHelper.RestoreAsync();
             if (App.MainWindow is { } window)

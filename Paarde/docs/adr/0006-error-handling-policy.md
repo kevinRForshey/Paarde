@@ -23,7 +23,7 @@ see them. But a broad `catch (Exception)` also hides real bugs, and an exception
 3. **`async void` only for event handlers** (and `INavigationAware.OnNavigatedTo`, which is
    one). Its whole body is inside a try/catch that follows rule 1. Anything else returns `Task`.
    An event is never subscribed with an `async` lambda (that's an unguarded `async void`); a
-   view that starts async work from an event uses `UiTask.Run(work, "what")`, which traces
+   view that starts async work from an event uses `UiTask.Run(logger, work, "what")`, which logs
    anything the callee didn't handle.
    Fire-and-forget work goes through a tracker (for example `SpecTodoViewModel.Track`) that keeps
    the task for tests to await and logs a fault.

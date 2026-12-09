@@ -1,5 +1,6 @@
-using Microsoft.UI.Xaml;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml;
 
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Helpers;
@@ -14,6 +15,9 @@ public sealed partial class ReviewPanelControl : UserControl
     // This control's DataContext is supplied externally (ReviewView, or the Assistant
     // panel's Review tab), so ViewModel just mirrors it for x:Bind rather than resolving from DI.
     public TutorialViewModel? ViewModel { get; private set; }
+
+    // Where UiTask.Run reports async work that failed unexpectedly.
+    private readonly ILogger _logger = App.GetService<ILogger<ReviewPanelControl>>();
 
     private readonly ResizablePaneHelper _paneHelper;
 
@@ -43,6 +47,6 @@ public sealed partial class ReviewPanelControl : UserControl
 
         _paneHelper = new ResizablePaneHelper(WorkspaceGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.ReviewFileListWidth, defaultWidth: 280);
         _paneHelper.AttachSplitter(FileListSplitter);
-        Loaded += (_, _) => UiTask.Run(() => _paneHelper.RestoreAsync(), "ReviewPanelControl.Loaded");
+        Loaded += (_, _) => UiTask.Run(_logger, () => _paneHelper.RestoreAsync(), "ReviewPanelControl.Loaded");
     }
 }

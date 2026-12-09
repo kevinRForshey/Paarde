@@ -6,6 +6,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
+using Microsoft.Extensions.Logging;
+
 using Paarde.Avalonia.Controls;
 using Paarde.Avalonia.Helpers;
 using Paarde.Core.Models;
@@ -34,6 +36,9 @@ public partial class ExplorerFileTabControl : UserControl
     // Same ResizablePaneHelper convention ExplorerView.axaml.cs's
     // own _paneHelper already uses for its tree pane, persisted per this control rather than
     // per-page since every open tab gets its own OutlinePanelGrid.
+    // Where UiTask.Run reports async work that failed unexpectedly.
+    private readonly ILogger _logger = App.GetService<ILogger<ExplorerFileTabControl>>();
+
     private readonly ResizablePaneHelper _outlinePaneHelper;
 
     private readonly IActiveEditorContext _activeEditorContext;
@@ -45,7 +50,7 @@ public partial class ExplorerFileTabControl : UserControl
         _activeEditorContext = App.GetService<IActiveEditorContext>();
 
         _outlinePaneHelper = new ResizablePaneHelper(OutlinePanelGrid.ColumnDefinitions[0], App.GetService<ILocalSettingsService>(), WorkspaceLayoutSettingsKeys.OutlinePanelWidth, defaultWidth: 200);
-        Loaded += (_, _) => UiTask.Run(() => _outlinePaneHelper.RestoreAsync(), "ExplorerFileTabControl.Loaded");
+        Loaded += (_, _) => UiTask.Run(_logger, () => _outlinePaneHelper.RestoreAsync(), "ExplorerFileTabControl.Loaded");
         OutlineSplitter.DragCompleted += (_, _) => _outlinePaneHelper.OnSplitterDragCompleted();
 
         // A cross-file jump opens or activates a different tab, which gets a brand-new
@@ -68,7 +73,7 @@ public partial class ExplorerFileTabControl : UserControl
         // Editor itself has no ILlmRunner - this control's DataContext
         // (OpenFileTabViewModel) owns the ghost-text/completion round trip directly now, since
         // both only ever need this one file's own state.
-        Editor.GhostTextRequested += (_, e) => UiTask.Run(async () =>
+        Editor.GhostTextRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
@@ -87,7 +92,7 @@ public partial class ExplorerFileTabControl : UserControl
         // (cross-file navigation can open or activate a different tab), so they're forwarded up
         // via the same ancestor lookup TutorialDetailControl already uses to reach
         // TutorialViewModel.
-        Editor.GoToDefinitionRequested += (_, e) => UiTask.Run(async () =>
+        Editor.GoToDefinitionRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is not OpenFileTabViewModel tab || this.FindAncestorOfType<ExplorerView>()?.ViewModel is not { } explorerViewModel)
             {
@@ -98,7 +103,7 @@ public partial class ExplorerFileTabControl : UserControl
             ApplyPendingCaretTarget();
         }, "ExplorerFileTabControl.GoToDefinitionRequested");
 
-        Editor.FindReferencesRequested += (_, e) => UiTask.Run(async () =>
+        Editor.FindReferencesRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is not OpenFileTabViewModel tab || this.FindAncestorOfType<ExplorerView>()?.ViewModel is not { } explorerViewModel)
             {
@@ -113,7 +118,7 @@ public partial class ExplorerFileTabControl : UserControl
         // GhostTextRequested above - the round trip here hits the language server directly rather
         // than ILlmRunner. CompletionItems is bound in XAML now, so there's nothing to assign back
         // imperatively once the request completes.
-        Editor.CompletionRequested += (_, e) => UiTask.Run(async () =>
+        Editor.CompletionRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
@@ -124,7 +129,7 @@ public partial class ExplorerFileTabControl : UserControl
         // Same "Editor just reports, ViewModel decides" split as
         // GhostTextRequested/CompletionRequested above - DocumentSymbols is bound in XAML, so there's
         // nothing to assign back imperatively once the request completes.
-        Editor.DocumentSymbolsRequested += (_, _) => UiTask.Run(async () =>
+        Editor.DocumentSymbolsRequested += (_, _) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {
@@ -135,7 +140,7 @@ public partial class ExplorerFileTabControl : UserControl
         // Same "Editor just reports, ViewModel decides" split as
         // CompletionRequested above - HoverSuggestion is bound in XAML, so there's nothing to
         // assign back imperatively once the request completes.
-        Editor.HoverRequested += (_, e) => UiTask.Run(async () =>
+        Editor.HoverRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
             if (DataContext is OpenFileTabViewModel tab)
             {

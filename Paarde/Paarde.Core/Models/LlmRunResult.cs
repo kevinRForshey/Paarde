@@ -28,4 +28,26 @@ public class LlmRunResult
     // back as resumeSessionId to continue this exact conversation. Null under the same conditions
     // as the other result-line fields above.
     public string? SessionId { get; init; }
+
+    // A schema-retry is a second full call, so cost, tokens and duration add both calls together
+    // (reporting only the retry would under-report what the run spent); everything else is the
+    // retry's.
+    public LlmRunResult CombinedWith(LlmRunResult retry) => new()
+    {
+        Success = retry.Success,
+        Output = retry.Output,
+        ErrorMessage = retry.ErrorMessage,
+        ExitCode = retry.ExitCode,
+        TotalCostUsd = Sum(TotalCostUsd, retry.TotalCostUsd),
+        DurationMs = Sum(DurationMs, retry.DurationMs),
+        InputTokens = Sum(InputTokens, retry.InputTokens),
+        OutputTokens = Sum(OutputTokens, retry.OutputTokens),
+        SessionId = retry.SessionId ?? SessionId,
+    };
+
+    private static double? Sum(double? a, double? b) => a.HasValue || b.HasValue ? (a ?? 0) + (b ?? 0) : null;
+
+    private static long? Sum(long? a, long? b) => a.HasValue || b.HasValue ? (a ?? 0) + (b ?? 0) : null;
+
+    private static int? Sum(int? a, int? b) => a.HasValue || b.HasValue ? (a ?? 0) + (b ?? 0) : null;
 }

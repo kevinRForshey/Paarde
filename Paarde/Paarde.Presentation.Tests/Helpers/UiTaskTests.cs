@@ -1,24 +1,18 @@
-using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 using Paarde.Presentation.Helpers;
 
 namespace Paarde.Presentation.Tests.Helpers;
 
-// Trace listeners are process-wide, so these don't run alongside other trace-reading tests.
-[Collection(nameof(UiTaskTests))]
-public sealed class UiTaskTests : IDisposable
+public sealed class UiTaskTests
 {
-    private readonly RecordingListener _listener = new();
-
-    public UiTaskTests() => Trace.Listeners.Add(_listener);
-
-    public void Dispose() => Trace.Listeners.Remove(_listener);
+    private readonly RecordingLogger _logger = new();
 
     [Fact]
-    public async Task AFailure_IsTracedNotThrown()
+    public async Task AFailure_IsLoggedNotThrown()
     {
         var done = new TaskCompletionSource();
-        UiTask.Run(async () =>
+        UiTask.Run(_logger, async () =>
         {
             await Task.Yield();
             done.SetResult();
@@ -26,18 +20,21 @@ public sealed class UiTaskTests : IDisposable
         }, "Test.Event");
 
         await done.Task;
-        await WaitForAsync(() => _listener.Text.Contains("Test.Event failed", StringComparison.Ordinal));
-        Assert.Contains("boom", _listener.Text, StringComparison.Ordinal);
+        await WaitForAsync(() => _logger.Entries.Count > 0);
+        var (level, message, exception) = Assert.Single(_logger.Entries);
+        Assert.Equal(LogLevel.Error, level);
+        Assert.Equal("Test.Event failed.", message);
+        Assert.Equal("boom", exception?.Message);
     }
 
     [Fact]
     public async Task ACancellation_IsNotAFailure()
     {
-        UiTask.Run(() => Task.FromCanceled(new CancellationToken(canceled: true)), "Test.Cancel");
-        UiTask.Run(() => Task.CompletedTask, "Test.Ok");
+        UiTask.Run(_logger, () => Task.FromCanceled(new CancellationToken(canceled: true)), "Test.Cancel");
+        UiTask.Run(_logger, () => Task.CompletedTask, "Test.Ok");
         await Task.Delay(50);
 
-        Assert.DoesNotContain("Test.", _listener.Text, StringComparison.Ordinal);
+        Assert.Empty(_logger.Entries);
     }
 
     private static async Task WaitForAsync(Func<bool> condition)
@@ -50,29 +47,31 @@ public sealed class UiTaskTests : IDisposable
         Assert.True(condition());
     }
 
-    private sealed class RecordingListener : TraceListener
+    private sealed class RecordingLogger : ILogger
     {
-        private readonly System.Text.StringBuilder _text = new();
+        private readonly List<(LogLevel, string, Exception?)> _entries = [];
 
-        public string Text
+        public IReadOnlyList<(LogLevel Level, string Message, Exception? Exception)> Entries
         {
             get
             {
-                lock (_text)
+                lock (_entries)
                 {
-                    return _text.ToString();
+                    return [.. _entries];
                 }
             }
         }
 
-        public override void Write(string? message)
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            lock (_text)
+            lock (_entries)
             {
-                _text.Append(message);
+                _entries.Add((logLevel, formatter(state, exception), exception));
             }
         }
-
-        public override void WriteLine(string? message) => Write(message + "\n");
     }
 }

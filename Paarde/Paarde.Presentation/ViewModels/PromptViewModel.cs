@@ -1,12 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Text;
 
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
+using Paarde.Presentation.ViewModels.Prompt;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Helpers;
 using Paarde.Core.Models;
@@ -32,24 +32,11 @@ public partial class PromptViewModel : ObservableRecipient
     // MainViewModel.MaxRecentProjects (T8.2.1's dashboard list this mirrors).
     private const int MaxRecentWorkingDirectories = 5;
 
-    // The instructions prepended to every prompt sent to Claude Code used to live here as a
-    // hard-coded const; now it's Paarde.Core/Prompts/TutorialInstructionPromptV1.txt,
-    // loaded through IPromptTemplateProvider so the schema contract can change (a new versioned
-    // .txt file) without touching this ViewModel, and so T5.3.2 can later let a user override it
-    // from Settings behind the same interface. The response contract is a single JSON object
-    // (Paarde.Core.Models.ClaudeJsonResponse) instead of markdown headers, parsed by
-    // Paarde.Core.Helpers.ClaudeJsonResponseParser; the old markdown parser
-    // (ClaudeResponseParser) is kept only as a last-resort fallback via
-    // StructuredResponseParser.
-    private const string RetryInstructionSuffix =
-        "\n\nYour previous response could not be parsed: {0}\n\nRespond again with ONLY a single corrected JSON object matching the schema above - no markdown fences, no commentary.";
-
     private readonly ILlmRunner _llmRunner;
     private readonly ILocalSettingsService _localSettingsService;
     private readonly IFolderPickerService _folderPickerService;
     private readonly IFilePickerService _filePickerService;
     private readonly IPromptResultStore _promptResultStore;
-    private readonly IPromptTemplateProvider _promptTemplateProvider;
     private readonly IRunSessionStore _runSessionStore;
 
     // What the next run is for (set by LoadLaunchRequest); recorded with the session.
@@ -81,24 +68,11 @@ public partial class PromptViewModel : ObservableRecipient
 
     public bool ShowAgentOutput => IsRunning || !string.IsNullOrEmpty(AgentOutputText);
 
-    // Text deltas arrive on a background thread, often many per UI frame. They're buffered here
-    // and flushed into CliOutput by a single pending UI post, so a burst of tokens costs one
-    // string rebuild and one TextBox relayout instead of one per token.
-    private readonly object _pendingOutputLock = new();
-    private readonly StringBuilder _pendingOutput = new();
-    private bool _outputFlushPosted;
+    // Live output buffering and the readable-field search (Prompt/PromptOutputStream).
+    private readonly PromptOutputStream _output = new();
 
-    // Raw characters received so far this run, and where the current attempt (the first try, or
-    // the schema-retry) starts within them - both guarded by _pendingOutputLock so a retry's
-    // boundary lines up exactly with the deltas around it.
-    private int _rawOutputLength;
-    private int _attemptStart;
-
-    // UI-thread state for pulling the readable field out of CliOutput as it grows.
-    private static readonly string[] ReadableFieldKeys = ["tutorial", "answer"];
-    private int _extractAttemptStart;
-    private int _extractScanFrom;
-    private int _extractValueStart = -1;
+    // Builds the exact text a run sends (Prompt/PromptComposer).
+    private readonly PromptComposer _composer;
 
     // Short status-line readout alongside the live output panel (character count so far).
     [ObservableProperty]
@@ -140,7 +114,7 @@ public partial class PromptViewModel : ObservableRecipient
     // files/folders the user attaches as extra context. A folder is read non-recursively -
     // only the files directly inside it - so attaching one can't silently sweep in .git/bin/obj/
     // node_modules; the user can attach a subfolder explicitly if they want more. Unreadable/binary
-    // files are skipped when building the prompt (see BuildContextFilesBlock) rather than failing
+    // files are skipped when building the prompt (see PromptComposer.ContextFilesBlock) rather than failing
     // the whole run.
     public ObservableCollection<string> AttachedPaths { get; } = new();
 
@@ -238,7 +212,7 @@ public partial class PromptViewModel : ObservableRecipient
         _folderPickerService = folderPickerService;
         _filePickerService = filePickerService;
         _promptResultStore = promptResultStore;
-        _promptTemplateProvider = promptTemplateProvider;
+        _composer = new PromptComposer(localSettingsService, promptTemplateProvider);
         _runSessionStore = runSessionStore;
         _codebaseIndexService = codebaseIndexService;
         _workingDirectoryContext = workingDirectoryContext;
@@ -493,17 +467,7 @@ public partial class PromptViewModel : ObservableRecipient
         }
 
         IsRunning = true;
-        lock (_pendingOutputLock)
-        {
-            _pendingOutput.Clear();
-            _outputFlushPosted = false;
-            _rawOutputLength = 0;
-            _attemptStart = 0;
-        }
-
-        _extractAttemptStart = 0;
-        _extractScanFrom = 0;
-        _extractValueStart = -1;
+        _output.Reset();
         CliOutput = string.Empty;
         AgentOutputText = string.Empty;
         StreamProgressDisplay = string.Empty;
@@ -529,26 +493,16 @@ public partial class PromptViewModel : ObservableRecipient
         {
             var fullPrompt = await BuildFullPromptAsync();
 
-            // Fires on a background thread as the CLI streams assistant text. Deltas are buffered
-            // and coalesced into one UI post (see _pendingOutput) so the live output panel stays
-            // responsive under token-level streaming. No parsing happens per delta (that used to
-            // freeze the UI on long responses); the authoritative parse still happens once, below,
-            // via StructuredResponseParser against the complete output.
+            // Fires on a background thread as the CLI streams assistant text. Deltas are coalesced
+            // into one UI post so the live output panel stays responsive under token-level
+            // streaming. No parsing happens per delta (that used to freeze the UI on long
+            // responses); the authoritative parse happens once, below, against the complete output.
             void OnTextDelta(string text)
             {
-                lock (_pendingOutputLock)
+                if (_output.Append(text))
                 {
-                    _pendingOutput.Append(text);
-                    _rawOutputLength += text.Length;
-                    if (_outputFlushPosted)
-                    {
-                        return;
-                    }
-
-                    _outputFlushPosted = true;
+                    _uiDispatcher.Post(FlushPendingOutput);
                 }
-
-                _uiDispatcher.Post(FlushPendingOutput);
             }
 
             // Fires once per completed read-only tool call, on the same
@@ -572,17 +526,14 @@ public partial class PromptViewModel : ObservableRecipient
                 // discarding it for an error state.
                 if (parseResult.UsedFallback && parseResult.ValidationError is not null)
                 {
-                    var retryPrompt = fullPrompt + string.Format(RetryInstructionSuffix, parseResult.ValidationError);
-                    lock (_pendingOutputLock)
-                    {
-                        _attemptStart = _rawOutputLength;
-                    }
+                    var retryPrompt = PromptComposer.RetryPrompt(fullPrompt, parseResult.ValidationError);
+                    _output.StartRetry();
 
                     var retryResult = await _llmRunner.RunPromptAsync(retryPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, linkedCancellationTokenSource.Token);
 
                     if (retryResult.Success)
                     {
-                        result = CombineUsage(result, retryResult);
+                        result = result.CombinedWith(retryResult);
                         parseResult = StructuredResponseParser.Parse(retryResult.Output, WorkingDirectoryPath);
                     }
                 }
@@ -593,8 +544,8 @@ public partial class PromptViewModel : ObservableRecipient
             _lastSessionId = result.SessionId ?? _lastSessionId;
             HasPreviousSession = _lastSessionId is not null;
 
-            DiscardPendingOutput();
-            CliOutput =result.Success || string.IsNullOrWhiteSpace(result.ErrorMessage)
+            _output.Discard();
+            CliOutput = result.Success || string.IsNullOrWhiteSpace(result.ErrorMessage)
                 ? result.Output
                 : result.ErrorMessage;
             AgentOutputText = result.Success ? parseResult!.Response.Tutorial : CliOutput;
@@ -634,7 +585,7 @@ public partial class PromptViewModel : ObservableRecipient
             // it has reached a terminal success/failure state - not for a cancelled run or one that
             // threw before producing a CLI result (caught below), since there's nothing meaningful
             // to persist for those. fullPrompt (not the retry prompt) and result.Output (the retry's
-            // output, if a retry happened - CombineUsage already folded that in) are used so the
+            // output, if a retry happened - CombinedWith already folded that in) are used so the
             // persisted record matches exactly what was actually sent and what actually got parsed.
             // PromptText (not fullPrompt) is also kept as RunSession.UserPromptText, for T7.2.3's
             // re-run/fork to reload into this same text box without it being sent through the
@@ -678,15 +629,7 @@ public partial class PromptViewModel : ObservableRecipient
 
     private void FlushPendingOutput()
     {
-        string chunk;
-        int attemptStart;
-        lock (_pendingOutputLock)
-        {
-            chunk = _pendingOutput.ToString();
-            _pendingOutput.Clear();
-            _outputFlushPosted = false;
-            attemptStart = _attemptStart;
-        }
+        var (chunk, attemptStart) = _output.TakePending();
 
         // A flush can land after the run finished and CliOutput was set to the final output.
         if (chunk.Length == 0 || !IsRunning)
@@ -696,140 +639,18 @@ public partial class PromptViewModel : ObservableRecipient
 
         CliOutput += chunk;
         StreamProgressDisplay = string.Format("Prompt_StreamProgress".Resolve(), CliOutput.Length);
-        UpdateAgentOutputFromStream(attemptStart);
-    }
-
-    // Shows the readable field of the response streaming in. A schema-retry starts a fresh JSON
-    // object, so the search restarts at that attempt; until the retry's own field arrives the
-    // first attempt's text stays on screen rather than blanking.
-    private void UpdateAgentOutputFromStream(int attemptStart)
-    {
-        if (attemptStart != _extractAttemptStart)
+        if (_output.ReadableText(CliOutput, attemptStart) is { } readable)
         {
-            _extractAttemptStart = attemptStart;
-            _extractScanFrom = attemptStart;
-            _extractValueStart = -1;
-        }
-
-        var raw = CliOutput;
-        if (_extractValueStart < 0)
-        {
-            _extractValueStart = StreamingJsonFieldReader.FindStringValueStart(raw, _extractScanFrom, ReadableFieldKeys);
-            if (_extractValueStart < 0)
-            {
-                // Back off a little so a key split across two flushes is still found next time.
-                _extractScanFrom = Math.Max(_extractAttemptStart, raw.Length - 64);
-                return;
-            }
-        }
-
-        AgentOutputText = StreamingJsonFieldReader.DecodePartialString(raw, _extractValueStart);
-    }
-
-    private void DiscardPendingOutput()
-    {
-        lock (_pendingOutputLock)
-        {
-            _pendingOutput.Clear();
+            AgentOutputText = readable;
         }
     }
 
     [RelayCommand(CanExecute = nameof(CanCancelPrompt))]
     private void CancelPrompt() => _runCancellationTokenSource?.Cancel();
 
-    // T5.1.2's retry is a second full LLM call, so cost/token/duration reporting has to add
-    // both calls together rather than silently reporting only the retry's - otherwise a schema-failure
-    // retry would under-report what the run actually spent.
-    private static LlmRunResult CombineUsage(LlmRunResult original, LlmRunResult retry) => new()
-    {
-        Success = retry.Success,
-        Output = retry.Output,
-        ErrorMessage = retry.ErrorMessage,
-        ExitCode = retry.ExitCode,
-        TotalCostUsd = SumNullable(original.TotalCostUsd, retry.TotalCostUsd),
-        DurationMs = SumNullable(original.DurationMs, retry.DurationMs),
-        InputTokens = SumNullable(original.InputTokens, retry.InputTokens),
-        OutputTokens = SumNullable(original.OutputTokens, retry.OutputTokens),
-        SessionId = retry.SessionId ?? original.SessionId,
-    };
-
-    // The exact string that would be sent to the LLM - shared by RunPromptAsync and the
-    // live token estimate (UpdateEstimatedTokenCount) so the estimate can't drift from what a run
-    // actually sends.
-    private async Task<string> BuildFullPromptAsync()
-    {
-        // Read fresh on every call (not cached on OnNavigatedTo) so a change made on the
-        // Settings page takes effect immediately - same rationale as ClaudeCliOptionsProvider
-        // reading its settings fresh on every call.
-        var instructionTemplateOverride = await _localSettingsService.ReadSettingAsync<string>(PromptTemplateSettingsKeys.Override);
-        var instructionTemplate = string.IsNullOrWhiteSpace(instructionTemplateOverride)
-            ? _promptTemplateProvider.GetTutorialInstructionPrompt()
-            : instructionTemplateOverride;
-
-        // preset/depth guidance is additive to whatever the effective preamble is (default
-        // or user-overridden) - it's extra instruction text, not schema, so it applies the same way
-        // regardless of where the preamble came from.
-        var presetInstruction = _promptTemplateProvider.GetPresetInstruction(SelectedPreset);
-        var depthInstruction = _promptTemplateProvider.GetDepthInstruction(SelectedDepth);
-        var extraInstructions = string.Concat(
-            string.IsNullOrEmpty(presetInstruction) ? string.Empty : "\n\n" + presetInstruction,
-            string.IsNullOrEmpty(depthInstruction) ? string.Empty : "\n\n" + depthInstruction);
-
-        // User-attached files/folders, embedded ahead of the user's own prompt text so the
-        // model has their content before reading what to do with it.
-        var contextFilesBlock = BuildContextFilesBlock(AttachedPaths);
-
-        var fullPrompt = instructionTemplate + extraInstructions + contextFilesBlock + "\n\n" + PromptText;
-
-        if (!string.IsNullOrWhiteSpace(WorkingDirectoryPath))
-        {
-            fullPrompt += $"\n\nThe working directory is: {WorkingDirectoryPath}";
-        }
-
-        return fullPrompt;
-    }
-
-    // A folder attachment is expanded to the files directly inside it (non-recursive, see
-    // AttachedPaths' own comment); a file attachment is used as-is. A file that can't be read as
-    // text (binary, permissions, deleted since being attached) is skipped rather than failing the
-    // whole run - folder attachment in particular can easily pick up a non-text file alongside the
-    // ones that matter. Returns "" (no header) if nothing could be read.
-    private static string BuildContextFilesBlock(IEnumerable<string> attachedPaths)
-    {
-        var filePaths = attachedPaths.SelectMany(path => Directory.Exists(path)
-            ? Directory.EnumerateFiles(path)
-            : File.Exists(path) ? [path] : Enumerable.Empty<string>());
-
-        var block = new StringBuilder();
-
-        foreach (var filePath in filePaths)
-        {
-            string content;
-
-            try
-            {
-                content = File.ReadAllText(filePath);
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            block.Append($"\n\n--- {filePath} ---\n{content}");
-        }
-
-        return block.Length > 0 ? "\n\nAdditional context files:" + block : string.Empty;
-    }
-
-    private static double? SumNullable(double? a, double? b) => a.HasValue || b.HasValue ? (a ?? 0) + (b ?? 0) : null;
-
-    private static long? SumNullable(long? a, long? b) => a.HasValue || b.HasValue ? (a ?? 0) + (b ?? 0) : null;
-
-    private static int? SumNullable(int? a, int? b) => a.HasValue || b.HasValue ? (a ?? 0) + (b ?? 0) : null;
+    // The exact string a run sends - shared with the live token estimate.
+    private Task<string> BuildFullPromptAsync() =>
+        _composer.BuildAsync(PromptText, WorkingDirectoryPath, SelectedPreset, SelectedDepth, AttachedPaths);
 
     private bool CanRunPrompt() => !IsRunning && !string.IsNullOrWhiteSpace(PromptText);
 
