@@ -252,7 +252,11 @@ public class AppSession : IDisposable
     {
         var handle = Window.Properties.NativeWindowHandle.Value;
         var scale = GetDpiForWindow(handle) / 96.0;
-        MoveWindow(handle, 40, 40, (int)(width * scale), (int)(height * scale), true);
+        // CI's desktop is 1024x768, smaller than the size asked for: fit the window on the screen,
+        // or UI Automation reports controls past its clipped right edge.
+        var pixelWidth = Math.Min((int)(width * scale), GetSystemMetrics(SmCxScreen));
+        var pixelHeight = Math.Min((int)(height * scale), GetSystemMetrics(SmCyScreen) - 40);
+        MoveWindow(handle, 0, 0, pixelWidth, pixelHeight, true);
         Thread.Sleep(500);
     }
 
@@ -291,6 +295,12 @@ public class AppSession : IDisposable
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint hwnd);
+
+    private const int SmCxScreen = 0;
+    private const int SmCyScreen = 1;
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

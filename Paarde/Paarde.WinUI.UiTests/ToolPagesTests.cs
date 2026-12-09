@@ -81,7 +81,11 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
         checkBox.Toggle();
 
         AppSession.WaitFor(() => checkBox.ToggleState == ToggleState.On ? checkBox : null, "the \"First task\" check box to show checked");
-        AppSession.WaitFor(() => saveButton.IsEnabled ? saveButton : null, "Save to be enabled by the pending change");
+        AppSession.WaitFor(
+            () => saveButton.IsEnabled ? saveButton : null,
+            () => "Save to be enabled by the pending change; Auto-save is "
+                + (app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.CheckBox).And(app.By.ByName("Auto-save")))?.AsCheckBox().ToggleState.ToString() ?? "missing")
+                + $", and TODO.md holds:\n{File.ReadAllText(app.SpecPath)}");
         Assert.Equal(AppSession.SpecText, File.ReadAllText(app.SpecPath)); // Not written until Save.
 
         saveButton.Invoke();
@@ -157,6 +161,11 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
 
         var itemsTree = app.Window.FindFirstDescendant(app.By.ByAutomationId("ItemsTree"));
         Assert.NotNull(itemsTree);
+
+        // The plan's "# Plan" heading is a group node; its steps are inside it.
+        AppSession.WaitFor(
+            () => itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("Plan")))?.AsTreeItem(),
+            "the plan's \"Plan\" heading").Expand();
         var step = AppSession.WaitFor(
             () => itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("Foundation step"))),
             () => "\"Foundation step\" in the plan's checklist; tree items: "
