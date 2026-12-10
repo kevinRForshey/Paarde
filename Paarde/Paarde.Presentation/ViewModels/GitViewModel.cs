@@ -12,6 +12,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
+using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -152,8 +153,11 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
 
     private readonly ILogger<GitViewModel> _logger;
 
-    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, ILogger<GitViewModel>? logger = null)
+    private readonly CodeReviewViewModel? _codeReview;
+
+    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, CodeReviewViewModel? codeReview = null, ILogger<GitViewModel>? logger = null)
     {
+        _codeReview = codeReview;
         _logger = logger ?? NullLogger<GitViewModel>.Instance;
         _git = git;
         _coordinator = coordinator;
@@ -266,6 +270,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
             $"Committed {staged} file(s).");
         if (result?.Succeeded == true)
         {
+            _codeReview?.MarkCommitted();
             _committedThisFlow = true;
             _lastTemplate = string.Empty;
             CommitMessage = string.Empty;
@@ -300,6 +305,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
             $"Saved {count} file{(count == 1 ? "" : "s")}.");
         if (result?.Succeeded == true)
         {
+            _codeReview?.MarkCommitted();
             _committedThisFlow = true;
             _lastTemplate = string.Empty;
             CommitMessage = string.Empty;
@@ -480,8 +486,12 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         }
     }
 
-    private string BuildTemplate() =>
-        CommitMessageTemplate.Build(_spec.OpenSpecDisplayName, _spec.GetDoneItemTitles(), _coordinator.RunNumber);
+    // specs/enforced-code-review R7.3: the review trailer goes last, after a blank line.
+    private string BuildTemplate()
+    {
+        var message = CommitMessageTemplate.Build(_spec.OpenSpecDisplayName, _spec.GetDoneItemTitles(), _coordinator.RunNumber);
+        return _codeReview?.PendingCommitTrailer is { } trailer ? $"{message.TrimEnd()}\n\n{trailer}" : message;
+    }
 
     private void SetStatus(string message, bool isError)
     {

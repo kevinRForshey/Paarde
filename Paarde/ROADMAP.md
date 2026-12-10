@@ -3395,6 +3395,27 @@ Terminal, History and Settings move to a Tools menu with "Back to <step>". Full 
 
 ---
 
+### EPIC 37 — Enforced code review: tick each file, answer questions, quiz the spec *(P1)*
+
+*Why: the flow lets someone apply an agent's changes without reading them. This epic adds a
+Settings ▸ Code review mode (Off / Required / Super strict) and an optional project policy in
+`.paarde/review-policy.json` that can only make review stricter. In Required mode each changed
+file must be ticked as reviewed before Apply. Super strict mode also asks a multiple-choice
+question about each file. On large changes the questions move to the spec documents, while
+Required keeps the per-file ticks. While review is enforced, approving a spec phase always needs a correct
+answer about that document. The agent writes the questions; when it can't, Paarde writes local
+ones from the diff, and if neither works the step stays blocked. A change after review undoes that
+review. The applied run records how it was reviewed, and commits can carry a `Paarde-Review:`
+trailer. Full spec: `specs/enforced-code-review/`.*
+
+> **Status 2026-12-09:** 🚧 Built in the Avalonia front end (Phases A–F): review model and gate,
+> settings and project policy, agent and local questions, the Build step's review panel, spec
+> approval questions, and the review record and commit trailer. Verified by unit tests (coverage
+> ≥ 90%) and render tests (`CodeReviewRenderTests`). Open: the manual pass with the real CLI
+> (T22) and the WinUI views (W1–W4).
+
+---
+
 ## 4. Suggested execution order
 
 1. **Epic 1** — one codebase, or everything after this costs double.
@@ -3525,3 +3546,7 @@ Terminal, History and Settings move to a Tools menu with "Back to <step>". Full 
     gates, traceability, agent-reported completion, and the flow as the only shell. Amends Epics
     34–35. Full spec: `specs/sdd-workflow/`. 🚧 Built in Avalonia 2026-12-08; manual pass (T33)
     and WinUI views (W1–W4) open.
+37. **Epic 37** — Enforced code review: Off / Required / Super strict modes, per-file ticks, graded
+    multiple-choice questions on files and spec documents, and a project policy that can only
+    make review stricter. Builds on Epic 36. Full spec: `specs/enforced-code-review/`. 🚧 Built in
+    Avalonia 2026-12-09; manual pass (T22) and WinUI views (W1–W4) open.

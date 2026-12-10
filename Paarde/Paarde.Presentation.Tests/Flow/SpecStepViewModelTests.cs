@@ -51,7 +51,7 @@ public class SpecStepViewModelTests : IDisposable
 
     private sealed record Harness(SpecStepViewModel Sut, FlowCoordinator Coordinator, SpecTodoViewModel Spec, PromptViewModel Prompt, BuildStepViewModel Build);
 
-    private async Task<Harness> CreateAsync(bool workingDirectory = true)
+    private async Task<Harness> CreateAsync(bool workingDirectory = true, SpecApprovalChecks? approvalChecks = null)
     {
         if (workingDirectory)
         {
@@ -63,7 +63,7 @@ public class SpecStepViewModelTests : IDisposable
         var spec = new SpecTodoViewModel(new FakeSpecFileService(), () => new FakeSpecFileWatcher(), _settings, _workingDirectory, new FakeFilePickerService(), new FakeFolderPickerService(), _dialog, _navigation, new FakeUiDispatcher());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
         var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results);
-        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings);
+        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks);
         if (workingDirectory)
         {
             _workingDirectory.SetCurrent(_root);
@@ -93,6 +93,32 @@ public class SpecStepViewModelTests : IDisposable
 
         Assert.True(h.Sut.DraftSpecCommand.CanExecute(null));
         Assert.True(h.Sut.DraftRequirementsCommand.CanExecute(null));
+    }
+
+    // specs/enforced-code-review T19 (R4.2).
+    [Fact]
+    public async Task EnforcedReview_ApproveShowsAQuestion_AndThePrimaryPointsAtIt()
+    {
+        WriteSpec();
+        var policy = new FakeReviewPolicyProvider();
+        policy.Set(Paarde.Core.Review.ReviewMode.Required);
+        var llm = new FakeLlmRunner { ResultToReturn = new() { Success = true, Output = Review.ReviewTestData.QuestionJson("specs/demo/tasks.md") } };
+        var h = await CreateAsync(approvalChecks: new SpecApprovalChecks(policy, new ReviewQuestionService(llm)));
+        await h.Sut.RefreshAsync();
+
+        await ApproveSelectedAsync(h);
+
+        var check = h.Sut.Workspace!.SelectedPhase.ApprovalCheck;
+        Assert.NotNull(check);
+        Assert.Equal("Answer to approve", h.Sut.FlowPrimaryLabel);
+        Assert.Same(check.FocusCommand, h.Sut.FlowPrimaryCommand);
+        Assert.Equal("Answer a question about the tasks to approve them.", h.Sut.FlowInstruction);
+
+        check.Question.Choose(check.Question.Current!.CorrectIndex);
+        await check.Question.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Null(h.Sut.Workspace.SelectedPhase.ApprovalCheck);
+        Assert.Equal(PhaseStatus.Approved, h.Sut.Workspace.SelectedPhase.Status);
     }
 
     private static async Task ApproveSelectedAsync(Harness h) =>

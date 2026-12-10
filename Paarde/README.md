@@ -245,6 +245,46 @@ The Build step shows the agent's response as a tutorial. This is where you decid
 - **Export as Markdown** / **Export as HTML** save the overview and every file's steps as a
   self-contained document you can share or archive outside the app.
 
+#### Enforced code review
+
+**Settings ▸ Code review** can require that you read the agent's changes before applying them:
+
+- **Off** (the default): the Build step works as described above.
+- **Required**: a **Code review** list sits beside the changes. Select each file, read it, and
+  tick **I've reviewed this file**; Apply stays disabled until every file is ticked. Editing a
+  file, or changing which of its hunks are selected, clears its tick.
+- **Super strict**: each file also needs a correct answer to a multiple-choice question before
+  it can be ticked. A wrong answer draws a different question, and **Show lines** jumps to the
+  part of the file the question is about.
+
+On a large change (by default 20 files or 1000 changed lines; both are set in Settings), the
+questions are asked about the spec's documents instead of every file. Required still needs a
+tick on each file. While review is enforced, approving a Requirements, Design or Tasks phase
+always needs a correct answer about that document.
+
+The agent writes the questions. If it can't, Paarde makes simpler ones from the diff and says so.
+If neither works, the step stays blocked until **Try again** succeeds. Answers are graded
+locally ([ADR 7](docs/adr/0007-review-questions-multiple-choice.md)). History shows how each
+applied run was reviewed. With **Add a Paarde-Review line to commit messages** on, the Save step's commit
+message ends with a `Paarde-Review:` line.
+
+A project can set a minimum for everyone who opens it by committing `.paarde/review-policy.json`
+(**Create project policy from my settings** writes one):
+
+```json
+{
+  "version": 1,
+  "minimumMode": "required",
+  "largeFileThreshold": 20,
+  "largeLineThreshold": 1000,
+  "commitTrailer": true
+}
+```
+
+The policy can only make review stricter: `minimumMode` is `off`, `required` or `superStrict`,
+and the settings it locks show why. If the file can't be read or has an unknown mode, Paarde
+enforces Required until it's fixed and says why on the Spec and Build steps.
+
 #### Diffs
 
 **View in Diff** on a tutorial step opens the Diffs page. Pick a file from the list on the left to see a color-coded line-by-line diff against what's

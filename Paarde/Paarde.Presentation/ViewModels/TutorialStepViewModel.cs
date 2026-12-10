@@ -5,6 +5,8 @@ using Paarde.Core.ViewModels;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Paarde.Presentation.Contracts.Services;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -95,6 +97,9 @@ public partial class TutorialStepViewModel : ObservableObject
                 ViewInDiffCommand.NotifyCanExecuteChanged();
             }
         };
+
+        // Weakly held, so a step thrown away with its tutorial doesn't stay alive through this.
+        WeakReferenceMessenger.Default.Register<TutorialStepViewModel, ReviewGateChangedMessage>(this, static (step, _) => step.ApplyCommand.NotifyCanExecuteChanged());
     }
 
     partial void OnIsExplainingChanged(bool value) => ExplainFurtherCommand.NotifyCanExecuteChanged();
@@ -106,6 +111,13 @@ public partial class TutorialStepViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanApply))]
     private void Apply()
     {
+        // specs/enforced-code-review R5.7: the per-step apply respects the review gate too.
+        if (!ReviewAllowsApply())
+        {
+            StatusMessage = _owner.ReviewGate?.BlockingReason ?? "Review_ApplyBlocked".Resolve();
+            return;
+        }
+
         try
         {
             _fileChangeApplyService.Apply(_file, _workingDirectoryPath);
@@ -118,7 +130,9 @@ public partial class TutorialStepViewModel : ObservableObject
         }
     }
 
-    private bool CanApply() => !Hunk.IsApplied && !string.IsNullOrWhiteSpace(_workingDirectoryPath);
+    private bool CanApply() => !Hunk.IsApplied && !string.IsNullOrWhiteSpace(_workingDirectoryPath) && ReviewAllowsApply();
+
+    private bool ReviewAllowsApply() => _owner.ReviewGate?.CanApplyFile(_file.FilePath) != false;
 
     // Asks the owning TutorialViewModel to focus this step's change - replaces the old
     // DiffJumpRequest/NavigateTo(DiffsViewModel) jump now that there's no separate Diffs page to

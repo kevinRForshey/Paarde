@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:views="using:Paarde.Avalonia.Views"
+             xmlns:review="using:Paarde.Presentation.ViewModels.Review"
+             xmlns:rv="using:Paarde.Avalonia.Views.Review"
              xmlns:specs="using:Paarde.Core.Specs"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:Class="Paarde.Avalonia.Views.BuildStepView"
@@ -36,9 +38,14 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid Margin="24,16" RowDefinitions="Auto,*">
+    <Grid Margin="24,16" RowDefinitions="Auto,Auto,*">
+        <!-- specs/enforced-code-review R8.6: a project review policy that couldn't be read. -->
+        <ui:InfoBar Grid.Row="0" Severity="Warning" IsClosable="False" Title="Project review policy problem"
+                    Message="{Binding CodeReview.PolicyProblem}"
+                    IsOpen="{Binding CodeReview.PolicyProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
         <!-- Ready / Applied: the request summary. -->
-        <Border Grid.Row="0" Classes="card" IsVisible="{Binding IsReady}" MaxWidth="860">
+        <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsReady}" MaxWidth="860">
             <StackPanel Spacing="10">
                 <TextBlock Text="{Binding SummaryTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <!-- T20: the spec's open tasks with their IDs and the requirements they cover. -->
@@ -95,7 +102,7 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="0" Classes="card" IsVisible="{Binding IsApplied}" MaxWidth="860">
+        <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsApplied}" MaxWidth="860">
             <StackPanel Spacing="8" HorizontalAlignment="Center">
                 <TextBlock Text="✓" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
                 <TextBlock Text="Changes applied." FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
@@ -104,7 +111,7 @@
         </Border>
 
         <!-- Running / NoChanges: what the agent is saying. -->
-        <Border Grid.Row="1" Classes="card" IsVisible="{Binding ShowOutput}" Margin="0,0,0,0">
+        <Border Grid.Row="2" Classes="card" IsVisible="{Binding ShowOutput}" Margin="0,0,0,0">
             <Grid RowDefinitions="Auto,Auto,*">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="What the agent is doing" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -124,15 +131,25 @@
         </Border>
 
         <!-- Review: the proposed changes (Apply is the footer's big button). -->
-        <Panel Grid.Row="1" IsVisible="{Binding ShowChanges}">
+        <!-- specs/enforced-code-review T17: the code review sits beside the changes, or above them
+             when the window is narrow (see BuildStepView.axaml.cs). -->
+        <Grid Grid.Row="2" Name="ChangesGrid" IsVisible="{Binding ShowChanges}" ColumnDefinitions="Auto,*" RowDefinitions="Auto,*">
+            <ContentControl Name="CodeReviewHost" Content="{Binding CodeReview}" IsVisible="{Binding ShowCodeReview}"
+                            Width="360" Margin="0,0,12,0">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="review:CodeReviewViewModel">
+                        <rv:CodeReviewView />
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
             <!-- A template, so the review panel never sees this page's view model as its own. -->
-            <ContentControl Content="{Binding Review}" IsVisible="{Binding IsReview}">
+            <ContentControl Name="ChangesHost" Grid.Column="1" Grid.RowSpan="2" Content="{Binding Review}" IsVisible="{Binding IsReview}">
                 <ContentControl.ContentTemplate>
                     <DataTemplate x:DataType="vm:TutorialViewModel">
                         <views:ReviewPanelControl ShowApplyButton="False" />
                     </DataTemplate>
                 </ContentControl.ContentTemplate>
             </ContentControl>
-        </Panel>
+        </Grid>
     </Grid>
 </UserControl>

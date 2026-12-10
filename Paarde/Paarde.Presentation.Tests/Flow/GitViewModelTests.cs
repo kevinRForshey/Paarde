@@ -1,8 +1,13 @@
 using Paarde.Core.Flow;
 using Paarde.Core.Git;
+using Paarde.Core.Models;
+using Paarde.Core.Review;
+using Paarde.Core.Services;
+using Paarde.Core.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.Tests.Flow;
 
@@ -55,6 +60,34 @@ public class GitViewModelTests
         Assert.Equal("Save 2 files", vm.FlowPrimaryLabel);
         await vm.StageAllCommand.ExecuteAsync(null);
         Assert.Contains("stage a.cs,b.cs", _git.Calls);
+    }
+
+    // specs/enforced-code-review R7.3.
+    [Fact]
+    public async Task ReviewedApply_AddsTheReviewTrailer_UntilCommitted()
+    {
+        var policy = new FakeReviewPolicyProvider();
+        policy.Set(new ReviewPolicy(ReviewMode.Required, 20, 1000, CommitTrailer: true));
+        var results = new FakePromptResultStore();
+        var apply = new FakeApplyOrchestrationService { PreviewToReturn = new(1, 1), ApplySelectedResultToReturn = new([new FileApplyResult("a.cs", FileApplyOutcome.Applied)]) };
+        var tutorial = new TutorialViewModel(results, apply, new FakeApplyHistoryLog(), _dialogs, new FakeLlmRunner(), new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
+        var review = new CodeReviewViewModel(tutorial, policy, new ReviewQuestionService(new FakeLlmRunner()), results, new FakeRunSessionStore(), new FakeUiDispatcher());
+        results.SetResult("t", [new ProposedFileChangeViewModel("a.cs", "new\n", "old\n")], "/repo");
+        review.CanApplyAll();
+        review.Items[0].IsReviewed = true;
+        await tutorial.ApplySelectedCommand.ExecuteAsync(null);
+        _git.State = Repo("main", new GitChange("a.cs", 'M', '.'));
+        var vm = new GitViewModel(_git, _coordinator, _dialogs, _settings, _spec, review);
+
+        await vm.RefreshAsync();
+
+        Assert.EndsWith("\n\nPaarde-Review: required, 1 file reviewed, 0 questions", vm.CommitMessage);
+
+        _git.State = Repo("main");
+        await vm.CommitCommand.ExecuteAsync(null);
+
+        Assert.Contains("Paarde-Review:", _git.LastCommitMessage);
+        Assert.Null(review.PendingCommitTrailer);
     }
 
     [Fact]

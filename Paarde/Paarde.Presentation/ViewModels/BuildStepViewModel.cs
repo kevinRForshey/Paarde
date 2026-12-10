@@ -9,6 +9,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -90,8 +91,10 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         PromptViewModel prompt,
         TutorialViewModel tutorial,
         IFlowSpecSource spec,
-        IPromptResultStore results)
+        IPromptResultStore results,
+        CodeReviewViewModel? codeReview = null)
     {
+        CodeReview = codeReview;
         _coordinator = coordinator;
         _prompt = prompt;
         _tutorial = tutorial;
@@ -103,8 +106,19 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         tutorial.Files.CollectionChanged += (_, _) => Update();
         prompt.PropertyChanged += OnPromptPropertyChanged;
         coordinator.PropertyChanged += OnCoordinatorPropertyChanged;
+        if (codeReview is not null)
+        {
+            codeReview.GateChanged += (_, _) => Update();
+        }
+
         Update();
     }
+
+    // specs/enforced-code-review T15: the review rows, shown in place of the plain change list when
+    // review is enforced. Null in tests that don't need it.
+    public CodeReviewViewModel? CodeReview { get; }
+
+    public bool ShowCodeReview => IsReview && CodeReview is { IsEnforced: true };
 
     public FlowStep FlowStep => FlowStep.Implement;
 
@@ -156,6 +170,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     {
         var folder = _coordinator.WorkingDirectoryPath;
         var context = _spec.GetBuildContext();
+        CodeReview?.SetActiveSpec(context?.Spec);
         var tasks = _spec.GetOpenTasks();
         var name = _spec.OpenSpecDisplayName;
         string prompt;
@@ -294,6 +309,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
             : BuildPhase.NoChanges;
 
         FlowPrimaryPulse = false;
+        OnPropertyChanged(nameof(ShowCodeReview));
         switch (Phase)
         {
             case BuildPhase.Running:
@@ -307,8 +323,18 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
             case BuildPhase.Review:
                 var count = _tutorial.Files.Count;
                 Set($"Apply {count} change{(count == 1 ? "" : "s")}", _tutorial.ApplySelectedCommand, false);
-                FlowInstruction = "Look over the changes, then apply them.";
-                FlowHelp = "Pick a file to see what changed. Untick anything you don't want.";
+                if (CodeReview is { IsEnforced: true } review)
+                {
+                    // R2.6: Apply stays disabled until the review is done, and says why.
+                    FlowInstruction = "Review each change, then apply them.";
+                    FlowHelp = review.BlockingReason ?? "Everything's reviewed. Apply when you're ready.";
+                }
+                else
+                {
+                    FlowInstruction = "Look over the changes, then apply them.";
+                    FlowHelp = "Pick a file to see what changed. Untick anything you don't want.";
+                }
+
                 break;
 
             case BuildPhase.NoChanges:

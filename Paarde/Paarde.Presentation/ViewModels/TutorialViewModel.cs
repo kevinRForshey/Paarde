@@ -257,9 +257,14 @@ public partial class TutorialViewModel : ObservableRecipient
     // just the one file currently shown in the detail pane. Confirms with a pre-apply summary
     // before touching disk, then reports what happened per file (T3.3.3 conflicts,
     // T3.3.4 partial failures) rather than assuming the whole batch succeeded.
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApplySelected))]
     private async Task ApplySelectedAsync()
     {
+        if (ReviewBlocksApply())
+        {
+            return;
+        }
+
         var preview = _applyOrchestrationService.Preview(Files, _promptResultStore.WorkingDirectoryPath);
 
         if (preview.FileCount == 0)

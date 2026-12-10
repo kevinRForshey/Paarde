@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:pmodels="using:Paarde.Presentation.Models"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:review="using:Paarde.Presentation.ViewModels.Review"
              xmlns:models="using:Paarde.Core.Models"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:conv="using:Avalonia.Data.Converters"
@@ -241,6 +242,62 @@
         </ItemsControl>
 
         <Button Margin="0,8,0,0" Content="Add run configuration" Command="{Binding AddRunConfigurationCommand}" HorizontalAlignment="Left" />
+
+        <!-- specs/enforced-code-review T10: how strictly the agent's changes are reviewed (R1, R8). -->
+        <StackPanel Margin="0,16,0,0" Spacing="4" IsVisible="{Binding CodeReview, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="Code review" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock Text="Make yourself review what the agent wrote before it's applied, and answer a question about each spec document before approving it."
+                       FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+            <ui:InfoBar Margin="0,4,0,0" Severity="Warning" IsClosable="False"
+                        Title="Project review policy problem"
+                        Message="{Binding CodeReview.ProjectPolicyProblem}"
+                        IsOpen="{Binding CodeReview.HasProjectPolicyProblem}" />
+            <ui:InfoBar Margin="0,4,0,0" Severity="Informational" IsClosable="False"
+                        Message="{Binding CodeReview.ProjectPolicyNote}"
+                        IsOpen="{Binding CodeReview.HasProjectPolicyNote}" />
+            <ItemsControl Margin="0,4,0,0" ItemsSource="{Binding CodeReview.Modes}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="review:ReviewModeOptionViewModel">
+                        <StackPanel Margin="0,2">
+                            <RadioButton GroupName="CodeReviewMode"
+                                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                         IsEnabled="{Binding IsEnabled}"
+                                         AutomationProperties.Name="{Binding Label, StringFormat='Code review: {0}'}"
+                                         AutomationProperties.HelpText="{Binding Description}">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="{Binding Label}" />
+                                    <TextBlock Text="{Binding Description}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </RadioButton>
+                            <TextBlock Margin="28,0,0,0" Text="{Binding LockReason}" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                                       IsVisible="{Binding LockReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Margin="0,8,0,0" Text="A change counts as large when it has more files or changed lines than these. Large changes built from a spec are checked with questions about the spec instead."
+                       FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+            <WrapPanel Orientation="Horizontal">
+                <StackPanel Margin="0,0,16,4" Spacing="2">
+                    <TextBlock Text="Files" FontSize="12" />
+                    <NumericUpDown Value="{Binding CodeReview.LargeFileThreshold}" Minimum="1" Increment="1" FormatString="0" Width="140"
+                                   AutomationProperties.Name="Large change: files" />
+                </StackPanel>
+                <StackPanel Margin="0,0,16,4" Spacing="2">
+                    <TextBlock Text="Changed lines" FontSize="12" />
+                    <NumericUpDown Value="{Binding CodeReview.LargeLineThreshold}" Minimum="1" Increment="50" FormatString="0" Width="140"
+                                   AutomationProperties.Name="Large change: changed lines" />
+                </StackPanel>
+            </WrapPanel>
+            <CheckBox Content="Add a Paarde-Review line to commit messages" IsChecked="{Binding CodeReview.CommitTrailer, Mode=TwoWay}"
+                      ToolTip.Tip="Says how the applied changes were reviewed, for example: Paarde-Review: superStrict, 3 files reviewed, 4 questions" />
+            <Button Margin="0,4,0,0" Content="Create project policy from my settings" HorizontalAlignment="Left"
+                    Command="{Binding CodeReview.CreateProjectPolicyCommand}"
+                    IsEnabled="{Binding CodeReview.CanCreateProjectPolicy}"
+                    ToolTip.Tip="Writes .paarde/review-policy.json in the open project. Commit it and everyone who opens the project in Paarde gets at least these settings." />
+            <TextBlock Text="{Binding CodeReview.StatusMessage}" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                       IsVisible="{Binding CodeReview.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
 
         <TextBlock Margin="0,16,0,0" Text="Prompt template" FontSize="20" FontWeight="SemiBold" />
 

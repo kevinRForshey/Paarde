@@ -2,10 +2,12 @@ using Paarde.Core.Specs;
 using Paarde.Core.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
+using Paarde.Core.Review;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.Tests.Flow;
 
@@ -21,12 +23,13 @@ public class BuildStepViewModelTests
     private readonly FakeDialogService _dialog = new() { ConfirmResultToReturn = true };
     private readonly FakeFlowSpecSource _spec = new();
 
-    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut()
+    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut(FakeReviewPolicyProvider? reviewPolicy = null)
     {
         var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
         var tutorial = new TutorialViewModel(_results, _apply, new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
-        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results);
+        var review = reviewPolicy is null ? null : new CodeReviewViewModel(tutorial, reviewPolicy, new ReviewQuestionService(_llm), _results, new FakeRunSessionStore(), new FakeUiDispatcher());
+        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results, review);
         _workingDirectory.SetCurrent("/repo");
         return (sut, coordinator, prompt);
     }
@@ -88,6 +91,48 @@ public class BuildStepViewModelTests
         sut.RunAgainCommand.Execute(null);
 
         Assert.True(sut.IsReady);
+    }
+
+    [Fact]
+    public async Task EnforcedReview_ShowsTheReview_AndSaysWhyApplyIsDisabled()
+    {
+        var policy = new FakeReviewPolicyProvider();
+        policy.Set(ReviewMode.Required);
+        _spec.Open.Add("Parse the CSV");
+        var (sut, _, _) = CreateSut(policy);
+        sut.PrepareFromSpec();
+        await sut.RunAgentCommand.ExecuteAsync(null);
+        var callsBeforeReview = _llm.CallCount;
+
+        _results.SetResult("tutorial", [new ProposedFileChangeViewModel("a.txt", "proposed", "original")], "/repo");
+        sut.CodeReview!.CanApplyAll();
+
+        Assert.True(sut.ShowCodeReview);
+        Assert.Equal("Apply 1 change", sut.FlowPrimaryLabel);
+        Assert.False(sut.FlowPrimaryCommand!.CanExecute(null));
+        Assert.Equal("Review 1 more file to apply.", sut.FlowHelp);
+        Assert.Equal(callsBeforeReview, _llm.CallCount);
+
+        sut.CodeReview.Items[0].IsReviewed = true;
+
+        Assert.True(sut.FlowPrimaryCommand!.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ReviewOff_LeavesTheBuildStepAsItWas()
+    {
+        _spec.Open.Add("Parse the CSV");
+        var (sut, _, _) = CreateSut(new FakeReviewPolicyProvider());
+        sut.PrepareFromSpec();
+        await sut.RunAgentCommand.ExecuteAsync(null);
+        var calls = _llm.CallCount;
+
+        _results.SetResult("tutorial", [new ProposedFileChangeViewModel("a.txt", "proposed", "original")], "/repo");
+
+        Assert.False(sut.ShowCodeReview);
+        Assert.True(sut.FlowPrimaryCommand!.CanExecute(null));
+        Assert.Equal("Pick a file to see what changed. Untick anything you don't want.", sut.FlowHelp);
+        Assert.Equal(calls, _llm.CallCount);
     }
 
     [Fact]

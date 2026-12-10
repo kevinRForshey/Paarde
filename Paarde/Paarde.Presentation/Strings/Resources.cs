@@ -77,6 +77,7 @@ public static class Resources
         ["Tutorial_HistoryEntryApplied"] = "{0} — Applied {1} file(s).",
         ["Tutorial_HistoryEntryUndoLastApply"] = "{0} — Undid last apply ({1} file(s)).",
         ["Tutorial_HistoryEntryRevertAllApplied"] = "{0} — Reverted all applied changes ({1} file(s)).",
+        ["Review_ApplyBlocked"] = "Finish the code review to apply these changes.",
         ["History_SessionRow"] = "{0} — {1} ({2} file(s))",
         ["History_SpecDraftRow"] = "{0} — Spec draft: {1}",
         ["History_NoSessions"] = "No past runs yet. Run a prompt first, then come back here to review or re-run it.",
