@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "kind": "full",
+  "phases": {
+    "requirements": {
+      "approvedAt": "2026-12-10T08:35:16.8474119-06:00",
+      "sha256": "7f309fca3e84f3f23805788b875a653b17aece21a9c1c4f4030cc8ac1692c150"
+    }
+  }
+}

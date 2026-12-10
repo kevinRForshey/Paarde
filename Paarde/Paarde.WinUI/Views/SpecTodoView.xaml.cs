@@ -32,19 +32,101 @@ public sealed partial class SpecTodoView : Page
         // Preview (tunnelling), so the TreeView's own Space / arrow / Tab handling doesn't get there
         // first.
         ItemsTree.PreviewKeyDown += OnItemsTreePreviewKeyDown;
+        ItemsTree.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => StopExpansionSync()), handledEventsToo: true);
+        ItemsTree.AddHandler(KeyDownEvent, new KeyEventHandler((_, _) => StopExpansionSync()), handledEventsToo: true);
+
+        // specs/spec-todo R3.8: only a real expand/collapse is remembered (see the XAML comment).
+        ItemsTree.Expanding += (_, args) =>
+        {
+            if (args.Item is SpecTodoItemViewModel { IsExpanded: false } row)
+            {
+                row.IsExpanded = true;
+            }
+        };
+        ItemsTree.Collapsed += (_, args) =>
+        {
+            if (args.Item is SpecTodoItemViewModel { IsExpanded: true } row)
+            {
+                row.IsExpanded = false;
+            }
+        };
 
         // The view model is a singleton that outlives this page.
         Loaded += (_, _) =>
         {
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
             ViewModel.Checklist.PropertyChanged += OnChecklistPropertyChanged;
+            ViewModel.Checklist.RootItems.CollectionChanged += OnRootItemsChanged;
             UpdatePaneColumns();
         };
         Unloaded += (_, _) =>
         {
             ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             ViewModel.Checklist.PropertyChanged -= OnChecklistPropertyChanged;
+            ViewModel.Checklist.RootItems.CollectionChanged -= OnRootItemsChanged;
+            StopExpansionSync();
         };
+    }
+
+    // The checklist rebuilds its rows on every open and edit. ItemsTree reuses containers for the
+    // new rows, and while it lays them out it can close a container whose row is expanded (one
+    // that last held a childless row, say). The OneWay binding won't reopen it because the row's
+    // value didn't change, and the reset lands a layout pass or two after the rebuild. So for a
+    // short while after each rebuild, every layout pass puts the containers back in step with
+    // their rows. A click or key press in the tree ends that at once, so a collapse the user
+    // makes is never undone.
+    private static readonly TimeSpan ExpansionSyncWindow = TimeSpan.FromMilliseconds(500);
+    private DateTime _expansionSyncUntil;
+
+    private void OnRootItemsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_expansionSyncUntil == default)
+        {
+            ItemsTree.LayoutUpdated += OnItemsTreeLayoutUpdated;
+        }
+
+        _expansionSyncUntil = DateTime.UtcNow + ExpansionSyncWindow;
+    }
+
+    private void OnItemsTreeLayoutUpdated(object? sender, object e)
+    {
+        if (DateTime.UtcNow > _expansionSyncUntil)
+        {
+            StopExpansionSync();
+            return;
+        }
+
+        SyncExpansion(ViewModel.Checklist.RootItems);
+    }
+
+    private void StopExpansionSync()
+    {
+        if (_expansionSyncUntil != default)
+        {
+            ItemsTree.LayoutUpdated -= OnItemsTreeLayoutUpdated;
+            _expansionSyncUntil = default;
+        }
+    }
+
+    private void SyncExpansion(IEnumerable<SpecTodoItemViewModel> rows)
+    {
+        foreach (var row in rows)
+        {
+            if (!row.HasChildren)
+            {
+                continue;
+            }
+
+            if (ItemsTree.ContainerFromItem(row) is TreeViewItem container && container.IsExpanded != row.IsExpanded)
+            {
+                container.IsExpanded = row.IsExpanded;
+            }
+
+            if (row.IsExpanded)
+            {
+                SyncExpansion(row.Children);
+            }
+        }
     }
 
     // Pane widths to restore when a hidden pane comes back (the splitters change them).

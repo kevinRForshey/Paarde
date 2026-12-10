@@ -130,6 +130,53 @@ public class TutorialViewModelTests
         Assert.Null(sut.Selected);
     }
 
+    // The guided flow's Build step never opens Explorer, so the file list alone has to drive
+    // Selected there (specs/enforced-code-review T22).
+    [Fact]
+    public void Selected_NoExplorerAttached_FollowsTheFileList()
+    {
+        var file = new ProposedFileChangeViewModel("a.txt", "proposed", "original");
+        _promptResultStore.SetResult("tutorial", [file], "/tmp");
+        var sut = CreateSut();
+        var raised = new List<string?>();
+        sut.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        sut.SelectedFileListItem = file;
+
+        Assert.Same(file, sut.Selected);
+        Assert.False(sut.HasFilesButNoneSelected);
+        Assert.Contains(nameof(TutorialViewModel.Selected), raised);
+    }
+
+    [Fact]
+    public void Selected_ExplorerTabHasAProposedChange_WinsOverTheFileList()
+    {
+        var listed = new ProposedFileChangeViewModel("a.txt", "proposed", "original");
+        var focused = new ProposedFileChangeViewModel("b.txt", "proposed", "original");
+        _promptResultStore.SetResult("tutorial", [listed, focused], "/tmp");
+        var sut = CreateSut();
+        sut.SelectedFileListItem = listed;
+
+        Select(sut, focused);
+
+        Assert.Same(focused, sut.Selected);
+    }
+
+    [Fact]
+    public void Selected_NewRunReplacesTheFiles_DropsTheOldListSelection()
+    {
+        var oldFile = new ProposedFileChangeViewModel("a.txt", "proposed", "original");
+        _promptResultStore.SetResult("tutorial", [oldFile], "/tmp");
+        var sut = CreateSut();
+        sut.SelectedFileListItem = oldFile;
+
+        _promptResultStore.SetResult("next", [new ProposedFileChangeViewModel("b.txt", "proposed", "original")], "/tmp");
+
+        Assert.Null(sut.SelectedFileListItem);
+        Assert.Null(sut.Selected);
+        Assert.True(sut.HasFilesButNoneSelected);
+    }
+
     [Fact]
     public async Task ApplySelectedAsync_NothingSelected_SkipsConfirmationAndReportsNoneSelected()
     {

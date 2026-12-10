@@ -46,13 +46,21 @@ public class CodeReviewTests(RequiredReviewApp app) : IClassFixture<RequiredRevi
         Assert.Equal(ToggleState.Off, checkBox.Patterns.Toggle.Pattern.ToggleState.Value);
         Assert.False(FindPrimary()!.IsEnabled, "Apply should still be disabled before the tick.");
 
+        // Selecting the row shows the file's step cards beside the review: the flow never opens
+        // Explorer, so this is TutorialViewModel.Selected's file-list fallback (T22 follow-up).
+        // The step's own Apply sits behind the same gate as the footer's.
+        var stepApply = AppSession.WaitFor(FindStepApply, "the \"Apply this change\" button on Sample.cs's step card");
+        Assert.False(stepApply.IsEnabled, "The step's Apply should be disabled until the file is reviewed.");
+
         checkBox.Patterns.Toggle.Pattern.Toggle();
 
         AppSession.WaitFor(() => FindPrimary() is { IsEnabled: true } p ? p : null, "Apply to be enabled once the file is ticked");
+        AppSession.WaitFor(() => FindStepApply() is { IsEnabled: true } b ? b : null, "the step's Apply to be enabled once the file is ticked");
 
         // Unticking closes the gate again, and nothing was written while it was closed.
         checkBox.Patterns.Toggle.Pattern.Toggle();
         AppSession.WaitFor(() => FindPrimary() is { IsEnabled: false } p ? p : null, "Apply to be disabled again after unticking");
+        AppSession.WaitFor(() => FindStepApply() is { IsEnabled: false } b ? b : null, "the step's Apply to be disabled again after unticking");
         Assert.Equal(RequiredReviewApp.OriginalSample, File.ReadAllText(Path.Combine(app.ProjectFolder, "Sample.cs")));
 
         PageChecks.AssertHealthy(app);
@@ -60,6 +68,9 @@ public class CodeReviewTests(RequiredReviewApp app) : IClassFixture<RequiredRevi
 
     private AutomationElement? FindPrimary() =>
         app.Window.FindFirstDescendant(app.By.ByAutomationId("FlowPrimaryButton"));
+
+    private AutomationElement? FindStepApply() =>
+        app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.Button).And(app.By.ByName("Apply this change")));
 
     private AutomationElement? FindReviewList() =>
         app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.List).And(app.By.ByName("Files to review")));
@@ -114,7 +125,15 @@ public sealed class RequiredReviewApp() : AppSession(Configure)
         {
             responseType = "development",
             tutorial = "Adds a Hello method to Greeter.",
-            files = new[] { new { path = "Sample.cs", content = ChangedSample } },
+            files = new[]
+            {
+                new
+                {
+                    path = "Sample.cs",
+                    content = ChangedSample,
+                    steps = new[] { new { title = "Add Hello", explanation = "Returns a greeting.", snippet = "public string Hello() => \"Hello\";" } },
+                },
+            },
         });
         var lines = new[]
         {

@@ -9,6 +9,9 @@ Rules:
   answered without reading the file.
 - Each question has exactly 4 options, exactly one of them correct. Make the 3 wrong options
   plausible, using names and values from the same file.
+- Write all 4 options with the same length, detail and structure. The correct option must not be
+  the longest, the most specific, or the only one with a reason or a qualifier; a reader who
+  guesses the longest or most detailed option should be wrong about as often as a random guess.
 - For a spec document (requirements, design or tasks Markdown), ask what a requirement demands,
   what is out of scope, which component or phase owns a behaviour, or how an acceptance criterion
   is checked.

@@ -47,7 +47,7 @@ public class AppSession : IDisposable
         PlanPath = Path.Combine(Directory.CreateDirectory(Path.Combine(ProjectFolder, "docs")).FullName, "plan.md");
         File.WriteAllText(PlanPath, PlanText);
 
-            var settings = new Dictionary<string, string>
+        var settings = new Dictionary<string, string>
         {
             ["SavedWorkingDirectory"] = SettingValue(ProjectFolder),
         };
@@ -149,6 +149,22 @@ public class AppSession : IDisposable
 
             Thread.Sleep(100);
             Window.SetForeground();
+        }
+    }
+
+    // A file the app may be saving right now: null while it's locked, so a WaitFor just polls again
+    // rather than failing on the sharing violation.
+    public static string? TryReadText(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: false);
+            return reader.ReadToEnd();
+        }
+        catch (IOException)
+        {
+            return null;
         }
     }
 

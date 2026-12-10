@@ -122,6 +122,65 @@ public class LocalQuestionGeneratorTests
         AssertWellFormed(questions, 7);
     }
 
+    // T22: this repo's tasks files wrap "_(R1.1)_" onto the next line, and a dated note can name
+    // requirements the task doesn't cover.
+    [Fact]
+    public void TasksReadReferencesFromWrappedLines_ButNotFromNotes()
+    {
+        const string tasks = """
+            # Tasks
+            - [x] T1 Settings section with the three modes and
+                  the thresholds. _(R1.1)_
+                  _2026-12-10: Built. R9.9 is someone else's._
+            - [ ] T2 Measure the change set's size
+                  _(R1.2)_
+            - [ ] T3 Page rows for each file _(R2.1)_
+            - [ ] T4 Checkbox panel beside the diff
+                  _(R2.2)_
+            """;
+        var file = new ReviewInput("specs/x/tasks.md", "", tasks);
+
+        var questions = LocalQuestionGenerator.Generate(file, [file], SpecPhase.Tasks, new Random(5))
+            .Where(q => q.Text.StartsWith("Which requirement does this task cover", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(3, questions.Count);
+        Assert.All(questions, q => Assert.Matches(@"^R[12]\.\d$", q.CorrectAnswer));
+        Assert.DoesNotContain(questions.SelectMany(q => q.Options), o => o == "R9.9");
+        AssertWellFormed(questions, 10);
+    }
+
+    // R3.11: a tasks file with no references asks which option is one of its tasks.
+    [Fact]
+    public void TasksWithoutReferencesAskWhichIsATaskInTheList()
+    {
+        const string tasks = """
+            # Tasks
+            - [ ] T1 Add the settings section for review
+            - [ ] T2 Measure how large the change set is
+            - [x] T3 Show a row for each changed file
+            """;
+        const string otherTasks = """
+            # Other tasks
+            - [ ] T1 Parse the CSV export into rows
+            - [ ] T2 Write the importer's error report
+            - [ ] T3 Retry a failed upload twice
+            """;
+        var file = new ReviewInput("specs/x/tasks.md", "", tasks);
+        var other = new ReviewInput("specs/y/tasks.md", "", otherTasks);
+
+        var questions = LocalQuestionGenerator.Generate(file, [file, other], SpecPhase.Tasks, new Random(5));
+
+        Assert.Equal(3, questions.Count);
+        var own = new[] { "Add the settings section for review", "Measure how large the change set is", "Show a row for each changed file" };
+        Assert.All(questions, q =>
+        {
+            Assert.Equal("Which of these is a task in this list?", q.Text);
+            Assert.Contains(q.CorrectAnswer, own);
+            Assert.Single(q.Options, o => own.Contains(o));
+        });
+        AssertWellFormed(questions, 5);
+    }
+
     [Fact]
     public void DesignAsksWhichSectionContainsASentence()
     {

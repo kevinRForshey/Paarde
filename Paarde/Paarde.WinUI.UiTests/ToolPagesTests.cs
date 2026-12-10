@@ -92,8 +92,9 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
 
         var expected = AppSession.SpecText.Replace("- [ ] First task", "- [x] First task", StringComparison.Ordinal);
         AppSession.WaitFor(
-            () => File.ReadAllBytes(app.SpecPath).AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(expected)) ? saveButton : null,
-            () => $"TODO.md to hold the checked item, with nothing else changed; it holds:\n{File.ReadAllText(app.SpecPath)}");
+            // Read without BOM detection, so a BOM written by the save shows up as a mismatch.
+            () => AppSession.TryReadText(app.SpecPath) == expected ? saveButton : null,
+            () => $"TODO.md to hold the checked item, with nothing else changed; it holds:\n{AppSession.TryReadText(app.SpecPath)}");
         AppSession.WaitFor(() => saveButton.IsEnabled ? null : saveButton, "Save to be disabled once nothing is pending");
 
         PageChecks.AssertControlsHaveNames(app);
@@ -137,7 +138,19 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
         filesTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("TODO.md")))!.AsTreeItem().Select();
         AppSession.WaitFor(
             () => itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("First task"))),
-            "the TODO.md checklist again");
+            () => "the TODO.md checklist again; files tree: "
+                + string.Join(", ", filesTree.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\" selected={i.Patterns.SelectionItem.PatternOrDefault?.IsSelected.ValueOrDefault}"))
+                + "; items tree: "
+                + string.Join(", ", itemsTree.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\" {i.Patterns.ExpandCollapse.PatternOrDefault?.ExpandCollapseState.ValueOrDefault}"))
+                + "; status: "
+                + string.Join(" | ", app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Select(t => t.Properties.Name.ValueOrDefault).Where(n => !string.IsNullOrEmpty(n) && (n.Contains("TODO") || n.Contains("notes") || n.Contains("save", StringComparison.OrdinalIgnoreCase) || n.Contains("couldn", StringComparison.OrdinalIgnoreCase))))
+                + "; settings: " + ReadShared(Path.Combine(app.DataFolder, "LocalSettings.json")));
+    }
+
+    private static string ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return new StreamReader(stream).ReadToEnd();
     }
 
     // specs/spec-todo T33 / AC-10: plain list items are checklist items; checking one and saving
@@ -149,7 +162,9 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
 
         var filesTree = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByAutomationId("SpecFilesTree")),
-            "the Spec files tree");
+            () => app.HasExited
+                ? "the Spec files tree, but Paarde.WinUI exited"
+                : "the Spec files tree; on screen: " + string.Join(", ", app.Window.FindAllDescendants().Select(e => e.Properties.Name.ValueOrDefault).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().Take(40)));
         // docs/plan.md sits under a folder node, which starts collapsed.
         AppSession.WaitFor(
             () => filesTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("docs")))?.AsTreeItem(),
@@ -186,8 +201,8 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
             .Replace("1. Foundation step", "1. [x] Foundation step", StringComparison.Ordinal)
             .Replace("   - Plain sub-step", "   - [x] Plain sub-step", StringComparison.Ordinal);
         AppSession.WaitFor(
-            () => File.ReadAllText(app.PlanPath) == expected ? saveButton : null,
-            () => $"plan.md to hold the checked step and sub-step only; it holds:\n{File.ReadAllText(app.PlanPath)}");
+            () => AppSession.TryReadText(app.PlanPath) == expected ? saveButton : null,
+            () => $"plan.md to hold the checked step and sub-step only; it holds:\n{AppSession.TryReadText(app.PlanPath)}");
 
         PageChecks.AssertControlsHaveNames(app);
         PageChecks.AssertHealthy(app);
