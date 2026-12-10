@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
+             xmlns:review="using:Paarde.Presentation.ViewModels.Review"
+             xmlns:rv="using:Paarde.Avalonia.Views.Review"
              xmlns:models="using:Paarde.Presentation.Models"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:Paarde.Avalonia.Controls"
@@ -54,6 +56,16 @@
 
     <ScrollViewer>
         <StackPanel Margin="24,16" Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
+
+            <!-- specs/enforced-code-review R1.5, R8.4, R8.6: whether review is enforced, and a project
+                 policy that couldn't be read. -->
+            <Border Classes="chip" HorizontalAlignment="Left"
+                    IsVisible="{Binding ReviewBadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock Text="{Binding ReviewBadgeText}" />
+            </Border>
+            <ui:InfoBar Severity="Warning" IsClosable="False" Title="Project review policy problem"
+                        Message="{Binding ReviewPolicyProblem}"
+                        IsOpen="{Binding ReviewPolicyProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
             <!-- New spec (R3.7): the footer's Draft requirements with agent is the main way in; Write it
                  myself starts from the requirements template, and Quick spec goes straight to tasks. -->
@@ -203,6 +215,15 @@
                                             <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding NeedsReview}"
                                                         Title="Needs review"
                                                         Message="An earlier phase changed after you approved this one. Check it still fits, then approve it again." />
+
+                                            <!-- specs/enforced-code-review R4.2: a question stands in front of Approve. -->
+                                            <ContentControl Content="{Binding ApprovalCheck}" IsVisible="{Binding HasApprovalCheck}">
+                                                <ContentControl.ContentTemplate>
+                                                    <DataTemplate x:DataType="review:SpecApprovalCheckViewModel">
+                                                        <rv:SpecApprovalCheckControl />
+                                                    </DataTemplate>
+                                                </ContentControl.ContentTemplate>
+                                            </ContentControl>
 
                                             <!-- The agent is drafting or revising this phase (R3.8): progress and Stop. -->
                                             <Border Classes="card" IsVisible="{Binding IsBusy}" Padding="14">

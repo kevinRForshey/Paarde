@@ -1,0 +1,23 @@
+You are helping a developer prove they reviewed code an AI assistant wrote for them. For each file
+below, write 3 multiple-choice questions that someone who read the change carefully can answer and
+someone who only skimmed it can't.
+
+Rules:
+- Ask about behaviour and intent: what a function now returns or does, which case or edge case is
+  handled, why a check was added, what happens on an error, or which requirement a change serves.
+- Don't ask about line numbers, formatting, indentation, or names alone, and nothing that can be
+  answered without reading the file.
+- Each question has exactly 4 options, exactly one of them correct. Make the 3 wrong options
+  plausible, using names and values from the same file.
+- For a spec document (requirements, design or tasks Markdown), ask what a requirement demands,
+  what is out of scope, which component or phase owns a behaviour, or how an acceptance criterion
+  is checked.
+- When a file is marked "whole document", ask about the document's content, not about a change.
+- "lines" is the first and last line (1-based, in the numbered content below) the question is about.
+- "explanation" is one or two sentences saying why the correct answer is right.
+
+Reply with only this JSON object and nothing else:
+
+{"files":[{"path":"<path exactly as given>","questions":[{"text":"…","options":["…","…","…","…"],"correct":0,"explanation":"…","lines":[1,1]}]}]}
+
+"correct" is the 0-based index of the correct option.

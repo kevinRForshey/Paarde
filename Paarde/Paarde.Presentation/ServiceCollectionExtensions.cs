@@ -9,6 +9,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Review;
 using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation;
@@ -120,6 +121,11 @@ public static class ServiceCollectionExtensions
         // one must not stop or report status for whatever's running in the other.
         services.AddKeyedSingleton<IPtyProcessManager, PtyProcessManager>(TerminalViewModel.PtyProcessManagerKey);
         services.AddSingleton<IWorkingDirectoryContext, WorkingDirectoryContext>();
+
+        // specs/enforced-code-review: one policy for the whole app, and one question cache.
+        services.AddSingleton<IReviewPolicyProvider, ReviewPolicyProvider>();
+        services.AddSingleton<IReviewQuestionService, ReviewQuestionService>();
+        services.AddSingleton<SpecApprovalChecks>();
         services.AddSingleton<IActiveEditorContext, ActiveEditorContext>();
         services.AddSingleton<RunPanelViewModel>();
         services.AddSingleton<StatusBarViewModel>();
@@ -157,6 +163,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Func<ISpecFolderWatcher>>(sp => sp.GetRequiredService<ISpecFolderWatcher>);
 
         // ViewModels
+        services.AddTransient<CodeReviewSettingsViewModel>();
         services.AddTransient<SettingsViewModel>();
         // AddSingleton rather than AddTransient - the Assistant panel must be
         // reachable from HistoryViewModel's Fork/Rerun without depending on the Explorer page ever
@@ -190,6 +197,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<TestViewModel>();
         services.AddSingleton<GitViewModel>();
         services.AddSingleton<SpecStepViewModel>();
+        services.AddSingleton<CodeReviewViewModel>();
         services.AddSingleton<BuildStepViewModel>();
 
         return services;

@@ -10,6 +10,7 @@ using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Models;
+using Paarde.Presentation.ViewModels.Review;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -150,8 +151,9 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
         get;
     }
 
-    public SettingsViewModel(IThemeSelectorService themeSelectorService, ILocalSettingsService localSettingsService, ISecureStorageService secureStorageService, IPromptTemplateProvider promptTemplateProvider, LanguageServerOptionsProvider languageServerOptionsProvider, RunConfigurationsProvider runConfigurationsProvider, HeadroomSetupViewModel headroomSetup, IHeadroomStatusStore headroomStatusStore, IWindowAppearanceService windowAppearanceService, ILogger<SettingsViewModel>? logger = null)
+    public SettingsViewModel(IThemeSelectorService themeSelectorService, ILocalSettingsService localSettingsService, ISecureStorageService secureStorageService, IPromptTemplateProvider promptTemplateProvider, LanguageServerOptionsProvider languageServerOptionsProvider, RunConfigurationsProvider runConfigurationsProvider, HeadroomSetupViewModel headroomSetup, IHeadroomStatusStore headroomStatusStore, IWindowAppearanceService windowAppearanceService, CodeReviewSettingsViewModel? codeReview = null, ILogger<SettingsViewModel>? logger = null)
     {
+        CodeReview = codeReview;
         _themeSelectorService = themeSelectorService;
         _windowAppearanceService = windowAppearanceService;
         _localSettingsService = localSettingsService;
@@ -175,6 +177,9 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
                 }
             });
     }
+
+    // specs/enforced-code-review T9. Null in tests that don't construct it.
+    public CodeReviewSettingsViewModel? CodeReview { get; }
 
     // Async void because INavigationAware.OnNavigatedTo returns void - wrapped so a
     // corrupt LocalSettings.json (ReadSettingAsync's JSON deserialization is the one thing here

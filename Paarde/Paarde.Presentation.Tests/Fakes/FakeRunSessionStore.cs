@@ -1,5 +1,6 @@
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Models;
+using Paarde.Core.Review;
 
 namespace Paarde.Presentation.Tests.Fakes;
 
@@ -37,6 +38,10 @@ public class FakeRunSessionStore : IRunSessionStore
     }
 
     public void Resave() => ResaveCallCount++;
+
+    public List<ReviewRecord> AttachedReviews { get; } = [];
+
+    public void AttachReview(ReviewRecord record) => AttachedReviews.Add(record);
 
     public RunSession? RestoreLastSession()
     {

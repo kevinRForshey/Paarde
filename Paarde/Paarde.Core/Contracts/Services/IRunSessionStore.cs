@@ -1,4 +1,5 @@
 using Paarde.Core.Models;
+using Paarde.Core.Review;
 
 namespace Paarde.Core.Contracts.Services;
 
@@ -21,6 +22,10 @@ public interface IRunSessionStore
     // recent session's file with them, keeping its cached prompt/rawOutput unchanged. A no-op if
     // RecordRun hasn't been called yet.
     void Resave();
+
+    // specs/enforced-code-review R7.1: the code review that was done before the latest apply,
+    // saved on the active session (replacing any earlier record). Does nothing with no session.
+    void AttachReview(ReviewRecord record);
 
     // Loads the most recently recorded Build session (spec drafts are skipped, R4.4) (by its sortable filename, newest last) and pushes
     // it into IPromptResultStore and IApplyHistoryLog, so the app comes back up showing the same

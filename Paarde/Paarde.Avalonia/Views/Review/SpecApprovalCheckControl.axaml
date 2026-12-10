@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:review="using:Paarde.Presentation.ViewModels.Review"
+             xmlns:rv="using:Paarde.Avalonia.Views.Review"
+             x:Class="Paarde.Avalonia.Views.Review.SpecApprovalCheckControl"
+             x:DataType="review:SpecApprovalCheckViewModel">
+
+    <!-- specs/enforced-code-review T20: the question asked before a spec phase is approved (R4.2). -->
+    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+            BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+            BorderThickness="1" CornerRadius="8" Padding="14">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="Code review is on, so you answer one question about each spec document before approving it."
+                       FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+            <rv:ReviewQuestionControl Name="Question" DataContext="{Binding Question}" />
+        </StackPanel>
+    </Border>
+</UserControl>

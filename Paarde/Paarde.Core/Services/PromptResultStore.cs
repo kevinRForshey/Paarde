@@ -34,7 +34,6 @@ public partial class PromptResultStore : ObservableObject, IPromptResultStore
         IReadOnlyList<string>? completedTasks = null)
     {
         CompletedTasks = completedTasks ?? [];
-        Tutorial = tutorial;
         WorkingDirectoryPath = workingDirectoryPath;
         SessionId = sessionId ?? SessionId;
 
@@ -43,5 +42,9 @@ public partial class PromptResultStore : ObservableObject, IPromptResultStore
         {
             Files.Add(file);
         }
+
+        // Last: TutorialViewModel reloads its file list when Tutorial changes, so the files must
+        // already be the new run's by then.
+        Tutorial = tutorial;
     }
 }

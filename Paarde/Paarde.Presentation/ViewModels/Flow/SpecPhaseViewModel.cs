@@ -8,6 +8,7 @@ using Paarde.Core.Specs;
 using Paarde.Core.SpecTodo;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.ViewModels.Flow;
 
@@ -27,6 +28,16 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     }
 
     public SpecPhase Phase { get; }
+
+    // specs/enforced-code-review R4.2: the question to answer before this phase can be approved.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasApprovalCheck), nameof(ShowApprove))]
+    private SpecApprovalCheckViewModel? approvalCheck;
+
+    public bool HasApprovalCheck => ApprovalCheck is not null;
+
+    // The Approve button, unless the question stands in its place.
+    public bool ShowApprove => CanApprove && !HasApprovalCheck;
 
     public string Title => PhaseTitle(Phase);
 
@@ -49,13 +60,13 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? _lastInstruction;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove),
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove),
         nameof(CanUnapprove), nameof(IsMissing), nameof(IsSkipped), nameof(ShowDocument), nameof(CanEdit), nameof(CanDraft),
         nameof(CanRevise), nameof(CanSendRevision))]
     private PhaseStatus status;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(CanEdit), nameof(ShowDocument),
+    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(ShowDocument),
         nameof(CanDraft), nameof(CanRevise), nameof(CanSendRevision))]
     private bool isLocked;
 
@@ -63,7 +74,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? lockedReason;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove))]
     private bool needsReview;
 
     [ObservableProperty]
@@ -78,7 +89,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private bool isSelected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowDocument), nameof(CanApprove), nameof(CanEdit), nameof(CanDraft), nameof(CanRevise),
+    [NotifyPropertyChangedFor(nameof(ShowDocument), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(CanDraft), nameof(CanRevise),
         nameof(CanSendRevision))]
     private bool isEditing;
 
@@ -112,7 +123,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? draftError;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasProposal), nameof(ShowDocument), nameof(CanApprove), nameof(CanEdit), nameof(CanDraft),
+    [NotifyPropertyChangedFor(nameof(HasProposal), nameof(ShowDocument), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(CanDraft),
         nameof(CanRevise), nameof(CanSendRevision))]
     private string? proposedText;
 
@@ -213,8 +224,15 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         NeedsReview = state.NeedsReview;
         Approval = state.Approval;
         DocumentText = text ?? string.Empty;
+        if (ApprovalCheck is { } check && (check.ContentHash != SpecApprovalChecks.HashOf(Phase, DocumentText) || !CanApprove))
+        {
+            // The question was about content that's gone, or there's nothing to approve now.
+            ApprovalCheck = null;
+        }
+
         OnPropertyChanged(nameof(CanConvertToFull));
         OnPropertyChanged(nameof(CanApprove));
+        OnPropertyChanged(nameof(ShowApprove));
         OnPropertyChanged(nameof(CanDraft));
         OnPropertyChanged(nameof(CanRevise));
         OnPropertyChanged(nameof(CanSendRevision));

@@ -33,6 +33,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private readonly Func<ISpecFolderWatcher> _watcherFactory;
     private readonly ILocalSettingsService _settings;
     private readonly SpecDraftRunner _drafter;
+    private readonly SpecApprovalChecks? _approvalChecks;
     private bool _syncingSelection;
     private bool _justDrafted;
 
@@ -101,8 +102,19 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         IUiDispatcher dispatcher,
         Func<ISpecFolderWatcher> watcherFactory,
         ILocalSettingsService settings,
+        SpecApprovalChecks? approvalChecks = null,
         ILogger<SpecStepViewModel>? logger = null)
     {
+        _approvalChecks = approvalChecks;
+        if (approvalChecks is not null)
+        {
+            approvalChecks.PolicyChanged += (_, _) =>
+            {
+                OnPropertyChanged(nameof(ReviewBadgeText));
+                OnPropertyChanged(nameof(ReviewPolicyProblem));
+            };
+        }
+
         _logger = logger ?? NullLogger<SpecStepViewModel>.Instance;
         _coordinator = coordinator;
         _spec = spec;
@@ -120,6 +132,12 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     }
 
     public FlowStep FlowStep => FlowStep.Spec;
+
+    // specs/enforced-code-review R1.5, R8.4: "Review enforced · Required" or "Review enforced by project · …".
+    public string? ReviewBadgeText => _approvalChecks?.BadgeText;
+
+    // R8.6: the project's review policy couldn't be read, so Required is enforced.
+    public string? ReviewPolicyProblem => _approvalChecks?.PolicyProblem;
 
     // The agent's live output while it drafts a spec.
     public PromptViewModel Prompt => _prompt;
@@ -261,6 +279,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             HighlightOpenTasks = IsReworking,
             Drafter = _drafter,
+            ApprovalChecks = _approvalChecks,
             ProjectFolder = string.IsNullOrWhiteSpace(project) ? null : project,
         };
         workspace.Changed += OnWorkspaceChanged;
@@ -605,6 +624,17 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             Set($"Save the {title}", phase.SaveEditCommand, false);
             FlowInstruction = $"Editing the {title} for {name}.";
             FlowHelp = "Save when you're done, or Cancel to leave it as it was.";
+            return;
+        }
+
+        // specs/enforced-code-review R4.2: the question stands between the user and Approve.
+        if (phase.ApprovalCheck is { } check)
+        {
+            Set("Answer to approve", check.FocusCommand, false);
+            FlowInstruction = $"Answer a question about the {title} to approve {(phase.IsTasks ? "them" : "it")}.";
+            FlowHelp = check.Question.IsBlocked
+                ? check.Question.Problem
+                : "Code review is on, so each spec document is checked with one question before it's approved.";
             return;
         }
 

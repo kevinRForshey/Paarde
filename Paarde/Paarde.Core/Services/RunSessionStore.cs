@@ -1,6 +1,7 @@
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Helpers;
 using Paarde.Core.Models;
+using Paarde.Core.Review;
 
 namespace Paarde.Core.Services;
 
@@ -20,7 +21,7 @@ public class RunSessionStore : IRunSessionStore
     // into one record rather than loose nullable fields so there's no "is everything set yet"
     // null-forgiving operator anywhere: _active is either the one complete session in progress, or
     // there isn't one yet.
-    private sealed record ActiveSession(string Id, DateTimeOffset StartedAt, string FileName, string Prompt, string RawOutput, string UserPromptText, RunKind Kind);
+    private sealed record ActiveSession(string Id, DateTimeOffset StartedAt, string FileName, string Prompt, string RawOutput, string UserPromptText, RunKind Kind, ReviewRecord? Review = null);
 
     private ActiveSession? _active;
 
@@ -60,6 +61,15 @@ public class RunSessionStore : IRunSessionStore
         }
     }
 
+    public void AttachReview(ReviewRecord record)
+    {
+        if (_active is { } active)
+        {
+            _active = active with { Review = record };
+            Save(_active);
+        }
+    }
+
     public RunSession? RestoreLastSession()
     {
         // The newest Build session: a spec draft (R4.4) has nothing to review or apply.
@@ -72,7 +82,7 @@ public class RunSessionStore : IRunSessionStore
             return null;
         }
 
-        _active = new ActiveSession(session.Id, session.StartedAt, latestFileName, session.Prompt, session.RawOutput, session.UserPromptText, session.Kind);
+        _active = new ActiveSession(session.Id, session.StartedAt, latestFileName, session.Prompt, session.RawOutput, session.UserPromptText, session.Kind, session.Review);
 
         var files = session.Files.Select(RunSessionFileConverter.ToProposedFileChangeViewModel).ToList();
         _promptResultStore.SetResult(session.Tutorial, files, session.WorkingDirectoryPath);
@@ -118,7 +128,8 @@ public class RunSessionStore : IRunSessionStore
             _promptResultStore.Files.Select(RunSessionFileConverter.ToRunSessionFile).ToList(),
             _applyHistoryLog.Entries.ToList(),
             active.UserPromptText,
-            active.Kind);
+            active.Kind,
+            active.Review);
 
         _fileService.Save(_sessionsFolderPath, active.FileName, session);
     }

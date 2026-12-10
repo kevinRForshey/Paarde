@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:review="using:Paarde.Presentation.ViewModels.Review"
+             xmlns:rv="using:Paarde.Avalonia.Views.Review"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="Paarde.Avalonia.Views.Review.CodeReviewView"
+             x:DataType="review:CodeReviewViewModel">
+
+    <!-- specs/enforced-code-review T17: the review beside the proposed changes (R2, R3, R5).
+         Picking a row shows its diff; the selected row's checkbox and question sit below the list.
+         Space ticks the selected row. -->
+    <UserControl.Styles>
+        <Style Selector="Border.badge">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="8,1" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1" CornerRadius="8" Padding="12">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+            <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Code review" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Next to review" Command="{Binding NextUnreviewedCommand}"
+                            ToolTip.Tip="Go to the next row that still needs a tick or an answer" />
+                </Grid>
+                <Border Classes="badge" HorizontalAlignment="Left"
+                        IsVisible="{Binding BadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding BadgeText}" FontSize="11" />
+                </Border>
+                <TextBlock Name="ProgressText" Text="{Binding ProgressText}" Opacity="0.8" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+
+            <ui:InfoBar Grid.Row="1" Margin="0,6,0,0" IsClosable="False" Severity="Warning"
+                        Message="{Binding PolicyProblem}"
+                        IsOpen="{Binding PolicyProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+            <TextBlock Grid.Row="2" Margin="0,6,0,0" Text="{Binding LargeChangeNote}" FontSize="12" Opacity="0.75" TextWrapping="Wrap"
+                       IsVisible="{Binding LargeChangeNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+            <ListBox Grid.Row="3" Name="ItemList" Margin="0,8,0,0" MinHeight="80"
+                     ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                     AutomationProperties.Name="Files to review">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="review:ReviewItemViewModel">
+                        <Grid ColumnDefinitions="22,*,Auto" Margin="0,2"
+                              AutomationProperties.Name="{Binding FilePath}"
+                              AutomationProperties.HelpText="{Binding StatusText}">
+                            <TextBlock Text="✓" Foreground="{DynamicResource SystemFillColorSuccessBrush}" IsVisible="{Binding IsDone}" VerticalAlignment="Center" />
+                            <TextBlock Text="●" Opacity="0.6" IsVisible="{Binding !IsDone}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Spacing="1">
+                                <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding StatusText}" FontSize="11" Opacity="0.7" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="6,0,0,0"
+                                       FontFamily="Cascadia Mono,Consolas,monospace" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- The selected row: its question, then its checkbox. -->
+            <ScrollViewer Grid.Row="4" MaxHeight="420" Margin="0,8,0,0"
+                          IsVisible="{Binding SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <StackPanel Spacing="8" DataContext="{Binding SelectedItem}" x:DataType="review:ReviewItemViewModel">
+                    <TextBlock Text="{Binding FilePath}" FontSize="12" Opacity="0.75" TextWrapping="Wrap"
+                               FontFamily="Cascadia Mono,Consolas,monospace" />
+                    <TextBlock Text="Changed since you reviewed it. Look again." FontSize="12" TextWrapping="Wrap"
+                               Foreground="{DynamicResource SystemFillColorCautionBrush}" IsVisible="{Binding ChangedSinceReview}" />
+                    <Panel IsVisible="{Binding NeedsQuestion}">
+                        <rv:ReviewQuestionControl Name="Question" DataContext="{Binding Question}" />
+                    </Panel>
+                    <CheckBox Content="I've reviewed this file" IsChecked="{Binding IsReviewed, Mode=TwoWay}"
+                              IsEnabled="{Binding CanTick}" IsVisible="{Binding NeedsCheckbox}"
+                              AutomationProperties.Name="{Binding FilePath, StringFormat='I have reviewed {0}'}" />
+                    <TextBlock Text="{Binding CanTickReason}" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                               IsVisible="{Binding CanTickReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="Optional: this large change is checked through the spec questions." FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                               IsVisible="{Binding IsOptional}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>
