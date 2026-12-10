@@ -121,8 +121,12 @@ own. Mode Off must behave exactly as today after every phase.
 
 ## Follow-up — WinUI (verify on Windows)
 
-- [ ] W1 `SettingsPage` Code review section, including policy-locked options and Create project
+- [x] W1 `SettingsPage` Code review section, including policy-locked options and Create project
       policy. _(R1.1, R1.2, R1.4, R8.3, R8.7)_
-- [ ] W2 `CodeReviewView` + `ReviewQuestionControl` equivalents. _(R2, R3)_
-- [ ] W3 Spec step inline approval question and enforcement badge. _(R1.5, R4.2)_
-- [ ] W4 UI test in `Paarde.WinUI.UiTests`: Required mode blocks Apply until each file is ticked. _(AC-2)_
+      _2026-12-10: Built in `SettingsView.xaml`. The mode radios have no `GroupName`, so the view model alone decides which is checked (it reverts on a cancelled downgrade). Thresholds are `NumberBox`es written back from `ValueChanged`._
+- [x] W2 `CodeReviewView` + `ReviewQuestionControl` equivalents. _(R2, R3)_
+      _2026-12-10: Built in `Paarde.WinUI/Views/Review/`, hosted by `BuildStepView` beside the changes (above them below 900 px). Space ticks the selected row; 1–4 pick an answer and Enter submits._
+- [x] W3 Spec step inline approval question and enforcement badge. _(R1.5, R4.2)_
+      _2026-12-10: Built (`SpecApprovalCheckControl`). WinUI's Spec step has no phase view, so the question for the selected phase sits above the checklist; the policy-problem InfoBar is in the Spec and Build steps too._
+- [x] W4 UI test in `Paarde.WinUI.UiTests`: Required mode blocks Apply until each file is ticked. _(AC-2)_
+      _2026-12-10: Built (`CodeReviewTests`). A fake `claude.cmd` answers with one changed file, so no real CLI is needed. `CodeReviewSettingsTests` also checks W1's section._

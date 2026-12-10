@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:helpers="using:Paarde.WinUI.Helpers"
     xmlns:vm="using:Paarde.Presentation.ViewModels"
+    xmlns:review="using:Paarde.Presentation.ViewModels.Review"
     xmlns:models="using:Paarde.Core.Models">
 
     <Page.Resources>
@@ -274,6 +275,71 @@
             </ItemsControl>
 
             <Button Margin="0,8,0,0" Content="Add run configuration" Command="{x:Bind ViewModel.AddRunConfigurationCommand}" />
+
+            <!-- specs/enforced-code-review W1: how strictly the agent's changes are reviewed (R1, R8). -->
+            <StackPanel Spacing="4"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.CodeReview)}">
+                <TextBlock Text="Code review" Style="{StaticResource SectionHeaderStyle}" />
+                <TextBlock Text="Make yourself review what the agent wrote before it's applied, and answer a question about each spec document before approving it."
+                           Style="{StaticResource HintStyle}" />
+                <InfoBar Margin="0,4,0,0" Severity="Warning" IsClosable="False"
+                         Title="Project review policy problem"
+                         Message="{x:Bind ViewModel.CodeReview.ProjectPolicyProblem, Mode=OneWay}"
+                         IsOpen="{x:Bind ViewModel.CodeReview.HasProjectPolicyProblem, Mode=OneWay, FallbackValue=False}" />
+                <InfoBar Margin="0,4,0,0" Severity="Informational" IsClosable="False"
+                         Message="{x:Bind ViewModel.CodeReview.ProjectPolicyNote, Mode=OneWay}"
+                         IsOpen="{x:Bind ViewModel.CodeReview.HasProjectPolicyNote, Mode=OneWay, FallbackValue=False}" />
+                <!-- No GroupName: the view model owns which mode is checked (it asks before lowering
+                     enforcement and puts the radio back on Cancel, R1.4), so WinUI mustn't untick
+                     the others on its own. Each button sits in its own panel, so none group by parent. -->
+                <ItemsControl Margin="0,4,0,0" ItemsSource="{x:Bind ViewModel.CodeReview.Modes}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="review:ReviewModeOptionViewModel">
+                            <StackPanel Margin="0,2">
+                                <RadioButton IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
+                                             IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
+                                             AutomationProperties.Name="{x:Bind helpers:BindingFunctions.Concat('Code review: ', Label)}"
+                                             AutomationProperties.HelpText="{x:Bind Description}">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="{x:Bind Label}" />
+                                        <TextBlock Text="{x:Bind Description}" Style="{StaticResource HintStyle}" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <TextBlock Margin="28,0,0,0" Text="{x:Bind LockReason, Mode=OneWay}" Style="{StaticResource HintStyle}"
+                                           Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(LockReason), Mode=OneWay}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Margin="0,8,0,0"
+                           Text="A change counts as large when it has more files or changed lines than these. Large changes built from a spec are checked with questions about the spec instead."
+                           Style="{StaticResource HintStyle}" />
+                <!-- NumberBox.Value is a double, so it's bound one-way and written back from
+                     ValueChanged (the view model clamps to at least 1). -->
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <NumberBox Header="Files" Width="160"
+                               AutomationProperties.Name="Large change: files"
+                               Value="{x:Bind ViewModel.CodeReview.LargeFileThreshold, Mode=OneWay}"
+                               Minimum="1" SmallChange="1" LargeChange="5"
+                               SpinButtonPlacementMode="Inline"
+                               ValueChanged="OnLargeFileThresholdChanged" />
+                    <NumberBox Header="Changed lines" Width="160"
+                               AutomationProperties.Name="Large change: changed lines"
+                               Value="{x:Bind ViewModel.CodeReview.LargeLineThreshold, Mode=OneWay}"
+                               Minimum="1" SmallChange="50" LargeChange="200"
+                               SpinButtonPlacementMode="Inline"
+                               ValueChanged="OnLargeLineThresholdChanged" />
+                </StackPanel>
+                <CheckBox Content="Add a Paarde-Review line to commit messages"
+                          IsChecked="{x:Bind ViewModel.CodeReview.CommitTrailer, Mode=TwoWay, FallbackValue=False}"
+                          ToolTipService.ToolTip="Says how the applied changes were reviewed, for example: Paarde-Review: superStrict, 3 files reviewed, 4 questions" />
+                <Button Margin="0,4,0,0" Content="Create project policy from my settings"
+                        Click="OnCreateProjectPolicyClick"
+                        IsEnabled="{x:Bind ViewModel.CodeReview.CanCreateProjectPolicy, Mode=OneWay, FallbackValue=False}"
+                        ToolTipService.ToolTip="Writes .paarde/review-policy.json in the open project. Commit it and everyone who opens the project in Paarde gets at least these settings." />
+                <TextBlock Text="{x:Bind ViewModel.CodeReview.StatusMessage, Mode=OneWay}" Style="{StaticResource HintStyle}"
+                           Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.CodeReview.StatusMessage), Mode=OneWay, FallbackValue=Collapsed}" />
+            </StackPanel>
 
             <TextBlock Text="Prompt template" Style="{StaticResource SectionHeaderStyle}" />
 

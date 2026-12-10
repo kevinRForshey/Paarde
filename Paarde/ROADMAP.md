@@ -3413,6 +3413,9 @@ trailer. Full spec: `specs/enforced-code-review/`.*
 > approval questions, and the review record and commit trailer. Verified by unit tests (coverage
 > ≥ 90%) and render tests (`CodeReviewRenderTests`). Open: the manual pass with the real CLI
 > (T22) and the WinUI views (W1–W4).
+>
+> **Status 2026-12-10:** WinUI views (W1–W4) built, with FlaUI tests (`CodeReviewTests`). Open:
+> the manual pass with the real CLI (T22).
 
 ---
 
@@ -3549,4 +3552,4 @@ trailer. Full spec: `specs/enforced-code-review/`.*
 37. **Epic 37** — Enforced code review: Off / Required / Super strict modes, per-file ticks, graded
     multiple-choice questions on files and spec documents, and a project policy that can only
     make review stricter. Builds on Epic 36. Full spec: `specs/enforced-code-review/`. 🚧 Built in
-    Avalonia 2026-12-09; manual pass (T22) and WinUI views (W1–W4) open.
+    Avalonia 2026-12-09, WinUI 2026-12-10; manual pass (T22) open.

@@ -26,6 +26,13 @@ public class AppSession : IDisposable
     private readonly UIA3Automation _automation = new();
 
     public AppSession()
+        : this(null)
+    {
+    }
+
+    // configure can add files to the data folder and settings to LocalSettings.json (values in
+    // LocalSettingsService's format, see SettingValue) before the app starts.
+    protected AppSession(Action<AppSession, Dictionary<string, string>>? configure)
     {
         DataFolder = Directory.CreateTempSubdirectory("PaardeUiTests_").FullName;
         ProjectFolder = Directory.CreateDirectory(Path.Combine(DataFolder, "project")).FullName;
@@ -40,11 +47,11 @@ public class AppSession : IDisposable
         PlanPath = Path.Combine(Directory.CreateDirectory(Path.Combine(ProjectFolder, "docs")).FullName, "plan.md");
         File.WriteAllText(PlanPath, PlanText);
 
-        // LocalSettingsService's format: each value is itself a JSON string.
-        var settings = new Dictionary<string, string>
+            var settings = new Dictionary<string, string>
         {
-            ["SavedWorkingDirectory"] = JsonSerializer.Serialize(ProjectFolder),
+            ["SavedWorkingDirectory"] = SettingValue(ProjectFolder),
         };
+        configure?.Invoke(this, settings);
         File.WriteAllText(Path.Combine(DataFolder, "LocalSettings.json"), JsonSerializer.Serialize(settings));
 
         var startInfo = new ProcessStartInfo(FindExecutable())
@@ -72,6 +79,9 @@ public class AppSession : IDisposable
     public Window Window { get; }
 
     public ConditionFactory By => _automation.ConditionFactory;
+
+    // LocalSettingsService's format: each value is itself a JSON string.
+    public static string SettingValue<T>(T value) => JsonSerializer.Serialize(value);
 
     public bool HasExited => _application.HasExited;
 
