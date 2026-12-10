@@ -122,13 +122,30 @@ public class TestViewModelTests
         await vm.ArriveAsync();
 
         Assert.Equal(FlowOutcome.NextRun, vm.Outcome);
-        Assert.Equal("Build what's left →", vm.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", vm.FlowPrimaryLabel);
         Assert.True(vm.HasOpenItems);
+        Assert.Equal("Save this task →", vm.OtherOptions[0].Label);
 
         vm.FlowPrimaryCommand!.Execute(null);
 
-        Assert.Contains("Add the widget", Assert.Single(_launcher.Requests).PromptText);
+        // One task per run: an empty request, so the Build step loads the next task itself.
+        Assert.Equal(string.Empty, Assert.Single(_launcher.Requests).PromptText);
         Assert.Equal(2, _coordinator.RunNumber);
+        Assert.Equal(FlowStep.Implement, _coordinator.CurrentStep);
+    }
+
+    [Fact]
+    public async Task SavingAPassingTask_WithMoreTasksOpen_DoesNotAsk()
+    {
+        var vm = await CreateAsync();
+        _spec.Open.Add("Add the widget");
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.Next);
+        await vm.ArriveAsync();
+
+        await vm.ContinueToGitCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, _dialogs.ConfirmCallCount);
+        Assert.Equal(FlowStep.Git, _coordinator.CurrentStep);
     }
 
     [Fact]
@@ -369,7 +386,7 @@ public class TestViewModelTests
         Assert.Equal("Marked 1 task done.", vm.Claims.ResultText);
         Assert.True(vm.Claims.ShowCard);
         Assert.Equal(FlowOutcome.NextRun, vm.Outcome);
-        Assert.Equal("Build what's left →", vm.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", vm.FlowPrimaryLabel);
         Assert.Equal(2, vm.OpenItems.Count);
     }
 
@@ -448,7 +465,7 @@ public class TestViewModelTests
 
         Assert.Empty(vm.Claims.Claims);
         Assert.False(vm.Claims.ShowCard);
-        Assert.Equal("Build what's left →", vm.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", vm.FlowPrimaryLabel);
     }
 
     [Fact]

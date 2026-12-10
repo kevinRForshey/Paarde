@@ -78,6 +78,9 @@
                 <TextBlock Text="✓" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
                 <TextBlock Text="Everything is saved." FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
                 <TextBlock Text="There are no changes left to commit." Opacity="0.75" HorizontalAlignment="Center" />
+                <!-- One task per run: stop here even though spec tasks are still open. -->
+                <Button Content="Finish this spec for now" Command="{Binding FinishFlowCommand}"
+                        IsVisible="{Binding HasOpenTasks}" HorizontalAlignment="Center" Margin="0,4,0,0" />
             </StackPanel>
 
             <!-- Branch bar -->

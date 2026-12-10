@@ -62,8 +62,9 @@ public class BuildStepViewModelTests
         Assert.True(sut.IsReady);
         Assert.False(sut.IsEditingRequest);
         Assert.True(sut.HasSummary);
-        Assert.Equal("Build 2 tasks from demo", sut.SummaryTitle);
+        Assert.Equal("Build: Parse the CSV", sut.SummaryTitle);
         Assert.Contains("Parse the CSV", prompt.PromptText);
+        Assert.Equal("1 more task after this one. You'll choose whether to build the next one or test first.", sut.LaterTasksText);
         Assert.Equal("Ready to build.", sut.FlowInstruction);
         Assert.Same(sut.RunAgentCommand, sut.FlowPrimaryCommand);
         Assert.True(sut.RunAgentCommand.CanExecute(null));
@@ -199,16 +200,16 @@ public class BuildStepViewModelTests
         sut.PrepareFromSpec();
 
         Assert.True(sut.HasTasks);
-        Assert.Equal(["T3", "#4"], sut.Tasks.Select(t => t.Id));
+        Assert.Equal(["T3"], sut.Tasks.Select(t => t.Id));
         Assert.False(sut.IsBlocked);
-        Assert.Equal("Build 2 tasks from demo", sut.SummaryTitle);
-        Assert.Equal(["T3 Parse the CSV · R1.1, R1.2", "#4 Polish"], prompt.RequestSummaryItems);
+        Assert.Equal("Build T3: Parse the CSV", sut.SummaryTitle);
+        Assert.Equal(["T3 Parse the CSV · R1.1, R1.2"], prompt.RequestSummaryItems);
         Assert.Contains("- [T3] Parse the CSV (covers R1.1, R1.2)", prompt.PromptText);
-        Assert.Contains("- [#4] Polish", prompt.PromptText);
+        Assert.Contains("Later tasks (for context only, don't build these now):\n- [#4] Polish", prompt.PromptText.ReplaceLineEndings("\n"));
         Assert.Contains("The spec's requirements.md and design.md are below for context.", prompt.PromptText);
         Assert.Contains("- **R1.1** Read CSV.", prompt.PromptText);
         Assert.Contains("A parser.", prompt.PromptText);
-        Assert.Contains(FlowPrompts.CompletedTasksInstruction, prompt.PromptText);
+        Assert.Contains("include its ID (T3) in `completedTasks`", prompt.PromptText);
     }
 
     [Fact]
@@ -246,5 +247,87 @@ public class BuildStepViewModelTests
 
         Assert.False(sut.HasTasks);
         Assert.False(sut.IsBlocked);
+    }
+
+    // One task per run: applying ticks the task, then offers the next task or Test.
+    [Fact]
+    public async Task Apply_TicksTheTask_AndOffersTheNextOne()
+    {
+        _spec.Tasks.AddRange([new("T1", "Parse the CSV", []), new("T2", "Write the JSON", [])]);
+        var (sut, coordinator, prompt) = CreateSut();
+        sut.PrepareFromSpec();
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.Equal(["T1"], _spec.MarkedDone);
+        Assert.StartsWith("Marked T1 done", sut.TaskDoneText);
+        Assert.True(sut.HasNextTask);
+        Assert.Equal("Build the next task: T2 Write the JSON", sut.NextTaskLabel);
+        Assert.Equal("Test it →", sut.FlowPrimaryLabel);
+        Assert.Equal("The changes are in. Build the next task, or test, review and commit first.", sut.FlowInstruction);
+        var run = coordinator.RunNumber;
+
+        sut.BuildNextTaskCommand.Execute(null);
+
+        Assert.Equal(run + 1, coordinator.RunNumber);
+        Assert.Equal(FlowStep.Implement, coordinator.CurrentStep);
+        Assert.True(sut.IsReady);
+        Assert.False(sut.HasNextTask);
+        Assert.Equal("Build T2: Write the JSON", sut.SummaryTitle);
+        Assert.Contains("- [T2] Write the JSON", prompt.PromptText);
+        Assert.DoesNotContain("Parse the CSV", prompt.PromptText);
+        Assert.Null(sut.LaterTasksText);
+    }
+
+    [Fact]
+    public async Task Apply_OfTheLastTask_OffersOnlyTest()
+    {
+        _spec.Tasks.Add(new("T1", "Parse the CSV", []));
+        var (sut, _, _) = CreateSut();
+        sut.PrepareFromSpec();
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.Equal(["T1"], _spec.MarkedDone);
+        Assert.False(sut.HasNextTask);
+        Assert.Equal(string.Empty, sut.NextTaskLabel);
+        Assert.Equal("The changes are in. Now let's check they work.", sut.FlowInstruction);
+    }
+
+    [Fact]
+    public async Task Apply_OfATaskWithoutAnId_TicksNothing()
+    {
+        _spec.Open.AddRange(["Parse the CSV", "Write the JSON"]);
+        var (sut, _, _) = CreateSut();
+        sut.PrepareFromSpec();
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.Empty(_spec.MarkedDone);
+        Assert.Null(sut.TaskDoneText);
+        Assert.True(sut.HasNextTask);
+    }
+
+    [Fact]
+    public async Task Apply_WhenTheTickFails_SaysSo()
+    {
+        _spec.Tasks.Add(new("T1", "Parse the CSV", []));
+        var (sut, _, _) = CreateSut();
+        sut.PrepareFromSpec();
+        _spec.Tasks.Clear();
+        _spec.CanBuild = false;
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.Equal("Couldn't tick T1 in the task list. Tick it on the Spec step instead.", sut.TaskDoneText);
+    }
+
+    private async Task ApplyOneChangeAsync(BuildStepViewModel sut)
+    {
+        await sut.RunAgentCommand.ExecuteAsync(null);
+        _results.SetResult("tutorial", [new ProposedFileChangeViewModel("a.txt", "proposed", "original")], "/repo");
+        _apply.PreviewToReturn = new(1, 1);
+        _apply.ApplySelectedResultToReturn = new ApplyBatchResult([new FileApplyResult("a.txt", FileApplyOutcome.Applied)]);
+        await sut.Review.ApplySelectedCommand.ExecuteAsync(null);
     }
 }

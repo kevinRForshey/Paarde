@@ -176,4 +176,50 @@ public class GitViewModelTests
         Assert.Equal(FlowStep.Spec, _coordinator.CurrentStep);
         Assert.False(vm.IsFinished);
     }
+
+    // One task per run: with spec tasks still open, saving leads to the next task, not Finish.
+    [Fact]
+    public async Task AfterSaving_WithTasksStillOpen_PrimaryBuildsTheNextTask()
+    {
+        _spec.Tasks.AddRange([new("T2", "Write the JSON", []), new("T3", "Polish", [])]);
+        _git.State = Repo("main", new GitChange("a.cs", 'M', '.'));
+        var launcher = new FakePromptLauncher();
+        var vm = new GitViewModel(_git, _coordinator, _dialogs, _settings, _spec, promptLauncher: launcher);
+        await vm.RefreshAsync();
+        _git.State = Repo("main");
+
+        await vm.CommitCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasOpenTasks);
+        Assert.Equal("Build the next task →", vm.FlowPrimaryLabel);
+        Assert.True(vm.FlowPrimaryPulse);
+        Assert.Equal("2 tasks are still open in this spec. Or finish this spec for now and come back later.", vm.FlowHelp);
+
+        vm.FlowPrimaryCommand!.Execute(null);
+
+        Assert.Equal(string.Empty, Assert.Single(launcher.Requests).PromptText);
+        Assert.Equal(2, _coordinator.RunNumber);
+        Assert.Equal(FlowStep.Implement, _coordinator.CurrentStep);
+        Assert.Equal("building T2 Write the JSON", _coordinator.RoundGoal);
+    }
+
+    [Fact]
+    public async Task FinishingEarly_WithTasksStillOpen_StillWorks()
+    {
+        _spec.Open.Add("Polish");
+        _git.State = Repo("main");
+        var vm = Create();
+        await vm.RefreshAsync();
+
+        Assert.Equal("Build the next task →", vm.FlowPrimaryLabel);
+        Assert.Equal("There's nothing new to save.", vm.FlowInstruction);
+
+        vm.FlowPrimaryCommand!.Execute(null);
+        Assert.Equal(FlowStep.Implement, _coordinator.CurrentStep);
+
+        _coordinator.GoTo(FlowStep.Git, FlowEntryReason.User);
+        vm.FinishFlowCommand.Execute(null);
+
+        Assert.True(vm.IsFinished);
+    }
 }

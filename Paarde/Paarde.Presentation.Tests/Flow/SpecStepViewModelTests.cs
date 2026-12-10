@@ -153,7 +153,7 @@ public class SpecStepViewModelTests : IDisposable
         await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)h.Sut.FlowPrimaryCommand!).ExecuteAsync(null);
 
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(path)!, "spec.json")));
-        Assert.Equal("Build 2 tasks →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", h.Sut.FlowPrimaryLabel);
         Assert.True(h.Sut.FlowPrimaryIsNavigationOnly);
         Assert.Equal("Ready to build demo.", h.Sut.FlowInstruction);
         Assert.Equal("Quick · Tasks ✓ 2/4", h.Sut.SelectedSpec?.Summary);
@@ -161,7 +161,7 @@ public class SpecStepViewModelTests : IDisposable
         await h.Sut.BuildCommand.ExecuteAsync(null);
 
         Assert.Equal(FlowStep.Implement, h.Coordinator.CurrentStep);
-        Assert.Equal("Build 2 tasks from demo", h.Build.SummaryTitle);
+        Assert.StartsWith("Build ", h.Build.SummaryTitle);
         Assert.Contains("Pick columns", h.Prompt.PromptText);
     }
 
@@ -229,7 +229,7 @@ public class SpecStepViewModelTests : IDisposable
 
         await ApproveSelectedAsync(h);
 
-        Assert.Equal("Build 1 task →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", h.Sut.FlowPrimaryLabel);
         Assert.Equal("Requirements ✓ · Design ✓ · Tasks ✓ 0/1", h.Sut.SelectedSpec?.Summary);
     }
 
@@ -244,7 +244,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal(SpecKind.SingleDocument, h.Sut.Workspace!.Kind);
         Assert.Equal("ROADMAP.md", h.Sut.SelectedSpec?.Name);
         Assert.Equal("0/1 done", h.Sut.SelectedSpec?.Summary);
-        Assert.Equal("Build 1 task →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", h.Sut.FlowPrimaryLabel);
         Assert.False(h.Sut.Workspace.SelectedPhase.CanApprove);
     }
 

@@ -178,7 +178,7 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
     public void StartNextRun(FlowEntryReason reason, string? goal = null)
     {
         RunNumber++;
-        RoundGoal = string.IsNullOrWhiteSpace(goal) ? "build the remaining items" : goal;
+        RoundGoal = string.IsNullOrWhiteSpace(goal) ? "build the next task" : goal;
         _done.Remove(FlowStep.Implement);
         _done.Remove(FlowStep.Test);
         _done.Remove(FlowStep.Git);

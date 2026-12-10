@@ -163,6 +163,6 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     // "Round 2: fix 2 failed checks" after a loop back, else empty.
     public static string RoundTextFor(IFlowCoordinator coordinator) =>
         coordinator.RunNumber > 1 && coordinator.CurrentStep != FlowStep.Done
-            ? $"Round {coordinator.RunNumber}: {coordinator.RoundGoal ?? "build the remaining items"}"
+            ? $"Round {coordinator.RunNumber}: {coordinator.RoundGoal ?? "build the next task"}"
             : string.Empty;
 }

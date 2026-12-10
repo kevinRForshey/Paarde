@@ -356,34 +356,31 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     private void FixAndReimplement()
     {
         var failures = Checks.Where(c => c.IsFailed).Select(c => (c.Name, c.Excerpt)).ToList();
-        var context = _spec.GetBuildContext();
-        var tasks = _spec.GetOpenTasks();
-        var prompt = failures.Count > 0
-            ? FlowPrompts.Fix(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, failures, tasks)
-            : FlowPrompts.Implement(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, tasks, context?.RequirementsText, context?.DesignText);
-        var title = failures.Count > 0
-            ? $"Fix {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}"
-            : "Build the remaining items";
-        var items = failures.Count > 0
-            ? failures.Select(f => $"{f.Name} failed: {FirstLine(f.Excerpt)}").ToList()
-            : tasks.Select(FlowPrompts.SummaryLine).ToList();
+        if (failures.Count == 0)
+        {
+            // Nothing to fix: the Build step loads the next open task (one task per run).
+            _promptLauncher.LoadLaunchRequest(FlowPrompts.NextTaskRequest(_coordinator.WorkingDirectoryPath));
+            Timeline.Insert(0, $"Round {_coordinator.RunNumber} · sent back to build");
+            _coordinator.StartNextRun(FlowEntryReason.Fix, "building the next task");
+            return;
+        }
+
+        var prompt = FlowPrompts.Fix(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, failures, _spec.GetOpenTasks());
+        var title = $"Fix {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}";
+        var items = failures.Select(f => $"{f.Name} failed: {FirstLine(f.Excerpt)}").ToList();
         _promptLauncher.LoadLaunchRequest(new PromptLaunchRequest(prompt, _coordinator.WorkingDirectoryPath, AutoRun: false, title, items));
         Timeline.Insert(0, $"Round {_coordinator.RunNumber} · sent back to fix");
-        _coordinator.StartNextRun(FlowEntryReason.Fix, failures.Count > 0
-            ? $"fixing {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}"
-            : "building the remaining items");
+        _coordinator.StartNextRun(FlowEntryReason.Fix, $"fixing {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}");
     }
 
     [RelayCommand]
     private void NextRun()
     {
-        var context = _spec.GetBuildContext();
-        var open = _spec.GetOpenTasks();
-        var prompt = FlowPrompts.Implement(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, open, context?.RequirementsText, context?.DesignText);
-        var title = $"Build the {open.Count} remaining item{(open.Count == 1 ? "" : "s")}";
-        _promptLauncher.LoadLaunchRequest(new PromptLaunchRequest(prompt, _coordinator.WorkingDirectoryPath, AutoRun: false, title, open.Select(FlowPrompts.SummaryLine).ToList()));
-        Timeline.Insert(0, $"Round {_coordinator.RunNumber} · continuing with the open items");
-        _coordinator.StartNextRun(FlowEntryReason.Next, $"building the {open.Count} remaining item{(open.Count == 1 ? "" : "s")}");
+        // One task per run: the Build step loads the next open task when it opens.
+        var next = _spec.GetOpenTasks().FirstOrDefault();
+        _promptLauncher.LoadLaunchRequest(FlowPrompts.NextTaskRequest(_coordinator.WorkingDirectoryPath));
+        Timeline.Insert(0, $"Round {_coordinator.RunNumber} · on to the next task");
+        _coordinator.StartNextRun(FlowEntryReason.Next, next is null ? "building the next task" : $"building {FlowPrompts.SummaryLine(next)}");
     }
 
     [RelayCommand]
@@ -398,7 +395,9 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     [RelayCommand]
     private async Task ContinueToGitAsync()
     {
-        if (Outcome != FlowOutcome.ContinueToGit)
+        // Saving after a passing task, with later tasks still open, is the normal one-task-per-run
+        // path, so only a failing (or unrun) result asks first.
+        if (Outcome is not (FlowOutcome.ContinueToGit or FlowOutcome.NextRun))
         {
             var confirmed = await _dialogService.ConfirmAsync(
                 "Flow_CommitAnywayTitle".Resolve(),
@@ -639,10 +638,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
                 FlowHelp = "Save your work with a commit.";
                 break;
             case FlowOutcome.NextRun:
-                FlowPrimaryLabel = "Build what's left →";
+                FlowPrimaryLabel = "Build the next task →";
                 FlowPrimaryCommand = NextRunCommand;
-                FlowInstruction = $"The checks passed, but {open} item{(open == 1 ? " is" : "s are")} still open.";
-                FlowHelp = "Send the open items back to the agent, or save what you have.";
+                FlowInstruction = $"The checks passed. {open} task{(open == 1 ? " is" : "s are")} still open.";
+                FlowHelp = "Build the next task, or save this one with a commit first (Other options).";
                 break;
             case FlowOutcome.FixAndReimplement:
                 FlowPrimaryLabel = "Fix it →";
@@ -665,7 +664,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
         if (Outcome != FlowOutcome.NextRun && open > 0 && failed == 0)
         {
-            OtherOptions.Add(new FlowOption("Build what's left", "Send the open spec items back to the agent.", NextRunCommand));
+            OtherOptions.Add(new FlowOption("Build the next task", "Send the next open task to the agent.", NextRunCommand));
         }
 
         if (Outcome != FlowOutcome.ReworkSpec)
@@ -674,7 +673,11 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
 
         OtherOptions.Add(new FlowOption("Run the checks again", "Run every check again.", RunChecksCommand));
-        if (Outcome != FlowOutcome.ContinueToGit)
+        if (Outcome == FlowOutcome.NextRun)
+        {
+            OtherOptions.Insert(0, new FlowOption("Save this task →", "Review and commit what's done so far, then build the next task.", ContinueToGitCommand));
+        }
+        else if (Outcome != FlowOutcome.ContinueToGit)
         {
             OtherOptions.Add(new FlowOption("Save my work anyway", "Commit even though it isn't finished.", ContinueToGitCommand));
         }
