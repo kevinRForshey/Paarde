@@ -114,6 +114,33 @@ own. Mode Off must behave exactly as today after every phase.
       of question quality (LLM and local) on a small change and a 25-file change. Note prompt fixes
       in this file.
       _2026-12-09: Not done yet: needs a manual pass with the real Claude CLI._
+      _2026-12-10: Partly done, on Windows/WinUI only. The Linux/Avalonia pass is still open._
+      - _ACs driven in the WinUI app with FlaUI and the real CLI 2.1.341 (questions always real;
+        Build real for AC-1, scripted for the rest): AC-1, AC-2, AC-4 (a wrong answer showed "The
+        answer was…" and a new question), AC-9 (local question answered; a `}`-only file stayed
+        blocked with "No question yet" and Try again), AC-11 and AC-12 pass. AC-3, AC-5 to AC-8 and
+        AC-10 rely on the VM tests only. In the flow, the Build step's tutorial panel never shows a
+        file's step cards (`TutorialViewModel.Selected` follows Explorer's focused tab), so
+        **Apply this change** can't be reached there with or without enforcement._
+        _Fixed 2026-12-10: `Selected` was only ever read from Explorer's focused tab, and
+        `ExplorerViewModel` is transient and only exists once the Explorer page has been opened.
+        It now falls back to the file list's selection (Presentation, so Avalonia's flow too).
+        Tests: `TutorialViewModelTests.Selected_*`, and W4's UI test now also checks that the step
+        card's **Apply this change** follows the review gate (fails without the fix)._
+      - _Question quality, LLM: a 3-file change (e3c41e2: 1 run, 9 questions) and a 24-file change
+        (97980ed: 6 runs, 72 questions, none dropped, no fallback). Questions are about behaviour
+        and intent, with plausible wrong options. One flaw: the correct option was the only longest
+        one in 66% (small) and 76% (large) of questions, so "pick the longest" beat chance. Prompt
+        fix in `ReviewQuestionsV1.txt` (all options alike in length, detail and structure): after
+        the fix 33% and 43% (31/72), same run counts, none dropped._
+      - _Question quality, local: line questions are fine, and the correct option is the longest
+        about as often as chance (29–30%). Two gaps in the tasks questions, fixed in
+        `LocalQuestionGenerator`. First, references wrapped onto the next line (`_(R1.1)_` on its own
+        line, as this repo writes them) weren't read, so `specs/ide-workbench-shell/tasks.md` got no
+        question at all. Second, the R3.11 "Which of these is a task in this list?" question for
+        tasks without references wasn't implemented. Dated notes are excluded from the references.
+        Tests: `TasksReadReferencesFromWrappedLines_ButNotFromNotes`,
+        `TasksWithoutReferencesAskWhichIsATaskInTheList`._
 - [x] T23 `ROADMAP.md` Epic 37 entry. ADR 0007, "Review questions are multiple choice and graded
       locally; LLM-generated with a local fallback; no ungraded path". `README.md` mention of the
       setting and of `.paarde/review-policy.json`.
@@ -121,8 +148,12 @@ own. Mode Off must behave exactly as today after every phase.
 
 ## Follow-up — WinUI (verify on Windows)
 
-- [ ] W1 `SettingsPage` Code review section, including policy-locked options and Create project
+- [x] W1 `SettingsPage` Code review section, including policy-locked options and Create project
       policy. _(R1.1, R1.2, R1.4, R8.3, R8.7)_
-- [ ] W2 `CodeReviewView` + `ReviewQuestionControl` equivalents. _(R2, R3)_
-- [ ] W3 Spec step inline approval question and enforcement badge. _(R1.5, R4.2)_
-- [ ] W4 UI test in `Paarde.WinUI.UiTests`: Required mode blocks Apply until each file is ticked. _(AC-2)_
+      _2026-12-10: Built in `SettingsView.xaml`. The mode radios have no `GroupName`, so the view model alone decides which is checked (it reverts on a cancelled downgrade). Thresholds are `NumberBox`es written back from `ValueChanged`._
+- [x] W2 `CodeReviewView` + `ReviewQuestionControl` equivalents. _(R2, R3)_
+      _2026-12-10: Built in `Paarde.WinUI/Views/Review/`, hosted by `BuildStepView` beside the changes (above them below 900 px). Space ticks the selected row; 1–4 pick an answer and Enter submits._
+- [x] W3 Spec step inline approval question and enforcement badge. _(R1.5, R4.2)_
+      _2026-12-10: Built (`SpecApprovalCheckControl`). WinUI's Spec step has no phase view, so the question for the selected phase sits above the checklist; the policy-problem InfoBar is in the Spec and Build steps too._
+- [x] W4 UI test in `Paarde.WinUI.UiTests`: Required mode blocks Apply until each file is ticked. _(AC-2)_
+      _2026-12-10: Built (`CodeReviewTests`). A fake `claude.cmd` answers with one changed file, so no real CLI is needed. `CodeReviewSettingsTests` also checks W1's section._

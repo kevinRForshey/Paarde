@@ -23,7 +23,7 @@ public static partial class LocalQuestionGenerator
         var questions = phase switch
         {
             SpecPhase.Requirements => RequirementsQuestions(file, random).Concat(SectionQuestions(file, random)),
-            SpecPhase.Tasks => TasksQuestions(file, random).Concat(SectionQuestions(file, random)),
+            SpecPhase.Tasks => TasksQuestions(file, changeSet, random).Concat(SectionQuestions(file, random)),
             SpecPhase.Design => SectionQuestions(file, random),
             _ when IsMarkdown(file.FilePath) => SectionQuestions(file, random),
             _ when wholeDocument => NewFileQuestions(file, changeSet, random),
@@ -122,23 +122,13 @@ public static partial class LocalQuestionGenerator
         }
     }
 
-    // "Which requirement does task T5 cover?" for tasks with references.
-    private static IEnumerable<ReviewQuestion> TasksQuestions(ReviewInput file, Random random)
+    // "Which requirement does task T5 cover?" for tasks with references, otherwise "Which of these
+    // is a task in this list?" (R3.11).
+    private static IEnumerable<ReviewQuestion> TasksQuestions(ReviewInput file, IReadOnlyList<ReviewInput> changeSet, Random random)
     {
-        var lines = file.SelectedContent.Split('\n');
-        var tasks = new List<(string Title, IReadOnlyList<string> Refs, int Line)>();
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var match = TaskPattern().Match(lines[i]);
-            if (match.Success)
-            {
-                var title = match.Groups["title"].Value.Trim();
-                var refs = ReferencePattern().Matches(title).Select(m => m.Value.ToUpperInvariant()).Distinct().ToList();
-                tasks.Add((title, refs, i + 1));
-            }
-        }
-
+        var tasks = ReadTasks(file.SelectedContent);
         var allRefs = tasks.SelectMany(t => t.Refs).Distinct().ToList();
+        var asked = false;
         foreach (var task in Take(tasks.Where(t => t.Refs.Count > 0).ToList(), random))
         {
             var label = Truncate(BuildTaskLabel(task.Title));
@@ -147,9 +137,105 @@ public static partial class LocalQuestionGenerator
             if (Build(file.FilePath, $"Which requirement does this task cover: \"{label}\"?", correct, distractors, random,
                     $"The task lists {string.Join(", ", task.Refs)}.", task.Line) is { } q)
             {
+                asked = true;
                 yield return q;
             }
         }
+
+        if (asked)
+        {
+            yield break;
+        }
+
+        // T22: tasks with no references. Wrong options are other files' tasks, then headings and
+        // requirement text, so they read like tasks without being in this list.
+        var own = tasks.Select(t => Truncate(BuildTaskLabel(t.Title))).Where(Meaningful).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var others = changeSet.Where(f => !ReviewGate.SamePath(f.FilePath, file.FilePath) && IsMarkdown(f.FilePath)).ToList();
+        var pool = Without(
+            others.SelectMany(f => ReadTasks(f.SelectedContent)).Select(t => Truncate(BuildTaskLabel(t.Title)))
+                .Concat(HeadingsAndText(file.SelectedContent).Headings)
+                .Concat(others.SelectMany(f => HeadingsAndText(f.SelectedContent).Text))
+                .Where(Meaningful),
+            own);
+        foreach (var correct in Take(own, random))
+        {
+            var task = tasks.First(t => string.Equals(Truncate(BuildTaskLabel(t.Title)), correct, StringComparison.OrdinalIgnoreCase));
+            if (Build(file.FilePath, "Which of these is a task in this list?", correct, pool, random,
+                    "The other options aren't tasks in this file.", task.Line) is { } q)
+            {
+                yield return q;
+            }
+        }
+    }
+
+    // Each checkbox item, with the requirement references from its first line and the lines that
+    // continue it. A wrapped "_(R1.1, R1.2)_" line counts; a dated "_2026-12-10: …_" note and
+    // anything after it doesn't, since notes mention requirements the task doesn't cover.
+    private static List<(string Title, IReadOnlyList<string> Refs, int Line)> ReadTasks(string content)
+    {
+        var lines = content.Split('\n');
+        var tasks = new List<(string Title, IReadOnlyList<string> Refs, int Line)>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var match = TaskPattern().Match(lines[i].TrimEnd('\r'));
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            var title = match.Groups["title"].Value.Trim();
+            var text = new System.Text.StringBuilder(title);
+            for (var j = i + 1; j < lines.Length; j++)
+            {
+                var next = lines[j].TrimEnd('\r');
+                if (next.Length == 0 || !char.IsWhiteSpace(next[0]) || TaskPattern().IsMatch(next) || DatedNotePattern().IsMatch(next))
+                {
+                    break;
+                }
+
+                text.Append(' ').Append(next.Trim());
+            }
+
+            var refs = ReferencePattern().Matches(text.ToString()).Select(m => m.Value.ToUpperInvariant()).Distinct().ToList();
+            tasks.Add((title, refs, i + 1));
+        }
+
+        return tasks;
+    }
+
+    // A Markdown document's headings, and its other meaningful lines with list markers stripped.
+    // Fenced code and tables are skipped.
+    private static (List<string> Headings, List<string> Text) HeadingsAndText(string content)
+    {
+        var headings = new List<string>();
+        var text = new List<string>();
+        var inFence = false;
+        foreach (var raw in content.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal) || line.TrimStart().StartsWith("~~~", StringComparison.Ordinal))
+            {
+                inFence = !inFence;
+                continue;
+            }
+
+            if (inFence || line.TrimStart().StartsWith('|') || TaskPattern().IsMatch(line))
+            {
+                continue;
+            }
+
+            var heading = HeadingPattern().Match(line);
+            if (heading.Success)
+            {
+                headings.Add(Truncate(heading.Groups["text"].Value.Trim()));
+            }
+            else if (Clean(StripListMarker(line)) is var cleaned && Meaningful(cleaned))
+            {
+                text.Add(cleaned);
+            }
+        }
+
+        return (headings, text);
     }
 
     // "Which section contains: '…'?" with the document's headings as options.
@@ -292,6 +378,9 @@ public static partial class LocalQuestionGenerator
 
     [GeneratedRegex(@"^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+(?<title>.+)$")]
     private static partial Regex TaskPattern();
+
+    [GeneratedRegex(@"^\s*_?\d{4}-\d{2}-\d{2}\b")]
+    private static partial Regex DatedNotePattern();
 
     [GeneratedRegex(@"(?<![\w.])R\d+(?:\.\d+)*(?![\w]|\.\d)")]
     private static partial Regex ReferencePattern();

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/enforced-code-review W2: port of Paarde.Avalonia's CodeReviewView - the review beside the
+     proposed changes (R2, R3, R5). Picking a row shows its diff; the selected row's question and
+     checkbox sit below the list. Space ticks the selected row. DataContext is a CodeReviewViewModel
+     supplied by the host; code-behind mirrors it into ViewModel for x:Bind. -->
+<UserControl
+    x:Class="Paarde.WinUI.Views.Review.CodeReviewView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:Paarde.WinUI.Helpers"
+    xmlns:review="using:Paarde.Presentation.ViewModels.Review"
+    xmlns:rv="using:Paarde.WinUI.Views.Review">
+
+    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1" CornerRadius="8" Padding="12">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Spacing="4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Code review" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Next to review" Command="{x:Bind ViewModel.NextUnreviewedCommand, Mode=OneWay}"
+                            ToolTipService.ToolTip="Go to the next row that still needs a tick or an answer" />
+                </Grid>
+                <Border HorizontalAlignment="Left" CornerRadius="9" Padding="8,1" BorderThickness="1"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.BadgeText), Mode=OneWay, FallbackValue=Collapsed}">
+                    <TextBlock Text="{x:Bind ViewModel.BadgeText, Mode=OneWay}" FontSize="11" />
+                </Border>
+                <TextBlock x:Name="ProgressText"
+                           Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
+                           Opacity="0.8" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+
+            <InfoBar Grid.Row="1" Margin="0,6,0,0" IsClosable="False" Severity="Warning"
+                     Message="{x:Bind ViewModel.PolicyProblem, Mode=OneWay}"
+                     IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.PolicyProblem), Mode=OneWay, FallbackValue=False}" />
+
+            <TextBlock Grid.Row="2" Margin="0,6,0,0" Text="{x:Bind ViewModel.LargeChangeNote, Mode=OneWay}"
+                       FontSize="12" Opacity="0.75" TextWrapping="Wrap"
+                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.LargeChangeNote), Mode=OneWay, FallbackValue=Collapsed}" />
+
+            <ListView x:Name="ItemList" Grid.Row="3" Margin="0,8,0,0" MinHeight="80"
+                      SelectionMode="Single"
+                      ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                      SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}"
+                      AutomationProperties.Name="Files to review">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="review:ReviewItemViewModel">
+                        <Grid Padding="0,4"
+                              AutomationProperties.Name="{x:Bind FilePath, Mode=OneWay}"
+                              AutomationProperties.HelpText="{x:Bind StatusText, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="✓" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(IsDone), Mode=OneWay}" />
+                            <TextBlock Text="●" Opacity="0.6" VerticalAlignment="Center"
+                                       Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(IsDone), Mode=OneWay}" />
+                            <StackPanel Grid.Column="1" Spacing="1">
+                                <TextBlock Text="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" FontSize="11" Opacity="0.7" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center"
+                                       Text="{x:Bind SizeText, Mode=OneWay}" FontSize="11" Opacity="0.7"
+                                       FontFamily="{StaticResource MonospaceFontFamily}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <!-- The selected row: its question, then its checkbox. -->
+            <ScrollViewer Grid.Row="4" MaxHeight="420" Margin="0,8,0,0"
+                          Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.SelectedItem), Mode=OneWay, FallbackValue=Collapsed}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{x:Bind ViewModel.SelectedItem.FilePath, Mode=OneWay}"
+                               FontSize="12" Opacity="0.75" TextWrapping="Wrap"
+                               FontFamily="{StaticResource MonospaceFontFamily}" />
+                    <TextBlock Text="Changed since you reviewed it. Look again." FontSize="12" TextWrapping="Wrap"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.ChangedSinceReview), Mode=OneWay, FallbackValue=Collapsed}" />
+                    <rv:ReviewQuestionControl x:Name="Question"
+                                              DataContext="{x:Bind ViewModel.SelectedItem.Question, Mode=OneWay, FallbackValue={x:Null}}"
+                                              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.NeedsQuestion), Mode=OneWay, FallbackValue=Collapsed}" />
+                    <CheckBox x:Name="ReviewedCheckBox"
+                              Content="I've reviewed this file"
+                              IsChecked="{x:Bind ViewModel.SelectedItem.IsReviewed, Mode=TwoWay, FallbackValue=False}"
+                              IsEnabled="{x:Bind ViewModel.SelectedItem.CanTick, Mode=OneWay, FallbackValue=False}"
+                              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.NeedsCheckbox), Mode=OneWay, FallbackValue=Collapsed}"
+                              AutomationProperties.Name="{x:Bind helpers:BindingFunctions.Concat('I have reviewed ', ViewModel.SelectedItem.FilePath), Mode=OneWay, FallbackValue='I have reviewed this file'}" />
+                    <TextBlock Text="{x:Bind ViewModel.SelectedItem.CanTickReason, Mode=OneWay}"
+                               FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.SelectedItem.CanTickReason), Mode=OneWay, FallbackValue=Collapsed}" />
+                    <TextBlock Text="Optional: this large change is checked through the spec questions."
+                               FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.IsOptional), Mode=OneWay, FallbackValue=Collapsed}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

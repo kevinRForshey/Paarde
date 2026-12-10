@@ -67,13 +67,26 @@ public partial class TutorialViewModel : ObservableRecipient
         {
             if (e.PropertyName == nameof(ExplorerViewModel.SelectedTab))
             {
-                OnPropertyChanged(nameof(Selected));
-                OnPropertyChanged(nameof(HasFilesButNoneSelected));
+                NotifySelectionChanged();
             }
         };
+        NotifySelectionChanged();
     }
 
-    public ProposedFileChangeViewModel? Selected => _explorer?.SelectedTab?.PendingChange;
+    // Explorer's focused tab wins when it holds a proposed change. Otherwise the file list's own
+    // selection is used: ExplorerViewModel is transient and only exists once the Explorer page has
+    // been opened, so without this fallback the guided flow's Build step (which never opens
+    // Explorer) could never show a file's step cards (specs/enforced-code-review T22).
+    public ProposedFileChangeViewModel? Selected =>
+        _explorer?.SelectedTab?.PendingChange
+        ?? (SelectedFileListItem is { } item && Files.Contains(item) ? item : null);
+
+    private void NotifySelectionChanged()
+    {
+        OnPropertyChanged(nameof(Selected));
+        OnPropertyChanged(nameof(HasFilesButNoneSelected));
+        RefineSelectedFileCommand.NotifyCanExecuteChanged();
+    }
 
     // Replaces the old DiffJumpRequest/TutorialJumpRequest navigation - raised by the
     // file list's own selection (below, with a null hunk) and by a step card's "View in Diff" action
@@ -149,8 +162,14 @@ public partial class TutorialViewModel : ObservableRecipient
         // the view's bindings to them need an explicit nudge whenever the collection changes.
         Files.CollectionChanged += (_, _) =>
         {
+            // A new run replaces the files; don't keep a list selection that's no longer listed.
+            if (SelectedFileListItem is { } item && !Files.Contains(item))
+            {
+                SelectedFileListItem = null;
+            }
+
             OnPropertyChanged(nameof(HasNoFiles));
-            OnPropertyChanged(nameof(HasFilesButNoneSelected));
+            NotifySelectionChanged();
             ExportTutorialAsMarkdownCommand.NotifyCanExecuteChanged();
             ExportTutorialAsHtmlCommand.NotifyCanExecuteChanged();
         };
@@ -222,15 +241,16 @@ public partial class TutorialViewModel : ObservableRecipient
         ExportTutorialAsHtmlCommand.NotifyCanExecuteChanged();
     }
 
-    // Selecting a file from the master list is now just a "focus this file in
-    // Explorer" request - Explorer opening/activating the tab is what actually updates Selected
-    // (via AttachExplorer's subscription above), not this handler itself.
+    // Selecting a file from the master list asks Explorer to focus it, which updates Selected
+    // through AttachExplorer's subscription. With no Explorer, Selected falls back to this item.
     partial void OnSelectedFileListItemChanged(ProposedFileChangeViewModel? value)
     {
         if (value is not null)
         {
             RequestFileFocus(value, null);
         }
+
+        NotifySelectionChanged();
     }
 
     partial void OnStageAppliedFilesInGitChanged(bool value) => _localSettingsService.SaveSettingAsync(StageAppliedFilesInGitSettingsKey, value);

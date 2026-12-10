@@ -8,7 +8,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:helpers="using:Paarde.WinUI.Helpers"
     xmlns:models="using:Paarde.Presentation.Models"
-    xmlns:vm="using:Paarde.Presentation.ViewModels">
+    xmlns:vm="using:Paarde.Presentation.ViewModels"
+    xmlns:rv="using:Paarde.WinUI.Views.Review">
 
     <Page.Resources>
         <Style x:Key="FlowCardStyle" TargetType="Border">
@@ -22,6 +23,18 @@
 
     <ScrollViewer>
         <StackPanel Margin="24,16" Spacing="16" MaxWidth="860">
+
+            <!-- specs/enforced-code-review W3 (R1.5, R8.4, R8.6): whether review is enforced, and a
+                 project policy that couldn't be read. -->
+            <Border HorizontalAlignment="Left" CornerRadius="12" Padding="10,3" BorderThickness="1"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.ReviewBadgeText), Mode=OneWay}">
+                <TextBlock Text="{x:Bind ViewModel.ReviewBadgeText, Mode=OneWay}" />
+            </Border>
+            <InfoBar Severity="Warning" IsClosable="False" Title="Project review policy problem"
+                     Message="{x:Bind ViewModel.ReviewPolicyProblem, Mode=OneWay}"
+                     IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.ReviewPolicyProblem), Mode=OneWay}" />
 
             <!-- Describe a feature: the agent drafts the spec. -->
             <Border Style="{StaticResource FlowCardStyle}"
@@ -90,6 +103,12 @@
                 </ComboBox>
                 <Button Grid.Column="2" Content="+ New spec" Command="{x:Bind ViewModel.NewSpecCommand}" />
             </Grid>
+
+            <!-- specs/enforced-code-review W3 (R4.2): the question that stands in front of Approve.
+                 The footer's "Answer to approve" moves focus to it. -->
+            <rv:SpecApprovalCheckControl
+                DataContext="{x:Bind ViewModel.Workspace.SelectedPhase.ApprovalCheck, Mode=OneWay, FallbackValue={x:Null}}"
+                Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.Workspace.SelectedPhase.ApprovalCheck), Mode=OneWay, FallbackValue=Collapsed}" />
 
             <!-- The checklist. -->
             <Border Style="{StaticResource FlowCardStyle}"

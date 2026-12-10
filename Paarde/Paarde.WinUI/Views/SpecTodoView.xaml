@@ -183,12 +183,19 @@
                 <Button Content="Collapse All" Command="{x:Bind ViewModel.Checklist.CollapseAllCommand}" />
             </toolkit:WrapPanel>
             <toolkit:WrapPanel HorizontalSpacing="6" VerticalSpacing="6">
-                <RadioButton GroupName="SpecTodoView" Content="Hierarchy" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsHierarchyView, Mode=TwoWay}" />
-                <RadioButton GroupName="SpecTodoView" Content="By Kind" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsByKindView, Mode=TwoWay}" />
+                <!-- No GroupName on this view's radios; each group sits in its own panel and groups by parent.
+                     A GroupName is window-wide, so while a new SpecTodoView loads next to the outgoing one, both
+                     views' TwoWay bindings to the singleton view model untick each other forever (stack overflow). -->
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <RadioButton Content="Hierarchy" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsHierarchyView, Mode=TwoWay}" />
+                    <RadioButton Content="By Kind" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsByKindView, Mode=TwoWay}" />
+                </StackPanel>
                 <AppBarSeparator />
-                <RadioButton GroupName="SpecTodoFilter" Content="All" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsFilterAll, Mode=TwoWay}" />
-                <RadioButton GroupName="SpecTodoFilter" Content="Open" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsFilterOpen, Mode=TwoWay}" />
-                <RadioButton GroupName="SpecTodoFilter" Content="Done" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsFilterDone, Mode=TwoWay}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <RadioButton Content="All" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsFilterAll, Mode=TwoWay}" />
+                    <RadioButton Content="Open" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsFilterOpen, Mode=TwoWay}" />
+                    <RadioButton Content="Done" MinWidth="0" IsChecked="{x:Bind ViewModel.Checklist.IsFilterDone, Mode=TwoWay}" />
+                </StackPanel>
                 <TextBox Width="240" PlaceholderText="Search titles and kinds…" AutomationProperties.Name="Search"
                          Text="{x:Bind ViewModel.Checklist.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </toolkit:WrapPanel>
@@ -264,8 +271,11 @@
             </TreeView.ContextFlyout>
             <TreeView.ItemTemplate>
                 <DataTemplate x:DataType="pvm:SpecTodoItemViewModel">
+                    <!-- IsExpanded is OneWay on purpose: the user's expand/collapse reaches the row
+                         through ItemsTree's Expanding/Collapsed (code-behind). A recycled container
+                         would otherwise write its old row's collapsed state into the new row. -->
                     <TreeViewItem ItemsSource="{x:Bind Children}"
-                                  IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                                  IsExpanded="{x:Bind IsExpanded, Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind Title}">
                         <Grid ColumnSpacing="8"
                               Opacity="{x:Bind helpers:BindingFunctions.DimIfDone(IsDone), Mode=OneWay}"
@@ -338,9 +348,9 @@
                     <TextBlock Grid.Column="0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                Text="{x:Bind ViewModel.SelectedSpec.DisplayPath, Mode=OneWay, FallbackValue=''}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                        <RadioButton GroupName="SpecTodoDocument" Content="Rendered" MinWidth="0"
+                        <RadioButton Content="Rendered" MinWidth="0"
                                      IsChecked="{x:Bind ViewModel.IsDocumentRenderedMode, Mode=TwoWay}" />
-                        <RadioButton GroupName="SpecTodoDocument" Content="Source" MinWidth="0"
+                        <RadioButton Content="Source" MinWidth="0"
                                      IsChecked="{x:Bind ViewModel.IsDocumentSourceMode, Mode=TwoWay}" />
                     </StackPanel>
                 </Grid>
@@ -389,9 +399,9 @@
                           SelectedItem="{x:Bind ViewModel.Checklist.Editor.Kind, Mode=TwoWay}" />
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4"
                             Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Checklist.Editor.CanChooseHeading), Mode=OneWay}">
-                    <RadioButton GroupName="SpecTodoEditorShape" Content="Task-list line" MinWidth="0"
+                    <RadioButton Content="Task-list line" MinWidth="0"
                                  IsChecked="{x:Bind ViewModel.Checklist.Editor.AsTaskListLine, Mode=TwoWay}" />
-                    <RadioButton GroupName="SpecTodoEditorShape" Content="Heading" MinWidth="0"
+                    <RadioButton Content="Heading" MinWidth="0"
                                  IsChecked="{x:Bind ViewModel.Checklist.Editor.AsHeading, Mode=TwoWay}" />
                 </StackPanel>
                 <Button Grid.Column="4" Style="{StaticResource AccentButtonStyle}"
