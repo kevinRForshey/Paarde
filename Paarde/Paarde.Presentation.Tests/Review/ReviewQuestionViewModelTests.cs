@@ -142,4 +142,20 @@ public class ReviewQuestionViewModelTests
         Assert.Equal([false, false, true, false], sut.Options.Select(o => o.IsSelected));
         Assert.Equal("3", sut.Options[2].Key);
     }
+
+    // specs/clean-flow-ui T14: rows that don't advance manually still draw right after a wrong answer.
+    [Fact]
+    public async Task SingleQuestionRow_IsNotLeftWaitingForNext()
+    {
+        var sut = CreateSut(new QuestionPool([Question("Q1"), Question("Q2")], false, null));
+        await sut.LoadAsync();
+
+        sut.Choose((CorrectOption(sut) + 1) % 4);
+        await sut.SubmitCommand.ExecuteAsync(null);
+
+        Assert.False(sut.IsAwaitingNext);
+        sut.Choose(CorrectOption(sut));
+        Assert.True(sut.SubmitCommand.CanExecute(null));
+        Assert.Equal(2, sut.PoolSize);
+    }
 }

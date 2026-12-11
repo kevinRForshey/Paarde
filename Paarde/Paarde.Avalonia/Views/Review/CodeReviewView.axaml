@@ -74,14 +74,20 @@
                     <TextBlock Text="Changed since you reviewed it. Look again." FontSize="12" TextWrapping="Wrap"
                                Foreground="{DynamicResource SystemFillColorCautionBrush}" IsVisible="{Binding ChangedSinceReview}" />
                     <Panel IsVisible="{Binding NeedsQuestion}">
-                        <rv:ReviewQuestionControl Name="Question" DataContext="{Binding Question}" />
+                        <Panel IsVisible="{Binding HasSingleQuestion}">
+                            <rv:ReviewQuestionControl Name="Question" DataContext="{Binding Question}" />
+                        </Panel>
+                        <!-- specs/clean-flow-ui R4.12: a spec document's row asks the Spec step's quiz. -->
+                        <Panel IsVisible="{Binding HasQuiz}">
+                            <rv:ReviewQuizControl Name="Quiz" DataContext="{Binding Quiz}" />
+                        </Panel>
                     </Panel>
                     <CheckBox Content="I've reviewed this file" IsChecked="{Binding IsReviewed, Mode=TwoWay}"
                               IsEnabled="{Binding CanTick}" IsVisible="{Binding NeedsCheckbox}"
                               AutomationProperties.Name="{Binding FilePath, StringFormat='I have reviewed {0}'}" />
                     <TextBlock Text="{Binding CanTickReason}" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
                                IsVisible="{Binding CanTickReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <TextBlock Text="Optional: this large change is checked through the spec questions." FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                    <TextBlock Text="Optional: this large change is checked through the spec quizzes." FontSize="12" Opacity="0.7" TextWrapping="Wrap"
                                IsVisible="{Binding IsOptional}" />
                 </StackPanel>
             </ScrollViewer>

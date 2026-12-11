@@ -83,7 +83,10 @@ public sealed class ReviewQuestionService(ILlmRunner runner, Random? random = nu
     {
         var merged = new Dictionary<string, IReadOnlyList<ReviewQuestion>>(StringComparer.Ordinal);
         string? failure = null;
-        foreach (var prompt in ReviewQuestionPrompt.Build(batch.Select(r => r.Input).ToList(), wholeDocument))
+        // specs/clean-flow-ui R4.6: spec documents get a bigger pool, so a quiz can replace a wrong answer.
+        var specInputs = batch.Where(r => r.Phase is not null).Select(r => r.Input).ToHashSet();
+        foreach (var prompt in ReviewQuestionPrompt.Build(batch.Select(r => r.Input).ToList(), wholeDocument,
+            f => specInputs.Contains(f) ? ReviewQuestionCounts.SpecDocument : ReviewQuestionCounts.CodeFile))
         {
             try
             {

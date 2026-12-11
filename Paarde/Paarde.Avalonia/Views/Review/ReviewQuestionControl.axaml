@@ -30,16 +30,8 @@
             <ListBox Name="OptionList" ItemsSource="{Binding Options}"
                      SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
                      IsEnabled="{Binding !IsPassed}"
-                     AutomationProperties.Name="{Binding QuestionText, StringFormat='Answers to: {0}'}">
-                <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="review:ReviewOptionViewModel">
-                        <Grid ColumnDefinitions="24,*" AutomationProperties.Name="{Binding Text}">
-                            <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Opacity="0.6" VerticalAlignment="Top" />
-                            <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
-                        </Grid>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+                     ItemTemplate="{StaticResource ReviewOptionTemplate}"
+                     AutomationProperties.Name="{Binding QuestionText, StringFormat='Answers to: {0}'}" />
             <WrapPanel Orientation="Horizontal">
                 <Button Content="Submit answer" Classes="accent" Command="{Binding SubmitCommand}" Margin="0,0,8,4" />
                 <Button Content="Ask the agent again" Command="{Binding TryAgainCommand}" Margin="0,0,8,4"

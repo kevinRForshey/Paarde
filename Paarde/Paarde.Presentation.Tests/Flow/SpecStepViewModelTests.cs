@@ -110,12 +110,26 @@ public class SpecStepViewModelTests : IDisposable
 
         var check = h.Sut.Workspace!.SelectedPhase.ApprovalCheck;
         Assert.NotNull(check);
-        Assert.Equal("Answer to approve", h.Sut.FlowPrimaryLabel);
+        // The test data has 2 questions per file, so the quiz is short (specs/clean-flow-ui R4.7, R4.9).
+        Assert.Equal("Answer 2 questions to approve", h.Sut.FlowPrimaryLabel);
         Assert.Same(check.FocusCommand, h.Sut.FlowPrimaryCommand);
-        Assert.Equal("Answer a question about the tasks to approve them.", h.Sut.FlowInstruction);
+        Assert.Equal("Answer 2 questions about the tasks to approve them.", h.Sut.FlowInstruction);
 
-        check.Question.Choose(check.Question.Current!.CorrectIndex);
-        await check.Question.SubmitCommand.ExecuteAsync(null);
+        for (var i = 0; i < 2; i++)
+        {
+            if (check.Quiz.NextCommand.CanExecute(null))
+            {
+                await check.Quiz.NextCommand.ExecuteAsync(null);
+            }
+
+            check.Quiz.Question.Choose(check.Quiz.Question.Current!.CorrectIndex);
+            await check.Quiz.Question.SubmitCommand.ExecuteAsync(null);
+        }
+
+        // R4.4: a passed quiz brings back Approve; it doesn't approve by itself.
+        Assert.StartsWith("Approve", h.Sut.FlowPrimaryLabel);
+        Assert.Equal(PhaseStatus.Draft, h.Sut.Workspace.SelectedPhase.Status);
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)h.Sut.FlowPrimaryCommand!).ExecuteAsync(null);
 
         Assert.Null(h.Sut.Workspace.SelectedPhase.ApprovalCheck);
         Assert.Equal(PhaseStatus.Approved, h.Sut.Workspace.SelectedPhase.Status);

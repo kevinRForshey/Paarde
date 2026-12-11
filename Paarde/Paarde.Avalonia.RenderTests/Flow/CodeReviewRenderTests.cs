@@ -66,10 +66,26 @@ public class CodeReviewRenderTests(FlowRenderSession session)
             var requirements = Path.Combine(session.ProjectFolder, "specs", "todo", "requirements.md");
             var check = new SpecApprovalCheckViewModel(checks, SpecPhase.Requirements, requirements, "specs/todo/requirements.md",
                 File.ReadAllText(requirements), session.ProjectFolder, () => Task.CompletedTask);
-            await check.Question.LoadAsync();
+            await check.Quiz.LoadAsync();
             await ShowAsync(new SpecApprovalCheckControl { DataContext = check });
             check.FocusCommand.Execute(null);
             await FlowRenderSession.SettleAsync();
+
+            // specs/clean-flow-ui T20 (R4.12): a large change built from a spec asks a quiz about each
+            // spec document. Its own view model, policy and questions, so the app's review stays off.
+            var specReview = new CodeReviewViewModel(App.GetService<TutorialViewModel>(), new ReviewRenderStubs.Policy(ReviewMode.Required, largeFiles: 1),
+                new ReviewRenderStubs.Questions(), results, App.GetService<IRunSessionStore>(), App.GetService<IUiDispatcher>(), new Random(1));
+            results.SetResult("spec tutorial", [new ProposedFileChangeViewModel("src/list.cs", "a\n", "b\n"), new ProposedFileChangeViewModel("src/item.cs", "a\n", "b\n")], session.ProjectFolder);
+            await FlowRenderSession.SettleAsync();
+            specReview.SetActiveSpec(SpecFolder.ForFolder(Path.Combine(session.ProjectFolder, "specs", "todo")));
+            specReview.CanApplyAll();
+            await FlowRenderSession.SettleAsync();
+            var specRow = specReview.Items.First(i => i.HasQuiz);
+            specReview.SelectedItem = specRow;
+            var specView = await ShowAsync(new CodeReviewView { DataContext = specReview }, width: 900);
+            Assert.True(specView.GetVisualDescendants().OfType<ReviewQuizControl>().Single().IsEffectivelyVisible);
+            Assert.Equal("Question 1 of 3", specRow.Quiz!.ProgressText);
+            session.SaveScreenshot("Code review, spec quiz", (Window)specView.GetVisualRoot()!);
 
             Assert.True(session.BindingErrors.Count == 0, string.Join(Environment.NewLine, session.BindingErrors));
         }
@@ -98,9 +114,9 @@ public class CodeReviewRenderTests(FlowRenderSession session)
         Assert.Equal(1, Grid.GetColumn(view.FindDescendant<ContentControl>("ChangesHost")!));
     });
 
-    private static async Task<T> ShowAsync<T>(T content) where T : Control
+    private static async Task<T> ShowAsync<T>(T content, double width = 520) where T : Control
     {
-        var window = new Window { Content = content, Width = 520, Height = 720 };
+        var window = new Window { Content = content, Width = width, Height = 720 };
         window.Show();
         await FlowRenderSession.SettleAsync();
         return content;

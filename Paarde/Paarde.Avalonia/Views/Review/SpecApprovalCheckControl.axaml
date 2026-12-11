@@ -5,15 +5,17 @@
              x:Class="Paarde.Avalonia.Views.Review.SpecApprovalCheckControl"
              x:DataType="review:SpecApprovalCheckViewModel">
 
-    <!-- specs/enforced-code-review T20: the question asked before a spec phase is approved (R4.2). -->
-    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}"
-            BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
-            BorderThickness="1" CornerRadius="8" Padding="14">
+    <!-- specs/enforced-code-review T20, specs/clean-flow-ui T17: the review card, a short quiz asked
+         before a spec phase is approved (R4.2–R4.4). -->
+    <Border Classes="card" Name="ReviewCard"
+            BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
         <StackPanel Spacing="8">
             <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock Text="Code review is on, so you answer one question about each spec document before approving it."
-                       FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-            <rv:ReviewQuestionControl Name="Question" DataContext="{Binding Question}" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !IsPassed}"
+                       Text="Code review is on, so each spec document gets a short quiz before it's approved." />
+            <rv:ReviewQuizControl Name="Quiz" DataContext="{Binding Quiz}" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsPassed}"
+                       Text="Approve it with the button at the bottom of the page." />
         </StackPanel>
     </Border>
 </UserControl>

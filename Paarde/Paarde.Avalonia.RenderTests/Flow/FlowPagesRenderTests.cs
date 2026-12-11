@@ -1,7 +1,9 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Paarde.Avalonia.Views;
+using Paarde.Avalonia.Views.Review;
 using Paarde.Core.Flow;
 using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
@@ -44,15 +46,53 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             Expect(coordinator.SpecProgress == "Requirements · 1/3", $"rail text 'Requirements · 1/3', got '{coordinator.SpecProgress}'");
         });
 
-        await Checkpoint("Spec step, why this step", () =>
-            shell.FindDescendant<Expander>("WhyThisStepExpander")!.IsExpanded = true,
-            () => Expect(shell.FindDescendant<Expander>("WhyThisStepExpander")!.IsExpanded, "the expander open"));
+        // specs/clean-flow-ui R3.6: the instruction box opens in place of the old Expander.
+        await Checkpoint("Spec step, ask for changes", () => spec.Workspace!.SelectedPhase.AskForChangesCommand.Execute(null), () =>
+            Expect(shell.GetVisualDescendants().OfType<TextBox>().Any(t => t.IsEffectivelyVisible
+                && AutomationProperties.GetName(t) == "What to change"), "the What to change box"));
+        spec.Workspace!.SelectedPhase.CancelReviseCommand.Execute(null);
+
+        var why = shell.FindDescendant<Button>("WhyThisStepButton");
+        await Checkpoint("Spec step, why this step", () => why?.Flyout?.ShowAt(why), () =>
+            Expect(why?.Flyout?.IsOpen == true, "the Why this step? flyout open"));
+        why?.Flyout?.Hide();
 
         foreach (var phase in new[] { SpecPhase.Design, SpecPhase.Tasks })
         {
             await Checkpoint($"Spec step, {phase}", () => spec.Workspace!.SelectedPhase = spec.Workspace[phase],
                 () => Expect<SpecStepView>("the Spec page"));
         }
+
+        // specs/clean-flow-ui T20 (R4.10): with review enforced, the quiz card sits beside the
+        // document from 1200 px and above it below that.
+        var window = (Window)shell.GetVisualRoot()!;
+        var requirements = spec.Workspace![SpecPhase.Requirements];
+        await Checkpoint("Spec step, quiz beside the document", () =>
+        {
+            spec.Workspace!.SelectedPhase = requirements;
+            requirements.ApprovalCheck = ReviewRenderStubs.ApprovalCheck(session.ProjectFolder, SpecPhase.Requirements,
+                "specs/todo/requirements.md", requirements.DocumentText);
+            window.Width = 1700;
+        }, () =>
+        {
+            Expect(shell.FindDescendant<StackPanel>("PageColumn")?.Classes.Contains("quiz-wide") == true, "the quiz beside the document");
+            Expect(shell.GetVisualDescendants().OfType<ReviewQuizControl>().Any(q => q.IsEffectivelyVisible), "the quiz card");
+            Expect(requirements.ApprovalCheck?.Quiz.ProgressText == "Question 1 of 3", $"'Question 1 of 3', got '{requirements.ApprovalCheck?.Quiz.ProgressText}'");
+            Expect(spec.FlowPrimaryLabel == "Answer 3 questions to approve", $"footer 'Answer 3 questions to approve', got '{spec.FlowPrimaryLabel}'");
+        });
+
+        await Checkpoint("Spec step, quiz above the document", () => window.Width = 1000, () =>
+            Expect(shell.FindDescendant<StackPanel>("PageColumn")?.Classes.Contains("quiz-wide") == false, "the quiz above the document"));
+
+        await Checkpoint("Spec step, quiz wrong answer", () =>
+        {
+            var question = requirements.ApprovalCheck!.Quiz.Question;
+            question.Choose((question.Options.Single(o => o.Text == question.Current!.Options[question.Current.CorrectIndex]).Index + 1) % 4);
+            question.SubmitCommand.Execute(null);
+        }, () => Expect(requirements.ApprovalCheck!.Quiz.CanShowInDocument, "Show in document after a wrong answer"));
+
+        requirements.ApprovalCheck = null;
+        window.Width = 1400;
 
         await Checkpoint("Spec step, draft failed", () =>
             spec.Workspace!.SelectedPhase.DraftError = "The agent didn't write tasks.md.",
@@ -100,6 +140,7 @@ public class FlowPagesRenderTests(FlowRenderSession session)
 
         _checkpoint = name;
         check();
+        session.SaveScreenshot(name);
     }
 
     private string _checkpoint = "";

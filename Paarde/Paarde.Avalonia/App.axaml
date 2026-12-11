@@ -31,6 +31,16 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <Thickness x:Key="ToolTipBorderThickness">1</Thickness>
+            <!-- The UI font. FluentAvaloniaTheme asks for "Segoe UI Variable"; off Windows, fontconfig
+                 answers that with whatever it likes best (often a monospace font) instead of letting
+                 Avalonia fall back. So Windows keeps Segoe and everything else gets the bundled Inter
+                 (Program.WithInterFont), close to what the WinUI front end shows. -->
+            <OnPlatform x:Key="ContentControlThemeFontFamily" x:TypeArguments="FontFamily">
+                <On Options="Windows" Content="Segoe UI Variable Text, Segoe UI" />
+                <OnPlatform.Default>
+                    <FontFamily>fonts:Inter#Inter</FontFamily>
+                </OnPlatform.Default>
+            </OnPlatform>
             <!-- specs/spec-working-set R2.1/R2.3: the nav icons' font and their one size. -->
             <FontFamily x:Key="MaterialSymbolsFont">avares://Paarde.Avalonia/Assets/Fonts#Material Symbols Outlined</FontFamily>
             <x:Double x:Key="NavIconFontSize">20</x:Double>
@@ -43,6 +53,7 @@
     <Application.Styles>
         <fa:FluentAvaloniaTheme />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+        <StyleInclude Source="avares://Paarde.Avalonia/Styles/Flow.axaml" />
 
         <!-- UX pass: a "danger" button class for destructive actions (discarding edits/applied
              changes) so they read as distinct from both the default button and the "accent"
@@ -67,7 +78,7 @@
                  FluentAvalonia doesn't resolve that key, so the popups had no background at all and
                  rendered black in both themes. Same surface as the tab context menus' MenuFlyout. -->
             <Setter Property="Background" Value="{DynamicResource FlyoutPresenterBackground}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorFlyoutBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8" />
         </Style>

@@ -5,8 +5,9 @@ using Paarde.Presentation.Services;
 
 namespace Paarde.Presentation.ViewModels.Review;
 
-// specs/enforced-code-review R4.2: the question shown in a spec phase, in place of Approve, until
-// it's answered correctly. A pass is remembered for this content (R4.3) and then Approve carries on.
+// specs/enforced-code-review R4.2: the review shown in a spec phase, in place of Approve, until it's
+// passed. specs/clean-flow-ui R4.2–R4.4: it's a short quiz now, and a pass is remembered for this
+// content (R4.8) and turns the footer into Approve; it doesn't approve by itself.
 public sealed partial class SpecApprovalCheckViewModel : ObservableObject
 {
     private readonly SpecApprovalChecks _checks;
@@ -21,8 +22,18 @@ public sealed partial class SpecApprovalCheckViewModel : ObservableObject
         RelativePath = relativePath;
         Text = text;
         ContentHash = SpecApprovalChecks.HashOf(phase, text);
-        Question = new ReviewQuestionViewModel(refresh => checks.LoadPoolAsync(relativePath, phase, text, projectFolder, refresh), checks.Random);
-        Question.Passed += OnPassed;
+        Quiz = new ReviewQuizViewModel(refresh => checks.LoadPoolAsync(relativePath, phase, text, projectFolder, refresh), checks.Random)
+        {
+            ShowsDocument = phase != SpecPhase.Tasks,
+        };
+        Quiz.Passed += OnPassed;
+        Quiz.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ReviewQuizViewModel.IsPassed))
+            {
+                OnPropertyChanged(nameof(IsPassed));
+            }
+        };
     }
 
     public SpecPhase Phase { get; }
@@ -35,11 +46,14 @@ public sealed partial class SpecApprovalCheckViewModel : ObservableObject
 
     public string ContentHash { get; }
 
-    public ReviewQuestionViewModel Question { get; }
+    public ReviewQuizViewModel Quiz { get; }
 
-    public string Heading => $"Answer a question about {Path.GetFileName(DocumentPath)} to approve it";
+    public bool IsPassed => Quiz.IsPassed;
 
-    // Raised by the Spec step's "Answer to approve" button, so the view can move focus to the question.
+    public string Heading => $"Quiz: {Path.GetFileName(DocumentPath)}";
+
+    // Raised by the Spec step's "Answer N questions to approve" button, so the view can move focus to
+    // the quiz.
     public event EventHandler? FocusRequested;
 
     [RelayCommand]
@@ -55,7 +69,7 @@ public sealed partial class SpecApprovalCheckViewModel : ObservableObject
         // Boundary: an async event handler; the approval itself reports its own problems on the page.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Question.Feedback = $"Couldn't approve: {ex.Message}";
+            Quiz.Question.Feedback = $"Couldn't approve: {ex.Message}";
         }
     }
 }

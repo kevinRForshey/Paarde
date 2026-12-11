@@ -123,7 +123,7 @@ public sealed partial class CodeReviewViewModel : ObservableObject, IReviewGateS
             var files = Items.Where(i => !i.IsSpecCheck).ToList();
             var text = $"{files.Count(i => i.IsDone)} of {files.Count} file{(files.Count == 1 ? string.Empty : "s")} reviewed";
             var checks = Items.Count(i => i.IsSpecCheck);
-            return checks == 0 ? text : $"{text} · {Items.Count(i => i.IsSpecCheck && i.IsDone)} of {checks} spec question{(checks == 1 ? string.Empty : "s")} answered";
+            return checks == 0 ? text : $"{text} · {Items.Count(i => i.IsSpecCheck && i.IsDone)} of {checks} spec quiz{(checks == 1 ? string.Empty : "zes")} passed";
         }
     }
 
@@ -131,8 +131,8 @@ public sealed partial class CodeReviewViewModel : ObservableObject, IReviewGateS
     public string? LargeChangeNote => Plan switch
     {
         { LargeWithoutSpec: true } => "This is a large change with no spec behind it, so every file still needs review.",
-        { IsLarge: true } when Mode == ReviewMode.SuperStrict => "Large change: answer a question about each spec document. Ticking code files is optional.",
-        { IsLarge: true } => "Large change: answer a question about each spec document, and tick each file.",
+        { IsLarge: true } when Mode == ReviewMode.SuperStrict => "Large change: pass a short quiz about each spec document. Ticking code files is optional.",
+        { IsLarge: true } => "Large change: pass a short quiz about each spec document, and tick each file.",
         _ => null,
     };
 
@@ -153,7 +153,7 @@ public sealed partial class CodeReviewViewModel : ObservableObject, IReviewGateS
 
             if (Gate.SpecChecksRemaining > 0)
             {
-                parts.Add($"answer {Gate.SpecChecksRemaining} spec question{(Gate.SpecChecksRemaining == 1 ? string.Empty : "s")}");
+                parts.Add($"pass {Gate.SpecChecksRemaining} spec quiz{(Gate.SpecChecksRemaining == 1 ? string.Empty : "zes")}");
             }
 
             var text = string.Join(" and ", parts);
@@ -358,10 +358,23 @@ public sealed partial class CodeReviewViewModel : ObservableObject, IReviewGateS
     private ReviewItemViewModel CreateRow(ReviewItemPlan plan, ReviewInput input, ProposedFileChangeViewModel? file)
     {
         ReviewItemViewModel? row = null;
-        var question = plan.NeedsQuestion
-            ? new ReviewQuestionViewModel(refresh => LoadPoolAsync(row!, refresh), _random)
-            : null;
-        row = new ReviewItemViewModel(plan, input, file, question);
+        if (plan.NeedsQuestion && plan.IsSpecDocument)
+        {
+            // specs/clean-flow-ui R4.12: a spec document gets the same quiz as the Spec step.
+            row = new ReviewItemViewModel(plan, input, file, new ReviewQuizViewModel(refresh => LoadPoolAsync(row!, refresh), _random)
+            {
+                ShowsDocument = file is not null,
+            });
+        }
+        else
+        {
+            var single = plan.NeedsQuestion
+                ? new ReviewQuestionViewModel(refresh => LoadPoolAsync(row!, refresh), _random)
+                : null;
+            row = new ReviewItemViewModel(plan, input, file, single);
+        }
+
+        var question = row.Question;
         row.ProgressChanged += (_, _) => UpdateGate();
         if (question is not null && file is not null)
         {
@@ -416,7 +429,7 @@ public sealed partial class CodeReviewViewModel : ObservableObject, IReviewGateS
 
         foreach (var row in rows)
         {
-            _ = row.Question!.ResetAsync();
+            _ = row.ResetQuestionsAsync();
         }
     }
 

@@ -95,9 +95,16 @@
                     <TextBlock Text="Changed since you reviewed it. Look again." FontSize="12" TextWrapping="Wrap"
                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.ChangedSinceReview), Mode=OneWay, FallbackValue=Collapsed}" />
+                    <!-- specs/clean-flow-ui T19: interim quiz progress for spec documents until W1 ports ReviewQuizControl. -->
+                    <TextBlock Text="{x:Bind ViewModel.SelectedItem.Quiz.ProgressText, Mode=OneWay, FallbackValue={x:Null}}"
+                               FontSize="12" Opacity="0.7"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.HasQuiz), Mode=OneWay, FallbackValue=Collapsed}" />
                     <rv:ReviewQuestionControl x:Name="Question"
                                               DataContext="{x:Bind ViewModel.SelectedItem.Question, Mode=OneWay, FallbackValue={x:Null}}"
                                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.NeedsQuestion), Mode=OneWay, FallbackValue=Collapsed}" />
+                    <Button Content="Next question"
+                            Command="{x:Bind ViewModel.SelectedItem.Quiz.NextCommand, Mode=OneWay, FallbackValue={x:Null}}"
+                            Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.Quiz.CanGoNext), Mode=OneWay, FallbackValue=Collapsed}" />
                     <CheckBox x:Name="ReviewedCheckBox"
                               Content="I've reviewed this file"
                               IsChecked="{x:Bind ViewModel.SelectedItem.IsReviewed, Mode=TwoWay, FallbackValue=False}"
@@ -107,7 +114,7 @@
                     <TextBlock Text="{x:Bind ViewModel.SelectedItem.CanTickReason, Mode=OneWay}"
                                FontSize="12" Opacity="0.7" TextWrapping="Wrap"
                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.SelectedItem.CanTickReason), Mode=OneWay, FallbackValue=Collapsed}" />
-                    <TextBlock Text="Optional: this large change is checked through the spec questions."
+                    <TextBlock Text="Optional: this large change is checked through the spec quizzes."
                                FontSize="12" Opacity="0.7" TextWrapping="Wrap"
                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.SelectedItem.IsOptional), Mode=OneWay, FallbackValue=Collapsed}" />
                 </StackPanel>

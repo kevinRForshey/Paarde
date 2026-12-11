@@ -29,6 +29,31 @@ public class ReviewPromptAndRecordTests
         Assert.DoesNotContain("### Diff", prompt);
     }
 
+    // specs/clean-flow-ui T13 (R4.6, R4.7).
+    [Fact]
+    public void EachFileHeadingSaysHowManyQuestionsToWrite()
+    {
+        var code = new ReviewInput("src/A.cs", "a\n", "b\n");
+        var spec = new ReviewInput("specs/x/requirements.md", "", "# R\n");
+
+        var prompt = Assert.Single(ReviewQuestionPrompt.Build([code, spec],
+            questionsFor: f => f == spec ? ReviewQuestionCounts.SpecDocument : ReviewQuestionCounts.CodeFile));
+
+        Assert.Contains("## File: src/A.cs — 3 questions", prompt);
+        Assert.Contains("## File: specs/x/requirements.md — 6 questions", prompt);
+        Assert.Contains("as many multiple-choice questions as its \"## File\" heading asks for", prompt);
+        Assert.Contains("## File: src/A.cs — 3 questions", Assert.Single(ReviewQuestionPrompt.Build([code])));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 3)]
+    [InlineData(6, 3)]
+    public void QuizLength_IsThreeOrWhatAShortDocumentAllows(int available, int length) =>
+        Assert.Equal(length, QuizPlan.Length(available));
+
     [Fact]
     public void BatchesStayUnderTheCap()
     {

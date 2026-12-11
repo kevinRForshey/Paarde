@@ -8,13 +8,6 @@
     <!-- The guided flow's Project step: open an existing project or start a new one, plus recent
          projects. Once a project is open the footer's big button pulses "Continue →". -->
     <UserControl.Styles>
-        <Style Selector="Border.card">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="20" />
-        </Style>
         <Style Selector="Button.choice">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
@@ -32,7 +25,7 @@
     </UserControl.Styles>
 
     <ScrollViewer>
-        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860" HorizontalAlignment="Stretch">
+        <StackPanel Classes="flow-page">
 
             <!-- specs/sdd-workflow R9.1: How Paarde works, until the first spec is finished. -->
             <Border Classes="card" Name="HowItWorksCard"

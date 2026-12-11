@@ -26,10 +26,10 @@ public partial class SpecApprovalCheckControl : UserControl
         };
     }
 
-    // "Answer to approve": bring the question into view and put focus on its answers.
+    // "Answer N questions to approve": bring the quiz into view and put focus on its answers.
     private void OnFocusRequested(object? sender, EventArgs e) =>
         Dispatcher.UIThread.Post(() =>
         {
-            this.FindControl<ReviewQuestionControl>("Question")!.FocusAnswers();
+            this.FindControl<ReviewQuizControl>("Quiz")!.FocusAnswers();
         });
 }

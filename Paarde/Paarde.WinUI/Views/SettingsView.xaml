@@ -280,7 +280,7 @@
             <StackPanel Spacing="4"
                         Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.CodeReview)}">
                 <TextBlock Text="Code review" Style="{StaticResource SectionHeaderStyle}" />
-                <TextBlock Text="Make yourself review what the agent wrote before it's applied, and answer a question about each spec document before approving it."
+                <TextBlock Text="Make yourself review what the agent wrote before it's applied, and pass a short quiz about each spec document before approving it."
                            Style="{StaticResource HintStyle}" />
                 <InfoBar Margin="0,4,0,0" Severity="Warning" IsClosable="False"
                          Title="Project review policy problem"

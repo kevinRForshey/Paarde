@@ -46,12 +46,22 @@ public sealed class ReviewPolicyProvider : IReviewPolicyProvider, IDisposable
 
     public async Task RefreshAsync()
     {
-        Local = await ReadLocalAsync();
+        // A save while the read is in flight wins: the read saw the settings from before it.
+        var version = _localVersion;
+        var local = await ReadLocalAsync();
+        if (version == _localVersion)
+        {
+            Local = local;
+        }
+
         ReloadRepo();
     }
 
+    private int _localVersion;
+
     public async Task SaveLocalAsync(ReviewPolicy policy)
     {
+        _localVersion++;
         Local = policy;
         Update();
         await _settings.SaveSettingAsync(CodeReviewSettingsKeys.Mode, ReviewPolicyFile.ModeName(policy.Mode));

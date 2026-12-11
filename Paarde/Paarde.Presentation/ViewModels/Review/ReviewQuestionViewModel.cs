@@ -15,6 +15,9 @@ public sealed partial class ReviewOptionViewModel(int index, string text) : Obse
 
     public string Text { get; } = text;
 
+    // specs/clean-flow-ui R4.11, NFR-5: "Option 1: <text>" for screen readers.
+    public string AccessibleName => $"Option {Key}: {Text}";
+
     [ObservableProperty]
     private bool _isSelected;
 }
@@ -26,14 +29,18 @@ public sealed partial class ReviewQuestionViewModel : ObservableObject
 {
     private readonly Func<bool, Task<QuestionPool>> _loadPool;
     private readonly Random _random;
+    private readonly bool _advanceManually;
     private readonly HashSet<int> _asked = [];
     private QuestionPool _pool = new([], false, null);
 
     // loadPool(refresh) gets the pool; refresh asks for a new one instead of the cached one.
-    public ReviewQuestionViewModel(Func<bool, Task<QuestionPool>> loadPool, Random? random = null)
+    // advanceManually (specs/clean-flow-ui R4.5, used by the quiz): a wrong answer keeps its question
+    // on screen, so Show lines still points at it, until AdvanceAsync draws the next one.
+    public ReviewQuestionViewModel(Func<bool, Task<QuestionPool>> loadPool, Random? random = null, bool advanceManually = false)
     {
         _loadPool = loadPool;
         _random = random ?? Random.Shared;
+        _advanceManually = advanceManually;
     }
 
     public ObservableCollection<ReviewOptionViewModel> Options { get; } = [];
@@ -53,6 +60,11 @@ public sealed partial class ReviewQuestionViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
     private bool _isPassed;
+
+    // Manual advance only: a wrong answer was graded and the question waits for AdvanceAsync.
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    private bool _isAwaitingNext;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SubmitCommand), nameof(TryAgainCommand))]
@@ -93,6 +105,9 @@ public sealed partial class ReviewQuestionViewModel : ObservableObject
 
     public QuestionSource? PassedWith { get; private set; }
 
+    // Distinct questions in the current pool, which sets a quiz's length (specs/clean-flow-ui R4.7).
+    public int PoolSize => _pool.Questions.Select(q => q.Text).Distinct(StringComparer.Ordinal).Count();
+
     // Raised when IsPassed becomes true, so the row can re-evaluate the gate.
     public event EventHandler? Passed;
 
@@ -124,13 +139,34 @@ public sealed partial class ReviewQuestionViewModel : ObservableObject
         WrongAnswers++;
         LastAnswerCorrect = false;
         Feedback = $"✗ The answer was \"{question.CorrectAnswer}\". {question.Explanation}";
+        if (_advanceManually)
+        {
+            IsAwaitingNext = true;
+            return;
+        }
+
         if (!Draw())
         {
             await LoadPoolAsync(refresh: true);
         }
     }
 
-    private bool CanSubmit() => !IsPassed && !IsLoading && Current is not null && SelectedIndex >= 0;
+    private bool CanSubmit() => !IsPassed && !IsAwaitingNext && !IsLoading && Current is not null && SelectedIndex >= 0;
+
+    // specs/clean-flow-ui T14 (R4.4, R4.5): the quiz's Next question. Draws an unasked question from
+    // the same pool, or a fresh pool once this one is used up. Single-question rows never call it.
+    public async Task AdvanceAsync()
+    {
+        IsPassed = false;
+        PassedWith = null;
+        LastAnswerCorrect = null;
+        Feedback = string.Empty;
+        IsAwaitingNext = false;
+        if (!Draw())
+        {
+            await LoadPoolAsync(refresh: true);
+        }
+    }
 
     // R3.9, R3.10: ask the LLM again, replacing a local or empty pool.
     [RelayCommand(CanExecute = nameof(CanTryAgain))]
@@ -150,7 +186,7 @@ public sealed partial class ReviewQuestionViewModel : ObservableObject
     // Picks option i (keys 1–4). Ignored once passed.
     public void Choose(int index)
     {
-        if (!IsPassed && index >= 0 && index < Options.Count)
+        if (!IsPassed && !IsAwaitingNext && index >= 0 && index < Options.Count)
         {
             SelectedIndex = index;
         }
@@ -171,6 +207,7 @@ public sealed partial class ReviewQuestionViewModel : ObservableObject
         PassedWith = null;
         LastAnswerCorrect = null;
         Feedback = string.Empty;
+        IsAwaitingNext = false;
         _asked.Clear();
         await LoadPoolAsync(refresh: false);
     }
@@ -189,6 +226,7 @@ public sealed partial class ReviewQuestionViewModel : ObservableObject
 
         _asked.Clear();
         Problem = _pool.Problem;
+        OnPropertyChanged(nameof(PoolSize));
         PoolVersion++;
         if (!Draw())
         {
