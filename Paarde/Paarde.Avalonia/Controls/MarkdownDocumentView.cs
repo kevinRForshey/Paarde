@@ -67,6 +67,12 @@ public class MarkdownDocumentView : StackPanel
                 Background = Brushes.Transparent,
                 Margin = MarginFor(block),
             };
+            if (Children.Count == 0)
+            {
+                // The first block sits at the top of its container; its heading gap would only push it down.
+                border.Margin = new Thickness(border.Margin.Left, 0, border.Margin.Right, border.Margin.Bottom);
+            }
+
             _blockBorders.Add(border);
             Children.Add(border);
         }

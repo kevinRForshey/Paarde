@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
@@ -44,9 +45,16 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             Expect(coordinator.SpecProgress == "Requirements · 1/3", $"rail text 'Requirements · 1/3', got '{coordinator.SpecProgress}'");
         });
 
-        await Checkpoint("Spec step, why this step", () =>
-            shell.FindDescendant<Expander>("WhyThisStepExpander")!.IsExpanded = true,
-            () => Expect(shell.FindDescendant<Expander>("WhyThisStepExpander")!.IsExpanded, "the expander open"));
+        // specs/clean-flow-ui R3.6: the instruction box opens in place of the old Expander.
+        await Checkpoint("Spec step, ask for changes", () => spec.Workspace!.SelectedPhase.AskForChangesCommand.Execute(null), () =>
+            Expect(shell.GetVisualDescendants().OfType<TextBox>().Any(t => t.IsEffectivelyVisible
+                && AutomationProperties.GetName(t) == "What to change"), "the What to change box"));
+        spec.Workspace!.SelectedPhase.CancelReviseCommand.Execute(null);
+
+        var why = shell.FindDescendant<Button>("WhyThisStepButton");
+        await Checkpoint("Spec step, why this step", () => why?.Flyout?.ShowAt(why), () =>
+            Expect(why?.Flyout?.IsOpen == true, "the Why this step? flyout open"));
+        why?.Flyout?.Hide();
 
         foreach (var phase in new[] { SpecPhase.Design, SpecPhase.Tasks })
         {
@@ -100,6 +108,7 @@ public class FlowPagesRenderTests(FlowRenderSession session)
 
         _checkpoint = name;
         check();
+        session.SaveScreenshot(name);
     }
 
     private string _checkpoint = "";

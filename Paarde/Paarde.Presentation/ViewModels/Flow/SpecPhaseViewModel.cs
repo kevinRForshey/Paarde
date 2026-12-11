@@ -60,7 +60,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? _lastInstruction;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove),
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusChipText), nameof(StatusChipKind), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove),
         nameof(CanUnapprove), nameof(IsMissing), nameof(IsSkipped), nameof(ShowDocument), nameof(CanEdit), nameof(CanDraft),
         nameof(CanRevise), nameof(CanSendRevision))]
     private PhaseStatus status;
@@ -74,15 +74,15 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? lockedReason;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusChipText), nameof(StatusChipKind), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove))]
     private bool needsReview;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusChipText))]
     private PhaseApproval? approval;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DocumentBlocks))]
+    [NotifyPropertyChangedFor(nameof(DocumentBlocks), nameof(DisplayBlocks))]
     private string documentText = string.Empty;
 
     [ObservableProperty]
@@ -117,6 +117,10 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanSendRevision))]
     private string reviseInstruction = string.Empty;
 
+    // specs/clean-flow-ui R3.6: the instruction box is open (Ask for changes), in place of an Expander.
+    [ObservableProperty]
+    private bool isRevising;
+
     // R4.5: why the last draft or revision produced nothing, with Try again / Write it myself.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDraftError))]
@@ -128,6 +132,20 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? proposedText;
 
     public IReadOnlyList<MarkdownBlock> DocumentBlocks => MarkdownBlockParser.Parse(DocumentText);
+
+    // specs/clean-flow-ui R3.4: what the Spec step shows. A leading "# Requirements — todo" only
+    // repeats the headline and the phase tab, so it's left out; the file keeps it.
+    public IReadOnlyList<MarkdownBlock> DisplayBlocks
+    {
+        get
+        {
+            var blocks = DocumentBlocks;
+            return blocks.Count > 0 && blocks[0] is { Kind: MarkdownBlockKind.Heading, Level: 1 } first
+                && SpecPhaseHeading.IsRedundant(Phase, _workspace.Spec.Name, string.Concat(first.Spans.Select(s => s.Text)))
+                ? [.. blocks.Skip(1)]
+                : blocks;
+        }
+    }
 
     public bool IsMissing => Status == PhaseStatus.Missing;
 
@@ -176,6 +194,27 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         PhaseStatus.Approved => ApprovedText,
         PhaseStatus.Changed => $"{ApprovedText} · changed since",
         _ => "Skipped (quick spec)",
+    };
+
+    // specs/clean-flow-ui R3.2: the short status on the phase card's chip; StatusText is its tooltip.
+    public string StatusChipText => Status switch
+    {
+        PhaseStatus.Missing => "Not written",
+        PhaseStatus.Draft => _workspace.Kind == SpecKind.SingleDocument ? "Task list" : "Draft",
+        PhaseStatus.Approved when NeedsReview => "Needs review",
+        PhaseStatus.Approved => Approval is { } a
+            ? "Approved " + a.ApprovedAt.ToLocalTime().ToString("d MMM", CultureInfo.CurrentCulture)
+            : "Approved",
+        PhaseStatus.Changed => "Changed since approval",
+        _ => "Skipped",
+    };
+
+    public StatusChipKind StatusChipKind => Status switch
+    {
+        PhaseStatus.Approved when NeedsReview => StatusChipKind.Caution,
+        PhaseStatus.Approved => StatusChipKind.Success,
+        PhaseStatus.Changed => StatusChipKind.Caution,
+        _ => StatusChipKind.Neutral,
     };
 
     public string StatusGlyph =>
@@ -237,6 +276,8 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         OnPropertyChanged(nameof(CanRevise));
         OnPropertyChanged(nameof(CanSendRevision));
         OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(StatusChipText));
+        OnPropertyChanged(nameof(StatusChipKind));
 
         if (!IsTasks)
         {
@@ -348,7 +389,24 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         if (await _workspace.DraftAsync(this, _lastInstruction))
         {
             ReviseInstruction = string.Empty;
+            IsRevising = false;
         }
+    }
+
+    [RelayCommand]
+    private void AskForChanges()
+    {
+        if (CanRevise)
+        {
+            IsRevising = true;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelRevise()
+    {
+        IsRevising = false;
+        ReviseInstruction = string.Empty;
     }
 
     // R4.5: repeats the last draft or revision.
@@ -451,4 +509,12 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     [RelayCommand]
     private void ConvertToFull() => _workspace.ConvertToFull();
+}
+
+// specs/clean-flow-ui R3.2: the colour of a phase's status chip.
+public enum StatusChipKind
+{
+    Neutral,
+    Success,
+    Caution,
 }

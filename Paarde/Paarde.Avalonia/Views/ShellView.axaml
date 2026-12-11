@@ -14,167 +14,20 @@
              x:DataType="vm:ShellViewModel">
 
     <UserControl.Styles>
-        <!-- Epic 35: flow rail and footer -->
-        <Style Selector="Border.flow-rail">
-            <Setter Property="Padding" Value="16,10" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-        </Style>
-        <Style Selector="Border.flow-footer">
-            <Setter Property="Padding" Value="16,10" />
-            <Setter Property="BorderThickness" Value="0,1,0,0" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-        </Style>
-        <Style Selector="Button.flow-step">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="6,4" />
-            <Setter Property="Opacity" Value="0.75" />
-        </Style>
-        <Style Selector="Button.flow-step.current">
-            <Setter Property="Opacity" Value="1" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-        <Style Selector="Button.flow-step.done">
-            <Setter Property="Opacity" Value="0.9" />
-        </Style>
-        <Style Selector="Button.flow-step:disabled">
-            <Setter Property="Opacity" Value="0.4" />
-        </Style>
-        <Style Selector="Border.flow-marker">
-            <Setter Property="Width" Value="24" />
-            <Setter Property="Height" Value="24" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="BorderThickness" Value="1.5" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
-        </Style>
-        <Style Selector="Border.flow-marker > TextBlock">
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="12" />
-        </Style>
-        <Style Selector="Button.flow-step.current Border.flow-marker, Button.flow-step.done Border.flow-marker">
-            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-        </Style>
-        <Style Selector="Button.flow-step.current Border.flow-marker > TextBlock, Button.flow-step.done Border.flow-marker > TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        </Style>
-        <Style Selector="Border.flow-connector">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="1.5" />
-            <Setter Property="Margin" Value="2,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-        </Style>
-        <Style Selector="Border.flow-guide">
-            <Setter Property="Padding" Value="16,12" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" />
-        </Style>
-        <Style Selector="Border.flow-loop">
-            <Setter Property="Padding" Value="10,3" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-        </Style>
-        <Style Selector="Button.flow-primary">
-            <Setter Property="MinWidth" Value="200" />
-            <Setter Property="Padding" Value="20,10" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-        <!-- No auto-advance: when a step's work is done its big button turns into "Continue →"
-             and pulses a few times to draw the eye. -->
-        <Style Selector="Button.flow-primary.pulse">
-            <Style.Animations>
-                <Animation Duration="0:0:0.9" IterationCount="4" Easing="SineEaseInOut">
-                    <KeyFrame Cue="0%">
-                        <Setter Property="ScaleTransform.ScaleX" Value="1" />
-                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
-                    </KeyFrame>
-                    <KeyFrame Cue="50%">
-                        <Setter Property="ScaleTransform.ScaleX" Value="1.06" />
-                        <Setter Property="ScaleTransform.ScaleY" Value="1.06" />
-                    </KeyFrame>
-                    <KeyFrame Cue="100%">
-                        <Setter Property="ScaleTransform.ScaleX" Value="1" />
-                        <Setter Property="ScaleTransform.ScaleY" Value="1" />
-                    </KeyFrame>
-                </Animation>
-            </Style.Animations>
-        </Style>
+        <!-- The flow rail, header and footer styles live in Styles/Flow.axaml. -->
     </UserControl.Styles>
 
     <!-- Epic 20 (specs/build-and-run F20.3, design.md "Shell placement"): the NavigationView is
          now row 1 of a 3-row grid instead of the whole control, so the Build/Run/Stop toolbar
          (row 0) and output strip (row 2) are visible no matter which page is navigated to -
          R5.1/R5.2, the one piece of the broader "wizard -> IDE" problem this epic can't defer. -->
-    <Grid RowDefinitions="Auto,*,Auto,Auto">
-        <!-- specs/sdd-workflow R8.3/R8.5: on a tools page (Explorer, Terminal, History, Settings),
-             "← Back to <step>" returns to the flow. The Build/Run toolbar shows on tools pages and
-             on the Test step only; the other flow steps keep the page to themselves. -->
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" IsVisible="{Binding FlowGuide.ShowRunTools}">
-        <Button Grid.Column="0"
-                Name="BackToFlowButton"
-                Margin="8,8,0,8"
-                HorizontalAlignment="Left"
-                Classes="accent"
-                DataContext="{Binding FlowGuide}"
-                IsVisible="{Binding ShowBackToFlow}"
-                Content="{Binding BackToFlowLabel}"
-                Command="{Binding BackToFlowCommand}"
-                ToolTip.Tip="Return to the step you were on: Project → Spec → Build → Test → Save." />
-        <Grid Grid.Column="1"
-              Name="ToolbarGrid"
-              ColumnDefinitions="*,Auto,Auto,Auto,Auto"
-              Margin="8"
-              DataContext="{Binding RunPanelViewModel}">
-            <ComboBox Grid.Column="0"
-                      ItemsSource="{Binding Configurations}"
-                      SelectedItem="{Binding SelectedConfiguration}"
-                      PlaceholderText="No run configuration found - add one on the Settings page"
-                      HorizontalAlignment="Stretch">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Name}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding BuildCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:SymbolIcon Symbol="Code" FontSize="14" />
-                    <TextBlock Text="Build" />
-                </StackPanel>
-            </Button>
-            <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding RunCommand}" Classes="accent">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:SymbolIcon Symbol="Play" FontSize="14" />
-                    <TextBlock Text="Run" />
-                </StackPanel>
-            </Button>
-            <Button Grid.Column="3" Margin="8,0,0,0" Command="{Binding StopCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:SymbolIcon Symbol="Stop" FontSize="14" />
-                    <TextBlock Text="Stop" />
-                </StackPanel>
-            </Button>
-            <ui:InfoBar Grid.Column="4"
-                        Margin="12,0,0,0"
-                        VerticalAlignment="Center"
-                        Message="{Binding StatusMessage}"
-                        Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
-                        IsClosable="False"
-                        IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-        </Grid>
-        </Grid>
+    <Grid RowDefinitions="*,Auto">
 
         <!-- UX pass: compact icon-rail pane instead of the ~320px labeled sidebar - reclaims
              width for page content (most of all, Explorer's editor) on every page. The current
              page's name is still shown via the Header binding below, and FluentAvalonia's own
              hamburger toggle still lets the pane expand temporarily to show labels. -->
-        <ui:NavigationView Grid.Row="1"
+        <ui:NavigationView Grid.Row="0"
                             x:Name="NavigationViewControl"
                             IsBackButtonVisible="True"
                             IsBackEnabled="{Binding IsBackEnabled}"
@@ -216,7 +69,7 @@
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" Margin="0,0,16,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding FlowRail.ContextText}" FontWeight="SemiBold" VerticalAlignment="Center"
                                        ToolTip.Tip="{Binding FlowCoordinator.WorkingDirectoryPath}" />
-                            <Border Width="1" Height="18" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+                            <Border Width="1" Height="18" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
                         </StackPanel>
                         <ItemsControl Grid.Column="1" ItemsSource="{Binding FlowRail.Steps}">
                             <ItemsControl.ItemsPanel>
@@ -282,20 +135,89 @@
                         Classes="flow-guide"
                         DataContext="{Binding FlowGuide}"
                         IsVisible="{Binding IsVisible}">
-                    <StackPanel Spacing="4">
+                    <!-- specs/clean-flow-ui R2.2: the same column as the page below it. -->
+                    <StackPanel Spacing="4" MaxWidth="{StaticResource FlowColumnWidth}" Margin="24,0">
                         <TextBlock Text="{Binding StepLabel}" FontSize="12" Opacity="0.7" />
                         <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding HelpText}" IsVisible="{Binding HasHelpText}" TextWrapping="Wrap" Opacity="0.8" />
-                        <Expander Name="WhyThisStepExpander"
-                                  Header="Why this step?"
-                                  Padding="12,8"
-                                  Margin="0,4,0,0"
-                                  MaxWidth="720"
-                                  HorizontalAlignment="Left">
-                            <TextBlock Text="{Binding WhyText}" TextWrapping="Wrap" />
-                        </Expander>
+                        <!-- R2.3: "Why this step?" is a small link at the end of the help line; its
+                             text opens in a flyout instead of an Expander under every headline. -->
+                        <WrapPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding HelpText}" IsVisible="{Binding HasHelpText}" TextWrapping="Wrap" Opacity="0.8"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Button Name="WhyThisStepButton"
+                                    Classes="link"
+                                    Content="Why this step?"
+                                    AutomationProperties.Name="Why this step?"
+                                    VerticalAlignment="Center">
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                        <TextBlock Text="{Binding WhyText}" TextWrapping="Wrap" MaxWidth="420"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
+
+                <!-- specs/sdd-workflow R8.3/R8.5: on a tools page (Explorer, Terminal, History, Settings),
+                     "← Back to <step>" returns to the flow. The Build/Run toolbar shows on tools pages and
+                     on the Test step only; the other flow steps keep the page to themselves. -->
+                <!-- specs/clean-flow-ui R2.4: below the page header, so the step rail stays the top of the window. -->
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" IsVisible="{Binding FlowGuide.ShowRunTools}">
+                <Button Grid.Column="0"
+                        Name="BackToFlowButton"
+                        Margin="8,8,0,8"
+                        HorizontalAlignment="Left"
+                        Classes="accent"
+                        DataContext="{Binding FlowGuide}"
+                        IsVisible="{Binding ShowBackToFlow}"
+                        Content="{Binding BackToFlowLabel}"
+                        Command="{Binding BackToFlowCommand}"
+                        ToolTip.Tip="Return to the step you were on: Project → Spec → Build → Test → Save." />
+                <Grid Grid.Column="1"
+                      Name="ToolbarGrid"
+                      ColumnDefinitions="*,Auto,Auto,Auto,Auto"
+                      Margin="8"
+                      DataContext="{Binding RunPanelViewModel}">
+                    <ComboBox Grid.Column="0"
+                              ItemsSource="{Binding Configurations}"
+                              SelectedItem="{Binding SelectedConfiguration}"
+                              PlaceholderText="No run configuration found - add one on the Settings page"
+                              HorizontalAlignment="Stretch">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding BuildCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:SymbolIcon Symbol="Code" FontSize="14" />
+                            <TextBlock Text="Build" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding RunCommand}" Classes="accent">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:SymbolIcon Symbol="Play" FontSize="14" />
+                            <TextBlock Text="Run" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="3" Margin="8,0,0,0" Command="{Binding StopCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:SymbolIcon Symbol="Stop" FontSize="14" />
+                            <TextBlock Text="Stop" />
+                        </StackPanel>
+                    </Button>
+                    <ui:InfoBar Grid.Column="4"
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Center"
+                                Message="{Binding StatusMessage}"
+                                Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
+                                IsClosable="False"
+                                IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                </Grid>
+                </Grid>
 
                 <Border DockPanel.Dock="Bottom"
                         Classes="flow-footer"
@@ -317,6 +239,88 @@
                     </Grid>
                 </Border>
 
+                <!-- specs/ide-workbench-shell R1: Epic 20/21's single Build/Run strip is now a four-tab
+                     dock (Build, Run, Problems, Terminal) inside the same Expander - one shared
+                     IsExpanded still covers the whole dock (design.md's decision against per-tab
+                     expand/collapse state). InputReceived/Resized/the tab<->ActiveTabKey sync are wired
+                     in code-behind (ShellView.axaml.cs), same reasoning Epic 20/21 already established for
+                     reaching past a property into RunPanelViewModel's/TerminalViewModel's PTY services. -->
+                <!-- MaxHeight caps how much of the window the dock can claim when expanded; the
+                     terminal's own natural size is a standard 80x24 grid, so this is what decides how
+                     many rows are actually usable (~22 at FontSize 14). FontSize is set here rather than
+                     left to the control's default so legibility is tunable without a recompile. -->
+                <Panel DockPanel.Dock="Bottom" IsVisible="{Binding FlowGuide.ShowRunTools}">
+                <Expander
+                          Margin="8,0,8,8"
+                          Header="Output"
+                          MaxHeight="360"
+                          DataContext="{Binding WorkbenchDockViewModel}"
+                          IsExpanded="{Binding IsExpanded}">
+                    <TabControl Name="DockTabControl">
+                        <TabItem Header="Build">
+                            <controls:TerminalControl FontSize="14" Buffer="{Binding RunPanelViewModel.BuildOutputBuffer}" />
+                        </TabItem>
+                        <TabItem Header="Run">
+                            <controls:TerminalControl Name="OutputTerminal"
+                                                      FontSize="14"
+                                                      Buffer="{Binding RunPanelViewModel.RunOutputBuffer}" />
+                        </TabItem>
+                        <TabItem Header="Problems">
+                            <ListBox Name="ProblemsList">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="pvm:ProblemRow">
+                                        <TextBlock Text="{Binding Summary}" ToolTip.Tip="{Binding FilePath}" FontFamily="Cascadia Mono,Consolas,monospace" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </TabItem>
+                        <TabItem Header="Terminal">
+                            <!-- Same content TerminalView.axaml has, bound to the shared
+                                 WorkbenchDockViewModel.TerminalViewModel instance - InputReceived/Resized
+                                 wired in code-behind the same way as OutputTerminal above. -->
+                            <Grid Margin="0,8,0,0" RowDefinitions="Auto,*,Auto" DataContext="{Binding TerminalViewModel}">
+                                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto">
+                                    <TextBox Grid.Column="0"
+                                              Text="{Binding CommandText}"
+                                              Watermark="Type a command to run in the current working directory..."
+                                              FontFamily="Cascadia Mono,Consolas,monospace"
+                                              KeyDown="OnDockCommandTextBoxKeyDown" />
+                                    <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding RunCommandCommand}" Classes="accent">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ui:SymbolIcon Symbol="Play" FontSize="14" />
+                                            <TextBlock Text="Run" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding CancelCommandCommand}" IsVisible="{Binding IsRunning}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ui:SymbolIcon Symbol="Stop" FontSize="14" />
+                                            <TextBlock Text="Cancel" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="3" Margin="8,0,0,0" Command="{Binding ClearOutputCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ui:SymbolIcon Symbol="Clear" FontSize="14" />
+                                            <TextBlock Text="Clear" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                                <controls:TerminalControl Name="DockTerminal"
+                                                          Grid.Row="1"
+                                                          Margin="0,8,0,0"
+                                                          FontSize="14"
+                                                          Buffer="{Binding OutputBuffer}" />
+                                <ui:InfoBar Grid.Row="2"
+                                            Margin="0,4,0,0"
+                                            Message="{Binding StatusMessage}"
+                                            Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
+                                            IsClosable="False"
+                                            IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                            </Grid>
+                        </TabItem>
+                    </TabControl>
+                </Expander>
+                </Panel>
+
                 <ui:Frame x:Name="NavigationFrame" />
             </DockPanel>
         </ui:NavigationView>
@@ -327,7 +331,7 @@
              the same "no X server to verify caret-relative placement against" reason Epic 14's
              own remark already gives. -->
         <Popup Name="QuickOpenPopup"
-               Grid.Row="1"
+               Grid.Row="0"
                PlacementTarget="NavigationFrame"
                Placement="Center"
                IsLightDismissEnabled="True"
@@ -355,7 +359,7 @@
              entries (PaletteCommand.IsEnabled) stay in the list rather than being filtered out,
              per R2.4. -->
         <Popup Name="CommandPalettePopup"
-               Grid.Row="1"
+               Grid.Row="0"
                PlacementTarget="NavigationFrame"
                Placement="Center"
                IsLightDismissEnabled="True"
@@ -387,7 +391,7 @@
              CommandPalettePopup above, reachable via Ctrl+Shift+O regardless of the currently
              navigated page. -->
         <Popup Name="SymbolQuickPickPopup"
-               Grid.Row="1"
+               Grid.Row="0"
                PlacementTarget="NavigationFrame"
                Placement="Center"
                IsLightDismissEnabled="True"
@@ -417,95 +421,14 @@
             </Border>
         </Popup>
 
-        <!-- specs/ide-workbench-shell R1: Epic 20/21's single Build/Run strip is now a four-tab
-             dock (Build, Run, Problems, Terminal) inside the same Expander - one shared
-             IsExpanded still covers the whole dock (design.md's decision against per-tab
-             expand/collapse state). InputReceived/Resized/the tab<->ActiveTabKey sync are wired
-             in code-behind (ShellView.axaml.cs), same reasoning Epic 20/21 already established for
-             reaching past a property into RunPanelViewModel's/TerminalViewModel's PTY services. -->
-        <!-- MaxHeight caps how much of the window the dock can claim when expanded; the
-             terminal's own natural size is a standard 80x24 grid, so this is what decides how
-             many rows are actually usable (~22 at FontSize 14). FontSize is set here rather than
-             left to the control's default so legibility is tunable without a recompile. -->
-        <Panel Grid.Row="2" IsVisible="{Binding FlowGuide.ShowRunTools}">
-        <Expander
-                  Margin="8,0,8,8"
-                  Header="Output"
-                  MaxHeight="360"
-                  DataContext="{Binding WorkbenchDockViewModel}"
-                  IsExpanded="{Binding IsExpanded}">
-            <TabControl Name="DockTabControl">
-                <TabItem Header="Build">
-                    <controls:TerminalControl FontSize="14" Buffer="{Binding RunPanelViewModel.BuildOutputBuffer}" />
-                </TabItem>
-                <TabItem Header="Run">
-                    <controls:TerminalControl Name="OutputTerminal"
-                                              FontSize="14"
-                                              Buffer="{Binding RunPanelViewModel.RunOutputBuffer}" />
-                </TabItem>
-                <TabItem Header="Problems">
-                    <ListBox Name="ProblemsList">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="pvm:ProblemRow">
-                                <TextBlock Text="{Binding Summary}" ToolTip.Tip="{Binding FilePath}" FontFamily="Cascadia Mono,Consolas,monospace" />
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </TabItem>
-                <TabItem Header="Terminal">
-                    <!-- Same content TerminalView.axaml has, bound to the shared
-                         WorkbenchDockViewModel.TerminalViewModel instance - InputReceived/Resized
-                         wired in code-behind the same way as OutputTerminal above. -->
-                    <Grid Margin="0,8,0,0" RowDefinitions="Auto,*,Auto" DataContext="{Binding TerminalViewModel}">
-                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto">
-                            <TextBox Grid.Column="0"
-                                      Text="{Binding CommandText}"
-                                      Watermark="Type a command to run in the current working directory..."
-                                      FontFamily="Cascadia Mono,Consolas,monospace"
-                                      KeyDown="OnDockCommandTextBoxKeyDown" />
-                            <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding RunCommandCommand}" Classes="accent">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ui:SymbolIcon Symbol="Play" FontSize="14" />
-                                    <TextBlock Text="Run" />
-                                </StackPanel>
-                            </Button>
-                            <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding CancelCommandCommand}" IsVisible="{Binding IsRunning}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ui:SymbolIcon Symbol="Stop" FontSize="14" />
-                                    <TextBlock Text="Cancel" />
-                                </StackPanel>
-                            </Button>
-                            <Button Grid.Column="3" Margin="8,0,0,0" Command="{Binding ClearOutputCommand}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ui:SymbolIcon Symbol="Clear" FontSize="14" />
-                                    <TextBlock Text="Clear" />
-                                </StackPanel>
-                            </Button>
-                        </Grid>
-                        <controls:TerminalControl Name="DockTerminal"
-                                                  Grid.Row="1"
-                                                  Margin="0,8,0,0"
-                                                  FontSize="14"
-                                                  Buffer="{Binding OutputBuffer}" />
-                        <ui:InfoBar Grid.Row="2"
-                                    Margin="0,4,0,0"
-                                    Message="{Binding StatusMessage}"
-                                    Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
-                                    IsClosable="False"
-                                    IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-                    </Grid>
-                </TabItem>
-            </TabControl>
-        </Expander>
-        </Panel>
 
         <!-- specs/ide-workbench-shell, R3: a thin status bar anchored below everything else -
              git branch/dirty count, the active run configuration, per-language LSP state, and
              (only when a CodeEditor has focus) the caret's line:column. -->
-        <Panel Grid.Row="3" IsVisible="{Binding FlowGuide.IsNotInFlow}">
+        <Panel Grid.Row="1" IsVisible="{Binding FlowGuide.IsNotInFlow}">
         <Border Padding="8,4"
                 BorderThickness="0,1,0,0"
-                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 DataContext="{Binding StatusBarViewModel}">
             <StackPanel Orientation="Horizontal" Spacing="16">
                 <TextBlock Text="{Binding GitBranchName}" IsVisible="{Binding GitBranchName, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />

@@ -31,6 +31,23 @@ public class SpecWorkspaceViewModelTests : IDisposable
 
     private static Task Approve(SpecPhaseViewModel phase) => phase.ApproveCommand.ExecuteAsync(null);
 
+    // specs/clean-flow-ui T10 (R3.4).
+    [Theory]
+    [InlineData("# Requirements — todo\n### R1 — List\n", 1)]
+    [InlineData("# Requirements\n### R1 — List\n", 1)]
+    [InlineData("# Requirements — Todo list v2\n### R1 — List\n", 2)]
+    [InlineData("### R1 — List\n", 1)]
+    public void DisplayBlocks_LeaveOutALeadingHeadingThatOnlyNamesThePhase(string text, int shown)
+    {
+        Write(SpecPhase.Requirements, text);
+        using var ws = Open();
+        var req = ws[SpecPhase.Requirements];
+
+        Assert.Equal(shown, req.DisplayBlocks.Count);
+        Assert.Equal("R1 — List", req.DisplayBlocks[^1].Spans[0].Text);
+        Assert.Equal(text, File.ReadAllText(Spec.PathFor(SpecPhase.Requirements)!));
+    }
+
     [Fact]
     public async Task ApprovingWritesSpecJsonAndUnlocksTheNextPhase()
     {
@@ -44,6 +61,8 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.Equal("●", req.StatusGlyph);
         Assert.Equal("Requirements, draft", req.AccessibleName);
         Assert.Equal("Draft – not approved yet", req.StatusText);
+        Assert.Equal("Draft", req.StatusChipText);
+        Assert.Equal(StatusChipKind.Neutral, req.StatusChipKind);
         Assert.True(req.CanApprove);
         Assert.False(req.CanUnapprove);
         Assert.True(ws[SpecPhase.Design].IsLocked);
@@ -60,6 +79,9 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.Equal("✓", req.StatusGlyph);
         Assert.Equal("Requirements, approved", req.AccessibleName);
         Assert.StartsWith("Approved ", req.StatusText);
+        Assert.Equal("Approved " + Now.ToLocalTime().ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture), req.StatusChipText);
+        Assert.Equal(StatusChipKind.Success, req.StatusChipKind);
+        Assert.Equal("Not written", ws[SpecPhase.Design].StatusChipText);
         Assert.False(ws[SpecPhase.Design].IsLocked);
         Assert.True(ws[SpecPhase.Design].IsMissing);
         Assert.Equal("○", ws[SpecPhase.Design].StatusGlyph);
@@ -98,6 +120,8 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.Equal("!", ws[SpecPhase.Design].StatusGlyph);
         Assert.EndsWith("changed since", ws[SpecPhase.Design].StatusText);
         Assert.Equal("Design, changed since approval", ws[SpecPhase.Design].AccessibleName);
+        Assert.Equal("Changed since approval", ws[SpecPhase.Design].StatusChipText);
+        Assert.Equal(StatusChipKind.Caution, ws[SpecPhase.Design].StatusChipKind);
 
         _dialog.ConfirmResultToReturn = false;
         Assert.False(await ws.ApproveAsync(SpecPhase.Tasks));

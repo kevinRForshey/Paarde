@@ -9,13 +9,6 @@
 
     <!-- Epic 35 R6: the last step - branch, changes, diff, commit message, push, finish. -->
     <UserControl.Styles>
-        <Style Selector="Border.card">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="12" />
-        </Style>
         <Style Selector="TextBlock.status-letter">
             <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,monospace" />
             <Setter Property="Width" Value="18" />
@@ -56,7 +49,7 @@
         <!-- Repository -->
         <Grid Margin="24,16" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding ShowRepository}">
             <!-- The save card: what changed, a drafted message, and the footer's "Save N files". -->
-            <Border Grid.Row="0" Classes="card" Padding="20" IsVisible="{Binding ShowSaveCard}" MaxWidth="860" HorizontalAlignment="Stretch">
+            <Border Grid.Row="0" Classes="card" Padding="20" IsVisible="{Binding ShowSaveCard}" MaxWidth="{StaticResource FlowColumnWidth}" HorizontalAlignment="Stretch">
                 <StackPanel Spacing="10">
                     <TextBlock Text="{Binding ChangesSummary}" FontSize="16" TextWrapping="Wrap" />
                     <TextBlock Text="Describe what changed. We drafted this from the spec; edit it if you like." Opacity="0.75" TextWrapping="Wrap" />
@@ -84,7 +77,7 @@
             </StackPanel>
 
             <!-- Branch bar -->
-            <Border Grid.Row="2" Classes="card" Margin="0,12,0,0" IsVisible="{Binding ShowDetails}">
+            <Border Grid.Row="2" Classes="card" Padding="12" Margin="0,12,0,0" IsVisible="{Binding ShowDetails}">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <StackPanel Grid.Column="0" Spacing="2">
                         <TextBlock Text="{Binding BranchName}" FontSize="16" FontWeight="SemiBold" />
@@ -147,7 +140,7 @@
                 </Grid>
 
                 <!-- Diff -->
-                <Border Grid.Column="2" Classes="card">
+                <Border Grid.Column="2" Classes="card" Padding="12">
                     <Grid RowDefinitions="Auto,*">
                         <TextBlock Text="{Binding DiffHeader}" FontWeight="SemiBold" Margin="4,0,0,8" />
                         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto">

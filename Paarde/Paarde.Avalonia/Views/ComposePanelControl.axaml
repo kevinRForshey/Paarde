@@ -82,8 +82,8 @@
             <!-- T14.2.3: suggestions are never auto-attached - double-tap accepts one (removing it
                  from this list), "Dismiss" clears the rest without attaching anything. -->
             <Border IsVisible="{Binding HasSuggestedRelevantFiles}"
-                    Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
-                    BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     Padding="8">
                 <StackPanel Spacing="4">
@@ -125,8 +125,8 @@
                    Placement="Bottom"
                    IsLightDismissEnabled="True"
                    IsOpen="{Binding HasMentionSuggestions}">
-                <Border Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         MaxHeight="160"
                         MinWidth="240">
