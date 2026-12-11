@@ -78,6 +78,9 @@ public sealed partial class FlowRailStepViewModel : ObservableObject
     private bool isBlocked;
 
     [ObservableProperty]
+    private bool isWaiting;
+
+    [ObservableProperty]
     private string toolTip = string.Empty;
 
     [ObservableProperty]
@@ -115,15 +118,20 @@ public sealed partial class FlowRailStepViewModel : ObservableObject
         IsCurrent = State == StepState.Current;
         IsDone = State == StepState.Done || (_coordinator.IsStepDone(Step) && IsCurrent);
         IsBlocked = State == StepState.Blocked;
+        IsWaiting = State == StepState.Waiting;
         SubText = Step == FlowStep.Spec ? _coordinator.SpecProgress ?? string.Empty : string.Empty;
-        Marker = IsDone && !IsCurrent ? "✓" : Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Marker = IsDone && !IsCurrent ? "✓" : IsWaiting ? "◷" : Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         ToolTip = State switch
         {
             StepState.Blocked => $"{Title}: {_coordinator.GetBlockedReason(Step)}",
+            StepState.Waiting => $"{Title}: {LowerFirst(_coordinator.BuildWaitingReason)}",
             StepState.Done => $"{Title}: done",
             StepState.Current => $"{Title}: you are here",
             _ => $"Go to {Title}",
         };
         GoCommand.NotifyCanExecuteChanged();
     }
+
+    private static string LowerFirst(string? text) =>
+        string.IsNullOrEmpty(text) ? string.Empty : char.ToLowerInvariant(text[0]) + text[1..].TrimEnd('.');
 }

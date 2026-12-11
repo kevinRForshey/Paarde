@@ -40,6 +40,9 @@ public class FakeFlowSpecSource : IFlowSpecSource
 
     public string? BuildBlockedReason { get; set; }
 
+    // The gate's suggested phase, which is its BlockingPhase while CanBuild is false.
+    public SpecPhase SuggestedPhase { get; set; } = SpecPhase.Tasks;
+
     public string? RequirementsText { get; set; }
 
     public string? DesignText { get; set; }
@@ -55,7 +58,7 @@ public class FakeFlowSpecSource : IFlowSpecSource
 
         var spec = SpecFolder.ForFolder("/repo/specs/demo");
         var phases = Enum.GetValues<SpecPhase>().Select(p => new PhaseState(p, PhaseStatus.Approved, false, null, false, null)).ToList();
-        var gate = new GateResult(SpecKind.Full, phases, SpecPhase.Tasks, CanBuild, BuildBlockedReason, Tasks.Count, Tasks.Count + Done.Count);
+        var gate = new GateResult(SpecKind.Full, phases, SuggestedPhase, CanBuild, BuildBlockedReason, Tasks.Count, Tasks.Count + Done.Count);
         return new SpecBuildContext(spec, gate, Tasks.ToList(), RequirementsText, DesignText);
     }
 
@@ -74,9 +77,29 @@ public class FakeFlowSpecSource : IFlowSpecSource
             Open.Remove(task.Title);
             Done.Add(task.Title);
             MarkedDone.Add(task.Id);
+            _doneTasks.Add(task);
         }
 
         return Task.FromResult(tasks.Count);
+    }
+
+    public List<string> MarkedOpen { get; } = new();
+
+    private readonly List<BuildTask> _doneTasks = new();
+
+    public Task<int> MarkTasksOpenAsync(IReadOnlyList<string> ids)
+    {
+        var reopened = ids.Where(id => MarkedDone.Remove(id)).ToList();
+        MarkedOpen.AddRange(reopened);
+        foreach (var task in _doneTasks.Where(t => reopened.Contains(t.Id)).Reverse().ToList())
+        {
+            _doneTasks.Remove(task);
+            Done.Remove(task.Title);
+            Open.Insert(0, task.Title);
+            Tasks.Insert(0, task);
+        }
+
+        return Task.FromResult(reopened.Count);
     }
 }
 

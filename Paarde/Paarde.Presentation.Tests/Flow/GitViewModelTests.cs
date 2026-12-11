@@ -40,7 +40,7 @@ public class GitViewModelTests
         await vm.RefreshAsync();
 
         Assert.True(vm.IsNotRepository);
-        Assert.Equal("Set up git", vm.FlowPrimaryLabel);
+        Assert.Equal("Initialize a git repository", vm.FlowPrimaryLabel);
 
         _git.State = Repo("main");
         await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)vm.FlowPrimaryCommand!).ExecuteAsync(null);

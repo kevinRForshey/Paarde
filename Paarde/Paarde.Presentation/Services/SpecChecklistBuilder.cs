@@ -20,15 +20,16 @@ public static class SpecChecklistBuilder
                 {
                     var done = child.Status == SpecItemStatus.Done;
                     var isLeafTask = child.HasOwnCheckbox && child.CheckableItems().Count() == 1;
+                    var references = report?.ReferencesOf(child) ?? [];
                     rows.Add(new SpecChecklistRow(
-                        child.Title,
+                        references.Count > 0 ? SpecBuildContext.WithoutReferences(child.Title) : child.Title,
                         child.HasOwnCheckbox,
                         done,
                         child.IsHeading && !child.HasOwnCheckbox,
                         depth,
                         highlightOpen && isLeafTask && !done)
                     {
-                        References = report?.ReferencesOf(child) ?? [],
+                        References = references,
                     });
                 }
 

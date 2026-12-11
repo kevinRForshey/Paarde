@@ -156,8 +156,11 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
 
     private readonly CodeReviewViewModel? _codeReview;
 
-    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, CodeReviewViewModel? codeReview = null, ILogger<GitViewModel>? logger = null, IPromptLauncher? promptLauncher = null)
+    private readonly IFlowUndoService? _undo;
+
+    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, CodeReviewViewModel? codeReview = null, ILogger<GitViewModel>? logger = null, IPromptLauncher? promptLauncher = null, IFlowUndoService? undo = null)
     {
+        _undo = undo;
         _codeReview = codeReview;
         _logger = logger ?? NullLogger<GitViewModel>.Instance;
         _git = git;
@@ -273,6 +276,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         if (result?.Succeeded == true)
         {
             _codeReview?.MarkCommitted();
+            _undo?.Clear(); // specs/ease-of-use R3.5: committed work is undone with git, not here.
             _committedThisFlow = true;
             _lastTemplate = string.Empty;
             CommitMessage = string.Empty;
@@ -308,6 +312,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         if (result?.Succeeded == true)
         {
             _codeReview?.MarkCommitted();
+            _undo?.Clear(); // specs/ease-of-use R3.5: committed work is undone with git, not here.
             _committedThisFlow = true;
             _lastTemplate = string.Empty;
             CommitMessage = string.Empty;
@@ -564,7 +569,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         }
         else if (!IsRepository)
         {
-            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Set up git", InitRepositoryCommand);
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Initialize a git repository", InitRepositoryCommand);
             FlowInstruction = "This project isn't using git yet.";
             FlowHelp = "Git keeps a history of your work, so you can always go back to an earlier version.";
         }

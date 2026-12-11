@@ -62,17 +62,50 @@ public class SpecStepViewModelTests : IDisposable
         var tutorial = new TutorialViewModel(_results, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
         var spec = new SpecTodoViewModel(new FakeSpecFileService(), () => new FakeSpecFileWatcher(), _settings, _workingDirectory, new FakeFilePickerService(), new FakeFolderPickerService(), _dialog, _navigation, new FakeUiDispatcher());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
-        var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results);
+        _navigator = new SpecStepNavigator(coordinator);
+        var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results, specNavigator: _navigator);
         var quickRun = withQuickRun
             ? new QuickRunViewModel(coordinator, new PromptQuickRunAgent(prompt, _results), new FakeApplyOrchestrationService(), new FakeBuildTestRunner(), new FakeGitService(), _settings)
             : null;
-        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks, quickRun: quickRun);
+        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks, quickRun: quickRun, navigator: _navigator);
         if (workingDirectory)
         {
             _workingDirectory.SetCurrent(_root);
         }
 
         return new Harness(sut, coordinator, spec, prompt, build);
+    }
+
+    private SpecStepNavigator? _navigator;
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++)
+        {
+            await Task.Delay(10);
+        }
+    }
+
+    // specs/ease-of-use T9 (R4.2): "Open the design →" on a blocked Build lands on that phase,
+    // after the refresh that navigating to the Spec step starts.
+    [Fact]
+    public async Task ShowPhase_FromBuild_SelectsThatPhase()
+    {
+        var folder = Path.Combine(_root, "specs", "todo");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "requirements.md"), "# R\n### R1 — List\n- **R1.1** Show items.\n");
+        File.WriteAllText(Path.Combine(folder, "tasks.md"), "# Tasks\n- [ ] T1 Show _(R1.1)_\n");
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+        var ws = h.Sut.Workspace!;
+        ws.SelectedPhase = ws[SpecPhase.Tasks];
+
+        // Design, not the suggested Requirements, so a refresh that resets the pick can't pass this.
+        _navigator!.ShowPhase(SpecPhase.Design);
+        h.Sut.OnNavigatedTo(null!);
+        await WaitUntilAsync(() => h.Sut.Workspace?.SelectedPhase.Phase == SpecPhase.Design);
+
+        Assert.Equal(SpecPhase.Design, h.Sut.Workspace!.SelectedPhase.Phase);
     }
 
     // specs/quick-run T5: the Quick prompt card replaces the picker and workspace while it's open,
@@ -230,6 +263,8 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal("Requirements ● · Design ○ · Tasks ● 0/1", h.Sut.SelectedSpec?.Summary);
         Assert.Equal(SpecPhase.Requirements, ws.SelectedPhase.Phase);
         Assert.Equal("Requirements · 1/3", h.Coordinator.SpecProgress);
+        // specs/ease-of-use T8 (R4.1): the rail names the real blocker, not the gate's "design".
+        Assert.Equal(SpecGate.ApproveRequirementsFirst, h.Coordinator.BuildWaitingReason);
         Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
         Assert.Equal(FlowGuidance.PhasePurpose(SpecPhase.Requirements), h.Sut.FlowHelp);
 
@@ -242,10 +277,14 @@ public class SpecStepViewModelTests : IDisposable
         ws.SelectedPhase = ws[SpecPhase.Tasks];
 
         Assert.Equal("Tasks 0/1", h.Coordinator.SpecProgress);
+        Assert.Equal(SpecGate.ApproveDesignFirst, h.Coordinator.BuildWaitingReason);
         Assert.Equal("The tasks for todo have to wait.", h.Sut.FlowInstruction);
-        Assert.Equal("Approve the tasks ✓", h.Sut.FlowPrimaryLabel);
-        Assert.Null(h.Sut.FlowPrimaryCommand);
+        // specs/ease-of-use R9.4: a locked phase offers the phase that unblocks it, not a dead Approve.
+        Assert.Equal("Open the design →", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.FlowPrimaryIsNavigationOnly);
         Assert.Equal(SpecGate.ApproveDesignFirst, h.Sut.FlowHelp);
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+        Assert.Same(ws[SpecPhase.Design], ws.SelectedPhase);
 
         // The agent writes nothing (FakeLlmRunner returns no files): Try again, or write it.
         ws.SelectedPhase = ws[SpecPhase.Requirements];

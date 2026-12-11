@@ -179,6 +179,28 @@ public class FlowCoordinatorTests
         Assert.Equal("Next: Commit in Git →", footer.PrimaryLabel);
     }
 
+    // specs/ease-of-use R9.4: a primary with a label but no command shows as disabled.
+    [Fact]
+    public void Footer_PrimaryWithoutACommand_IsDisabled()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var footer = new FlowFooterViewModel(coordinator);
+        var vm = new object();
+        var page = new StubPage(FlowStep.Spec) { FlowPrimaryLabel = "Approve the tasks ✓" };
+        _adapters.Pages[vm] = page;
+
+        coordinator.SetActivePage(vm);
+
+        Assert.True(footer.HasPrimary);
+        Assert.False(footer.IsPrimaryEnabled);
+
+        page.FlowPrimaryCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { });
+        page.FlowPrimaryLabel = "Open the design →";
+
+        Assert.True(footer.IsPrimaryEnabled);
+    }
+
     [Fact]
     public void Guide_ShowsStepLabelAndDefaultHeadline_HiddenWithoutAFlowPage()
     {
@@ -416,6 +438,42 @@ public class FlowCoordinatorTests
 
         coordinator.SetSpecProgress(null);
         Assert.False(rail.Steps[1].HasSubText);
+    }
+
+    // specs/ease-of-use T8 (R4.1, R4.4): Build waits on the spec. Clickable, muted, with the reason;
+    // Test and Save never wait.
+    [Fact]
+    public void Rail_BuildWaitsOnTheSpec_ButStaysClickable()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var rail = new FlowRailViewModel(coordinator);
+        var build = rail.Steps[(int)FlowStep.Implement];
+
+        coordinator.SetBuildWaitingReason("Approve the design first.");
+
+        Assert.Equal(StepState.Waiting, coordinator.GetStepState(FlowStep.Implement));
+        Assert.Null(coordinator.GetBlockedReason(FlowStep.Implement));
+        Assert.True(build.IsWaiting);
+        Assert.Equal("Build: approve the design first", build.ToolTip);
+        Assert.Equal("◷", build.Marker);
+        Assert.True(build.GoCommand.CanExecute(null));
+        Assert.Equal(StepState.Upcoming, coordinator.GetStepState(FlowStep.Test));
+        Assert.Equal(StepState.Upcoming, coordinator.GetStepState(FlowStep.Git));
+
+        coordinator.SetBuildWaitingReason(null);
+        Assert.False(build.IsWaiting);
+        Assert.Equal("Go to Build", build.ToolTip);
+    }
+
+    [Fact]
+    public void Rail_WithoutAProject_BuildIsBlockedNotWaiting()
+    {
+        var coordinator = Create();
+
+        coordinator.SetBuildWaitingReason("Choose or start a spec first.");
+
+        Assert.Equal(StepState.Blocked, coordinator.GetStepState(FlowStep.Implement));
     }
 
     // T28 (R9.2): the header's "Why this step?" follows the page's step.

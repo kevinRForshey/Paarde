@@ -290,6 +290,7 @@
                                 Style="{StaticResource AccentButtonStyle}"
                                 Content="{x:Bind ViewModel.FlowFooter.PrimaryLabel, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.FlowFooter.PrimaryCommand, Mode=OneWay}"
+                                IsEnabled="{x:Bind ViewModel.FlowFooter.IsPrimaryEnabled, Mode=OneWay}"
                                 Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowFooter.HasPrimary), Mode=OneWay}"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.FlowFooter.Status, Mode=OneWay}">
                             <Button.RenderTransform>

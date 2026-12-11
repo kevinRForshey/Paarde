@@ -24,6 +24,10 @@ public interface IFlowSpecSource
 
     // R6.4: ticks the tasks with these IDs and saves the task list. Returns how many were ticked.
     Task<int> MarkTasksDoneAsync(IReadOnlyList<string> ids);
+
+    // specs/ease-of-use R3.3: the mirror of MarkTasksDoneAsync, for Undo. Unticks the done tasks with
+    // these IDs and saves; returns how many were unticked.
+    Task<int> MarkTasksOpenAsync(IReadOnlyList<string> ids);
 }
 
 public static class FlowSpecSourceExtensions

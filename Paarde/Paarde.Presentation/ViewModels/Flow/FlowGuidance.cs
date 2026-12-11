@@ -45,6 +45,18 @@ public static class FlowGuidance
 
     // R9.4: the rail's line under Spec. "Design · 2/3" while the earlier phases are open,
     // "Tasks 3/8" (done of total) on the task list; null with no spec open.
+    // specs/ease-of-use R4.1, R4.3: why Build is waiting, for the rail. Null when it can run, or
+    // when every task is done (then there's nothing to wait for, just nothing left to build).
+    public static string? BuildWaitingReason(GateResult? gate) => gate switch
+    {
+        null => "Choose or start a spec first.",
+        { BlockingPhase: null } => null,
+        // The gate's own reason names the phase right before Tasks; the rail names the real blocker.
+        { BlockingPhase: SpecPhase.Requirements } => SpecGate.ApproveRequirementsFirst,
+        { BlockingPhase: SpecPhase.Design } => SpecGate.ApproveDesignFirst,
+        _ => gate.BuildBlockedReason,
+    };
+
     public static string? SpecRailText(SpecWorkspaceViewModel? workspace)
     {
         if (workspace is null)

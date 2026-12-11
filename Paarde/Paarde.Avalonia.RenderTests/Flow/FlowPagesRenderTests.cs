@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
@@ -63,6 +64,30 @@ public class FlowPagesRenderTests(FlowRenderSession session)
                 () => Expect<SpecStepView>("the Spec page"));
         }
 
+        // specs/ease-of-use T1–T3 (R9.1–R9.4): at 1000 px every phase tab fits, task rows show the
+        // reference as a chip only, and the locked Tasks phase offers the first unapproved phase.
+        var narrow = (Window)shell.GetVisualRoot()!;
+        await Checkpoint("Spec step, tasks locked at 1000 px", () => narrow.Width = 1000, () =>
+        {
+            var phases = shell.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.Classes.Contains("phase") && b.IsEffectivelyVisible).ToList();
+            Expect(phases.Count == 3, $"three phase tabs, got {phases.Count}");
+            var page = shell.GetVisualDescendants().OfType<SpecStepView>().First();
+            foreach (var button in phases)
+            {
+                var right = button.TranslatePoint(new Point(button.Bounds.Width, 0), page)?.X ?? double.MaxValue;
+                Expect(right <= page.Bounds.Width && button.Bounds.Width >= button.DesiredSize.Width - 1,
+                    $"phase tab '{button.Content}' not clipped");
+            }
+
+            Expect(!shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text?.Contains("_(R1.1)_") == true),
+                "no raw _(R1.1)_ suffix in task rows");
+            Expect(spec.FlowPrimaryLabel == "Open the requirements →", $"footer 'Open the requirements →', got '{spec.FlowPrimaryLabel}'");
+            var primary = shell.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("flow-primary"));
+            Expect(primary?.IsEffectivelyEnabled == true, "the footer primary enabled");
+        });
+        narrow.Width = 1400;
+
         // specs/clean-flow-ui T20 (R4.10): with review enforced, the quiz card sits beside the
         // document from 1200 px and above it below that.
         var window = (Window)shell.GetVisualRoot()!;
@@ -111,7 +136,16 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             spec.CancelNewSpecCommand.Execute(null);
             App.GetService<BuildStepViewModel>().PrepareFromSpec();
             coordinator.GoTo(FlowStep.Implement);
-        }, () => Expect<BuildStepView>("the Build page"));
+        }, () =>
+        {
+            Expect<BuildStepView>("the Build page");
+            // specs/ease-of-use T8, T9 (R4.1, R4.2): the requirements aren't approved, so Build
+            // waits on them and its primary goes straight there.
+            var build = App.GetService<BuildStepViewModel>();
+            Expect(build.FlowPrimaryLabel == "Open the requirements →", $"footer 'Open the requirements →', got '{build.FlowPrimaryLabel}'");
+            Expect(coordinator.BuildWaitingReason == SpecGate.ApproveRequirementsFirst, $"Build waiting on the requirements, got '{coordinator.BuildWaitingReason}'");
+            Expect(build.FlowHelp == SpecGate.ApproveRequirementsFirst, $"help names the requirements, got '{build.FlowHelp}'");
+        });
 
         await Checkpoint("Test step", () => coordinator.GoTo(FlowStep.Test), () => Expect<TestView>("the Test page"));
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));

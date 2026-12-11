@@ -23,6 +23,17 @@ public partial class ReviewPanelControl : UserControl
 
     // The guided flow's Review page hides this control's own Apply button: the flow footer's
     // "Apply selected changes" is the one primary action there. The Assistant panel keeps it.
+    // specs/ease-of-use R3.6: the guided flow offers its own Undo after Apply, so the Build step
+    // hides these (before Apply there's nothing new to undo).
+    public static readonly StyledProperty<bool> ShowUndoButtonsProperty =
+        AvaloniaProperty.Register<ReviewPanelControl, bool>(nameof(ShowUndoButtons), defaultValue: true);
+
+    public bool ShowUndoButtons
+    {
+        get => GetValue(ShowUndoButtonsProperty);
+        set => SetValue(ShowUndoButtonsProperty, value);
+    }
+
     public static readonly StyledProperty<bool> ShowApplyButtonProperty =
         AvaloniaProperty.Register<ReviewPanelControl, bool>(nameof(ShowApplyButton), defaultValue: true);
 

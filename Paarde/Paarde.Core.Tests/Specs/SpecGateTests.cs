@@ -68,6 +68,40 @@ public class SpecGateTests
         Assert.Equal(1, gate.DoneTaskCount);
     }
 
+    // specs/ease-of-use T8 (R4.2): the phase to open so the spec can be built.
+    [Fact]
+    public void BlockingPhase_IsTheFirstUnapprovedPhase_AndNullOnceBuildable()
+    {
+        File(SpecPhase.Requirements, Req);
+        File(SpecPhase.Design, Des);
+        File(SpecPhase.Tasks, TasksOpen);
+        Assert.Equal(SpecPhase.Requirements, Evaluate().BlockingPhase);
+
+        Approve(SpecPhase.Requirements);
+        Assert.Equal(SpecPhase.Design, Evaluate().BlockingPhase);
+
+        Approve(SpecPhase.Design, 1);
+        Assert.Equal(SpecPhase.Tasks, Evaluate().BlockingPhase);
+
+        Approve(SpecPhase.Tasks, 2);
+        Assert.True(Evaluate().CanBuild);
+        Assert.Null(Evaluate().BlockingPhase);
+    }
+
+    [Fact]
+    public void BlockingPhase_IsNullWhenEveryTaskIsDone()
+    {
+        File(SpecPhase.Requirements, Req);
+        File(SpecPhase.Design, Des);
+        File(SpecPhase.Tasks, TasksDone);
+        Approve(SpecPhase.Requirements);
+        Approve(SpecPhase.Design, 1);
+        Approve(SpecPhase.Tasks, 2);
+
+        Assert.False(Evaluate().CanBuild);
+        Assert.Null(Evaluate().BlockingPhase);
+    }
+
     [Fact]
     public void ApprovingInOrderUnlocksAndThenAllowsBuild()
     {

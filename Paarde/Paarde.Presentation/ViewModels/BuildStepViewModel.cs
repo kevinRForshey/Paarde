@@ -9,6 +9,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels.Flow;
 using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.ViewModels;
@@ -42,6 +43,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     private readonly TutorialViewModel _tutorial;
     private readonly IFlowSpecSource _spec;
     private readonly IPromptResultStore _results;
+    private readonly IFlowUndoService? _undo;
     private bool _hasResult;
     private bool _applied;
     private bool _runningHere;
@@ -51,7 +53,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     private BuildTask? _currentTask;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsReady), nameof(IsRunning), nameof(IsReview), nameof(IsNoChanges), nameof(IsApplied), nameof(ShowOutput), nameof(ShowChanges))]
+    [NotifyPropertyChangedFor(nameof(IsReady), nameof(IsRunning), nameof(IsReview), nameof(IsNoChanges), nameof(IsApplied), nameof(ShowOutput), nameof(ShowChanges), nameof(CanUndoChanges))]
     private BuildPhase phase;
 
     // "Edit request": the raw prompt box under the summary.
@@ -82,6 +84,10 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     [NotifyPropertyChangedFor(nameof(HasNextTask), nameof(NextTaskLabel))]
     private BuildTask? nextTask;
 
+    // specs/ease-of-use R3.3: what Undo did, shown as the Ready state's help line afterwards.
+    [ObservableProperty]
+    private string? undoText;
+
     [ObservableProperty]
     private string flowPrimaryLabel = string.Empty;
 
@@ -109,8 +115,21 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         TutorialViewModel tutorial,
         IFlowSpecSource spec,
         IPromptResultStore results,
-        CodeReviewViewModel? codeReview = null)
+        CodeReviewViewModel? codeReview = null,
+        IFlowUndoService? undo = null,
+        ISpecStepNavigator? specNavigator = null)
     {
+        _undo = undo;
+        _specNavigator = specNavigator;
+        if (undo is not null)
+        {
+            undo.Changed += (_, _) =>
+            {
+                OnPropertyChanged(nameof(CanUndoChanges));
+                UndoChangesCommand.NotifyCanExecuteChanged();
+            };
+        }
+
         CodeReview = codeReview;
         _coordinator = coordinator;
         _prompt = prompt;
@@ -152,6 +171,9 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     public bool IsNoChanges => Phase == BuildPhase.NoChanges;
 
     public bool IsApplied => Phase == BuildPhase.Applied;
+
+    // R3.1: Undo on the Applied card, while the batch hasn't been committed.
+    public bool CanUndoChanges => IsApplied && _undo?.HasBatch == true;
 
     // The agent's explanation: live while it runs, and kept for reading afterwards.
     public bool ShowOutput => Phase is BuildPhase.Running or BuildPhase.NoChanges;
@@ -195,10 +217,15 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         var folder = _coordinator.WorkingDirectoryPath;
         var context = _spec.GetBuildContext();
         CodeReview?.SetActiveSpec(context?.Spec);
+        _coordinator.SetBuildWaitingReason(FlowGuidance.BuildWaitingReason(context?.Gate));
         var tasks = _spec.GetOpenTasks();
         string prompt;
         string? title;
-        BlockedReason = context is { CanBuild: false } && tasks.Count > 0 ? context.Gate.BuildBlockedReason : null;
+        // specs/ease-of-use R4.2: name the phase the primary opens, the same reason the rail shows.
+        BlockedReason = context is { CanBuild: false } && tasks.Count > 0
+            ? FlowGuidance.BuildWaitingReason(context.Gate) ?? context.Gate.BuildBlockedReason
+            : null;
+        _blockingPhase = BlockedReason is null ? null : context?.Gate.BlockingPhase;
         if (_spec.OpenSpecPath is null || tasks.Count == 0 || BlockedReason is not null)
         {
             prompt = string.Empty;
@@ -244,6 +271,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         _hasResult = false;
         _applied = false;
         _runningHere = true;
+        UndoText = null;
         IsEditingRequest = false;
         Update();
         try
@@ -280,6 +308,24 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     [RelayCommand]
     private void BackToSpec() => _coordinator.GoTo(FlowStep.Spec, FlowEntryReason.Back);
 
+    private readonly ISpecStepNavigator? _specNavigator;
+    private SpecPhase? _blockingPhase;
+
+    // specs/ease-of-use R4.2, R4.3: straight to what's missing (the phase to approve, or the spec
+    // picker), not just back to Spec.
+    [RelayCommand]
+    private void OpenBlocker()
+    {
+        if (_specNavigator is not null)
+        {
+            _specNavigator.ShowPhase(_blockingPhase);
+        }
+        else
+        {
+            BackToSpec();
+        }
+    }
+
     [RelayCommand]
     private void GoToTest() => _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
 
@@ -296,6 +342,8 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     private void OnApplied(object? sender, EventArgs e)
     {
         _applied = true;
+        UndoText = null;
+        _undo?.Record(_tutorial.LastAppliedFiles, _spec.OpenSpecPath);
         _coordinator.CompleteStep(FlowStep.Implement);
         PendingTaskTick = TickCurrentTaskAsync();
         Update();
@@ -311,6 +359,11 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
             try
             {
                 var ticked = await _spec.MarkTasksDoneAsync([task.Id]);
+                if (ticked > 0)
+                {
+                    _undo?.AddTickedTasks([task.Id]);
+                }
+
                 TaskDoneText = ticked > 0
                     ? $"Marked {task.Id} done in the task list. Untick it on the Spec step if it isn't finished."
                     : $"Couldn't tick {task.Id} in the task list. Tick it on the Spec step instead.";
@@ -322,6 +375,22 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         }
 
         NextTask = _spec.OpenSpecPath is null ? null : _spec.GetOpenTasks().FirstOrDefault();
+        Update();
+    }
+
+    private bool CanUndo() => CanUndoChanges;
+
+    // R3.3: restores the files, unticks the task and goes back to Ready with the same task.
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private async Task UndoChangesAsync()
+    {
+        if (_undo is null || await _undo.UndoAsync() is not { } outcome)
+        {
+            return;
+        }
+
+        PrepareFromSpec();
+        UndoText = outcome.Message;
         Update();
     }
 
@@ -426,17 +495,25 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
                 var empty = string.IsNullOrWhiteSpace(_prompt.PromptText);
                 if (empty && BlockedReason is not null)
                 {
-                    Set("← Back to Spec", BackToSpecCommand, true);
+                    Set(_blockingPhase is { } phase ? $"Open the {SpecPhaseViewModel.PhaseTitle(phase).ToLowerInvariant()} →" : "← Back to Spec", OpenBlockerCommand, true);
                     FlowInstruction = "This spec isn't ready to build yet.";
                     FlowHelp = BlockedReason;
                     break;
                 }
 
+                if (empty && _spec.OpenSpecPath is null && UndoText is null)
+                {
+                    Set("Choose or start a spec →", OpenBlockerCommand, true);
+                    FlowInstruction = "No spec is open.";
+                    FlowHelp = "Pick a spec on the Spec step, or describe what you want there. You can also type a request below.";
+                    break;
+                }
+
                 Set("Run agent", RunAgentCommand, false);
                 FlowInstruction = empty ? "Tell the agent what to build." : "Ready to build.";
-                FlowHelp = empty
+                FlowHelp = UndoText ?? (empty
                     ? "Type the request below, or go back to Spec and pick the items to build."
-                    : "This is what the agent will do. Click Edit request to change it, then Run agent.";
+                    : "This is what the agent will do. Click Edit request to change it, then Run agent.");
                 break;
         }
     }

@@ -91,6 +91,10 @@
                 <!-- One task per run: the next open task, without testing first. -->
                 <Button Content="{Binding NextTaskLabel}" Command="{Binding BuildNextTaskCommand}"
                         IsVisible="{Binding HasNextTask}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                <!-- specs/ease-of-use R3.1: take the changes back out (and untick the task). -->
+                <Button Name="UndoChangesButton" Classes="subtle" Content="Undo these changes" Command="{Binding UndoChangesCommand}"
+                        IsVisible="{Binding CanUndoChanges}" HorizontalAlignment="Center"
+                        ToolTip.Tip="Put the files back as they were before Apply, and untick the task." />
             </StackPanel>
         </Border>
 
@@ -130,7 +134,7 @@
             <ContentControl Name="ChangesHost" Grid.Column="1" Grid.RowSpan="2" Content="{Binding Review}" IsVisible="{Binding IsReview}">
                 <ContentControl.ContentTemplate>
                     <DataTemplate x:DataType="vm:TutorialViewModel">
-                        <views:ReviewPanelControl ShowApplyButton="False" />
+                        <views:ReviewPanelControl ShowApplyButton="False" ShowUndoButtons="False" />
                     </DataTemplate>
                 </ContentControl.ContentTemplate>
             </ContentControl>

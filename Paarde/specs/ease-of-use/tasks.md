@@ -1,0 +1,99 @@
+# Implementation tasks — Ease of use: ready, start, recover
+
+Implements `requirements.md` using `design.md` (proposed Epic 39). Each task ends with the
+requirements it covers. Each phase leaves both solutions building with 0 warnings and test pass
+counts not dropping. Phases A–E are Avalonia. WinUI is the W* follow-ups.
+
+## Phase 0 — Find the friction
+
+- [ ] T0 Run the whole flow with the real `claude` CLI on a small real project (R0.1's script).
+      Write `specs/ease-of-use/friction-log.md`. Capture real auth-failure output for T2. Fold new
+      findings into `requirements.md` or defer them explicitly. Can be done together with Epic 36
+      T33 and Epic 37 T22. _(R0.1–R0.3)_
+
+## Phase A — Cheap and visible: defects, undo, no dead ends
+
+- [x] T1 Fix the Spec step phase control clipping and the picker summary trimming, with a render
+      checkpoint at 1000 px. _(R9.1, R9.3)_
+      _2026-12-11: Done. Picker column takes the slack (`Auto,*,Auto,Auto`), the phase control sizes to content; closed picker shows the name only, summary in the list and tooltip. Render checkpoint "Spec step, tasks locked at 1000 px" asserts the three tabs aren't clipped._
+- [x] T2 Strip the requirement-reference suffix from task row titles. Unit test it on the tasks
+      fixture used by the render test. _(R9.2)_
+      _2026-12-11: Done. `SpecBuildContext.WithoutReferences`; `SpecChecklistBuilder` uses it when the row has reference chips. `SpecChecklistBuilderTests` on the render fixture; render checkpoint asserts no raw suffix._
+- [x] T3 Find why "Approve the tasks ✓" looks enabled on a locked phase and fix it. Add a render
+      assertion. _(R9.4)_
+      _2026-12-11: Done. Cause: the footer bound a null command with no `IsEnabled`. `FlowFooterViewModel.IsPrimaryEnabled` bound in both shells; a locked phase now offers "Open the <first unapproved phase> →" instead of a dead Approve. Footer unit test plus render assertion._
+- [x] T4 Save step: one Initialize action, and the explanation in the page column. _(R9.5)_
+      _2026-12-11: Done. In-page button removed (Avalonia and WinUI); footer says "Initialize a git repository"; the explanation is a card in the flow column._
+- [x] T5 `FlowUndoService` and `IFlowSpecSource.MarkTasksOpenAsync`, with tests (undo, untick,
+      clear after commit, nothing to undo). _(R3.3–R3.5)_
+      _2026-12-11: Done. `IFlowUndoService` / `FlowUndoService` (singleton) over `TryUndoLastApply`; `IFlowSpecSource.MarkTasksOpenAsync`, and `QuickSpec.MarkOpen` for a spec that isn't open. Cleared on commit and on project change. `FlowUndoServiceTests` (8)._
+- [x] T6 Build step Applied card: **Undo these changes**. Test step ⋯: **Undo the last apply**.
+      Hide `ReviewPanelControl`'s undo buttons in the flow. Render checkpoint. _(R3.1, R3.2, R3.6)_
+      _2026-12-11: Done. Build Applied card "Undo these changes" (back to Ready with the same task, result in the help line); Test step Other options "Undo the last apply" (back to Build); `ReviewPanelControl.ShowUndoButtons="False"` on the Build step. Covered by `BuildStepViewModelTests.UndoAfterApply_…`; no render checkpoint, since reaching Applied headless needs a real apply with modal dialogs._
+- [x] T7 Quick run records each task's batch in `FlowUndoService`. _(R3.1, R3.4)_
+      _2026-12-11: Done. Each task's apply (and the fix) is recorded with its tick; the commit clears it. Two `QuickRunViewModelTests`._
+- [x] T8 `StepState.Waiting`, `SpecBuildGate.BlockingPhase`, rail marker and tooltip, with tests.
+      _(R4.1, R4.4)_
+      _2026-12-11: Done. `StepState.Waiting` from `IFlowCoordinator.SetBuildWaitingReason`, set by the Spec and Build steps through `FlowGuidance.BuildWaitingReason` (names the real blocker: the gate's own reason says "design" even when the requirements block). Rail: muted step, ◷ marker, "Build: approve the requirements first" tooltip, still clickable. `GateResult.BlockingPhase`. Tests in `FlowCoordinatorTests`, `SpecGateTests`, `SpecStepViewModelTests`._
+- [x] T9 Blocked Build primary: **Open the <phase> →** through `ISpecStepNavigator.ShowPhase`, and
+      **Choose or start a spec →** with no spec. Render checkpoint. _(R4.2, R4.3)_
+      _2026-12-11: Done. `ISpecStepNavigator` / `SpecStepNavigator` is a go-between (Spec already depends on Build); the Spec step selects the phase after the refresh that navigating starts (`SpecStepViewModel.Navigation.cs`, split out for the 800-line limit). Blocked Build: "Open the <phase> →" with the same reason as the rail; no spec: "Choose or start a spec →" until a request is typed. Unit tests plus the Build step render checkpoint._
+
+## Phase B — Ready check
+
+- [ ] T10 Core: `IReadinessProbe`, `AgentProbe`, `GitProbe`, `ChecksProbe`, with fake-process
+      tests and the 5 s timeout. _(R1.1, R1.3, NFR-3)_
+- [ ] T11 `SignedInProbe`. Settle the open question in design §1 (a token-free status command).
+      Add `RunFailureClassifier` with cases from T0's captured output. _(R1.1, R1.5)_
+- [ ] T12 `ReadinessViewModel`, `IAgentGate`, re-run triggers. Gate the draft, build and quick-run
+      commands with the reason. _(R1.3, R1.4, R1.6)_
+- [ ] T13 Row actions: install link, choose executable, copy login command, initialize git, set
+      commands inline. _(R1.2)_
+- [ ] T14 Ready card on the Project step, collapsed when all is well. Render checkpoints: all ✓, and
+      Agent ✕. _(R1.1, R1.6, NFR-2)_
+- [ ] T15 Auth failure after a run: message, link to the Project step, Signed in row ✕.
+      _(R1.5)_
+
+## Phase C — One way to start
+
+- [ ] T16 `PlanningLevel`, `PlanningSuggester` (pure, tested), last pick per project, footer
+      primary switching on the choice. _(R2.2, R2.3)_
+- [ ] T17 Describe card: three option cards with help lines and Suggested chip. "Write it myself"
+      as a link. Remove the separate Quick prompt buttons. Just do it disabled under enforced review
+      with the reason. Render checkpoint. _(R2.1, R2.4–R2.6)_
+
+## Phase D — Test setup and agent visibility
+
+- [ ] T18 Merge `SuggestedChecks.Detect` into `RunConfigurationDetector.DetectChecks`. Move the
+      tests first, then repoint them. _(R5.4)_
+- [ ] T19 Test step: no run strip without a configuration, unrecognized-project text, **Skip
+      checks →**. Render checkpoint. _(R5.1–R5.3)_
+- [ ] T20 `ToolActivityFormatter`, the new usage format (cost left out when null), and
+      `AgentRunStatusControl` on Spec drafting, Build running and quick run, with **Show output**.
+      _(R6.1, R6.2, R6.4)_
+- [ ] T21 `AgentCostLedger`. Check every `RunPromptAsync` call site feeds it. Spec and project
+      totals in the UI. _(R6.3)_
+
+## Phase E — Settings and keyboard
+
+- [ ] T22 Settings Basic / Advanced split, with no key changes. `SettingsSearch` (pure, tested)
+      and the section filter. Render checkpoint. _(R7.1–R7.4)_
+- [ ] T23 `FlowPrimaryIsKeyboardSafe` on every flow page, with a test that Apply, Approve, Commit
+      and Push are never safe. _(R8.1)_
+- [ ] T24 Ctrl+Enter, Alt+1…5 and Ctrl+Shift+P on flow pages. Tooltips. List the shortcuts in
+      How Paarde works. _(R8.1–R8.4)_
+
+## Phase F — Verify
+
+- [ ] T25 Repeat T0's run with the same project and script. Compare against the friction log.
+      Every logged item is fixed, deferred with a reason, or has a new task. _(R0, Goals 1–5)_
+- [ ] T26 Before/after screenshots of each changed page for the PR (`PAARDE_RENDER_SHOTS`).
+      _(NFR-2)_
+
+## Follow-up — WinUI (checked on Windows)
+
+- [ ] W1 Ready card on the Project step. _(R1)_
+- [ ] W2 Planning choice on the describe card. _(R2)_
+- [ ] W3 Undo on Build Applied and Test, and the Waiting rail state with the blocked-Build
+      primary. _(R3, R4)_
+- [ ] W4 `AgentRunStatusControl`, Settings Basic / Advanced, keyboard bindings. _(R6–R8)_

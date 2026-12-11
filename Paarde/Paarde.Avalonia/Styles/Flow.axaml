@@ -82,6 +82,13 @@
     <Style Selector="Button.flow-step.done">
         <Setter Property="Opacity" Value="0.9" />
     </Style>
+    <!-- specs/ease-of-use R4.1: Build waiting on the spec. Muted and dashed, still clickable. -->
+    <Style Selector="Button.flow-step.waiting">
+        <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="Button.flow-step.waiting Border.flow-marker">
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+    </Style>
     <Style Selector="Button.flow-step:disabled">
         <Setter Property="Opacity" Value="0.4" />
     </Style>

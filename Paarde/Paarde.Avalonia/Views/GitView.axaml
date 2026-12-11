@@ -34,17 +34,16 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- Not a repository -->
-        <StackPanel IsVisible="{Binding IsNotRepository}"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    MaxWidth="520"
-                    Spacing="12">
-            <TextBlock Text="This folder isn't a git repository" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock TextWrapping="Wrap"
-                       Text="Initialize one to track the changes this flow made. Nothing is committed until you say so." />
-            <Button Classes="accent" HorizontalAlignment="Left" Content="Initialize a git repository" Command="{Binding InitRepositoryCommand}" />
-        </StackPanel>
+        <!-- Not a repository. specs/ease-of-use R9.5: one action, the footer's "Initialize a git
+             repository"; the page only explains it, in the flow column like the other steps. -->
+        <Border Classes="card" Padding="20" Margin="24,16" IsVisible="{Binding IsNotRepository}"
+                MaxWidth="{StaticResource FlowColumnWidth}" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+            <StackPanel Spacing="8">
+                <TextBlock Text="This folder isn't a git repository yet" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                           Text="Initializing one lets Paarde track the changes this flow made, so you can see them and save them as a commit. Nothing is committed until you say so." />
+            </StackPanel>
+        </Border>
 
         <!-- Repository -->
         <Grid Margin="24,16" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding ShowRepository}">

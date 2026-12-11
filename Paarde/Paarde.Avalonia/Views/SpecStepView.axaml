@@ -46,6 +46,13 @@
         </Style>
         <!-- Wide (code-behind sets quiz-wide at 1200 px while a quiz is showing): the column grows and
              the card moves to the right of the document, so both stay on screen. -->
+        <!-- specs/ease-of-use R9.3: the spec summary shows in the open list only. -->
+        <Style Selector="TextBlock.picker-summary">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="ComboBoxItem TextBlock.picker-summary">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
         <Style Selector="StackPanel.flow-page.quiz-wide">
             <Setter Property="MaxWidth" Value="1240" />
         </Style>
@@ -212,24 +219,28 @@
 
             <!-- Pick a spec (R1.3): name and a compact phase summary. -->
             <!-- specs/clean-flow-ui R3.1: picker, the phases and + New spec on one row. -->
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding ShowPicker}">
+            <!-- specs/ease-of-use R9.1, R9.3: the picker takes the slack and the phase control sizes to
+                 its content, so all three phases show at 1000 px. -->
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding ShowPicker}">
                 <TextBlock Text="Spec" VerticalAlignment="Center" FontWeight="SemiBold" />
-                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="200" MaxWidth="300"
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="160" MaxWidth="320"
                           ItemsSource="{Binding Specs}"
                           SelectedItem="{Binding SelectedSpec}"
                           AutomationProperties.Name="Spec">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:SpecPickerOption">
-                            <DockPanel>
+                            <DockPanel ToolTip.Tip="{Binding Summary}">
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12" VerticalAlignment="Center"
-                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                <!-- specs/ease-of-use R9.3: the summary shows in the open list only; closed, the
+                                     picker is just the name (the phase tabs beside it show the status). -->
+                                <TextBlock Text="{Binding Summary}" Classes="muted picker-summary" FontSize="12" VerticalAlignment="Center"
+                                           TextWrapping="NoWrap" TextTrimming="WordEllipsis" />
                             </DockPanel>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <!-- A template, so nothing binds through Workspace while it is still null. -->
-                <ContentControl Grid.Column="2" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}" VerticalAlignment="Center">
+                <ContentControl Grid.Column="2" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <ContentControl.ContentTemplate>
                         <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
                             <Border Classes="segmented" HorizontalAlignment="Left">

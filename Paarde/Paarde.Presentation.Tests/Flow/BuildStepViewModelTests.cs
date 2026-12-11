@@ -22,14 +22,18 @@ public class BuildStepViewModelTests
     private readonly FakeApplyOrchestrationService _apply = new();
     private readonly FakeDialogService _dialog = new() { ConfirmResultToReturn = true };
     private readonly FakeFlowSpecSource _spec = new();
+    private FlowUndoService? _undo;
+    private SpecStepNavigator? _navigator;
 
-    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut(FakeReviewPolicyProvider? reviewPolicy = null)
+    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut(FakeReviewPolicyProvider? reviewPolicy = null, bool withUndo = false, bool withNavigator = false)
     {
         var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
         var tutorial = new TutorialViewModel(_results, _apply, new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
         var review = reviewPolicy is null ? null : new CodeReviewViewModel(tutorial, reviewPolicy, new ReviewQuestionService(_llm), _results, new FakeRunSessionStore(), new FakeUiDispatcher());
-        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results, review);
+        _undo = withUndo ? new FlowUndoService(_apply, _dialog, _spec, coordinator) : null;
+        _navigator = withNavigator ? new SpecStepNavigator(coordinator) : null;
+        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results, review, _undo, _navigator);
         _workingDirectory.SetCurrent("/repo");
         return (sut, coordinator, prompt);
     }
@@ -38,7 +42,7 @@ public class BuildStepViewModelTests
     public void WithNothingToBuild_AsksForARequest()
     {
         _spec.OpenSpecPath = null;
-        var (sut, _, _) = CreateSut();
+        var (sut, coordinator, prompt) = CreateSut(withNavigator: true);
 
         sut.OnNavigatedTo(null!);
 
@@ -46,9 +50,18 @@ public class BuildStepViewModelTests
         Assert.True(sut.IsEditingRequest);
         Assert.False(sut.HasSummary);
         Assert.Equal("Your request", sut.SummaryTitle);
-        Assert.Equal("Run agent", sut.FlowPrimaryLabel);
-        Assert.Equal("Tell the agent what to build.", sut.FlowInstruction);
+        // specs/ease-of-use T9 (R4.3): no spec open, so the primary goes to the spec picker.
+        Assert.Equal("Choose or start a spec →", sut.FlowPrimaryLabel);
+        Assert.True(sut.FlowPrimaryIsNavigationOnly);
+        Assert.Equal("No spec is open.", sut.FlowInstruction);
         Assert.False(sut.RunAgentCommand.CanExecute(null));
+
+        prompt.PromptText = "Add a --verbose flag";
+        Assert.Equal("Run agent", sut.FlowPrimaryLabel);
+        prompt.PromptText = string.Empty;
+
+        sut.FlowPrimaryCommand!.Execute(null);
+        Assert.Equal(FlowStep.Spec, coordinator.CurrentStep);
     }
 
     [Fact]
@@ -218,7 +231,10 @@ public class BuildStepViewModelTests
         _spec.Tasks.Add(new("T1", "Parse the CSV", []));
         _spec.CanBuild = false;
         _spec.BuildBlockedReason = "Approve the design first.";
-        var (sut, coordinator, prompt) = CreateSut();
+        _spec.SuggestedPhase = SpecPhase.Design;
+        var (sut, coordinator, prompt) = CreateSut(withNavigator: true);
+        SpecPhase? requested = null;
+        _navigator!.PhaseRequested += (_, phase) => requested = phase;
 
         sut.PrepareFromSpec();
 
@@ -227,13 +243,16 @@ public class BuildStepViewModelTests
         Assert.False(sut.HasTasks);
         Assert.False(sut.IsEditingRequest);
         Assert.Equal(string.Empty, prompt.PromptText);
-        Assert.Equal("← Back to Spec", sut.FlowPrimaryLabel);
+        // specs/ease-of-use T9 (R4.2): straight to the phase that blocks the build.
+        Assert.Equal("Open the design →", sut.FlowPrimaryLabel);
         Assert.Equal("This spec isn't ready to build yet.", sut.FlowInstruction);
         Assert.Equal("Approve the design first.", sut.FlowHelp);
+        Assert.Equal(SpecGate.ApproveDesignFirst, coordinator.BuildWaitingReason);
 
         sut.FlowPrimaryCommand!.Execute(null);
 
         Assert.Equal(FlowStep.Spec, coordinator.CurrentStep);
+        Assert.Equal(SpecPhase.Design, requested);
     }
 
     [Fact]
@@ -247,6 +266,32 @@ public class BuildStepViewModelTests
 
         Assert.False(sut.HasTasks);
         Assert.False(sut.IsBlocked);
+    }
+
+    // specs/ease-of-use R3.1, R3.3: Undo restores the files, unticks the task and goes back to
+    // Ready with the same task.
+    [Fact]
+    public async Task UndoAfterApply_ReturnsToReadyWithTheSameTask()
+    {
+        _spec.Tasks.AddRange([new("T1", "Parse the CSV", []), new("T2", "Write the JSON", [])]);
+        _apply.TryUndoLastApplyResultToReturn = true;
+        _apply.UndoLastApplyRevertResultToReturn = new RevertResult([new RevertFileResult("a.txt", true)]);
+        var (sut, _, _) = CreateSut(withUndo: true);
+        sut.PrepareFromSpec();
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.True(sut.CanUndoChanges);
+        Assert.Equal(["a.txt"], _undo!.Batch!.Files);
+        Assert.Equal(["T1"], _undo.Batch.TaskIds);
+
+        await sut.UndoChangesCommand.ExecuteAsync(null);
+
+        Assert.True(sut.IsReady);
+        Assert.False(sut.CanUndoChanges);
+        Assert.Equal(["T1"], _spec.MarkedOpen);
+        Assert.Equal("T1", Assert.Single(sut.Tasks).Id);
+        Assert.Equal("Undid the changes to 1 file. Unticked T1.", sut.FlowHelp);
     }
 
     // One task per run: applying ticks the task, then offers the next task or Test.

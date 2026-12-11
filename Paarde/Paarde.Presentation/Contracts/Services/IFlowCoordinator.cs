@@ -30,6 +30,12 @@ public interface IFlowCoordinator : INotifyPropertyChanged
 
     void SetSpecProgress(string? text);
 
+    // specs/ease-of-use R4.1: why Build can't run yet ("Approve the design first."); null when it
+    // can. Set by the Spec and Build steps from the open spec's gate. Shown as StepState.Waiting.
+    string? BuildWaitingReason { get; }
+
+    void SetBuildWaitingReason(string? reason);
+
     // Raised whenever step states / run number change, so the rail can redraw.
     event EventHandler? StateChanged;
 

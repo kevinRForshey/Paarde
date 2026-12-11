@@ -104,9 +104,15 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         ILocalSettingsService settings,
         SpecApprovalChecks? approvalChecks = null,
         ILogger<SpecStepViewModel>? logger = null,
-        QuickRunViewModel? quickRun = null)
+        QuickRunViewModel? quickRun = null,
+        ISpecStepNavigator? navigator = null)
     {
         QuickRun = quickRun;
+        if (navigator is not null)
+        {
+            navigator.PhaseRequested += (_, phase) => ShowPhase(phase);
+        }
+
         if (quickRun is not null)
         {
             quickRun.PropertyChanged += (_, e) => OnQuickRunChanged(quickRun, e.PropertyName);
@@ -167,24 +173,6 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     public string ProgressText => Workspace?[SpecPhase.Tasks].ProgressText ?? string.Empty;
 
     public bool IsReworking => _coordinator.LastEntryReason == FlowEntryReason.Rework && _coordinator.CurrentStep == FlowStep.Spec;
-
-    public async void OnNavigatedTo(object parameter)
-    {
-        try
-        {
-            await RefreshAsync();
-        }
-        // Boundary: discovery reads every spec folder and file. Logged, and shown on the page.
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Reading the specs failed.");
-            DraftError = $"Couldn't read the specs: {ex.Message}";
-        }
-    }
-
-    public void OnNavigatedFrom()
-    {
-    }
 
     public void Dispose() => Workspace?.Dispose();
 
@@ -582,6 +570,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     {
         FlowPrimaryPulse = false;
         _coordinator.SetSpecProgress(FlowGuidance.SpecRailText(Workspace));
+        _coordinator.SetBuildWaitingReason(FlowGuidance.BuildWaitingReason(Workspace?.Gate));
         if (IsDrafting)
         {
             Set("Stop", CancelDraftCommand, false);
@@ -660,11 +649,25 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             return;
         }
 
+        // specs/ease-of-use R9.4: never a fake Approve on a locked phase. The button opens the
+        // phase that has to be approved first.
         if (state.IsLocked)
         {
-            Set($"Approve the {title} ✓", null, false);
+            var blocking = ws.VisiblePhases.FirstOrDefault(p => p.Phase < phase.Phase && !ws.Gate[p.Phase].IsApproved
+                && ws.Gate[p.Phase].Status != PhaseStatus.Skipped);
+            if (blocking is not null)
+            {
+                Set($"Open the {blocking.Title.ToLowerInvariant()} →", blocking.SelectCommand, true);
+            }
+            else
+            {
+                Set($"Approve the {title} ✓", null, false);
+            }
+
             FlowInstruction = $"The {title} for {name} {(phase.IsTasks ? "have" : "has")} to wait.";
-            FlowHelp = state.LockedReason;
+            FlowHelp = blocking?.Phase == SpecPhase.Requirements && phase.IsTasks
+                ? "Approve the requirements first, then the design."
+                : state.LockedReason;
             return;
         }
 

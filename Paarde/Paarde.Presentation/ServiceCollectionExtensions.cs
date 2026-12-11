@@ -186,6 +186,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGitCli, GitCli>();
         services.AddSingleton<IGitService, GitService>();
         services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
+        services.AddSingleton<IFlowUndoService, FlowUndoService>();
+        services.AddSingleton<ISpecStepNavigator, SpecStepNavigator>();
         services.AddSingleton<IPromptLauncher>(sp => sp.GetRequiredService<PromptViewModel>());
         services.AddSingleton<IFlowPageAdapterFactory, FlowPageAdapterFactory>();
         services.AddSingleton<FlowCoordinator>();

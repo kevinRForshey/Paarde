@@ -218,6 +218,32 @@ public class QuickRunViewModelTests : IDisposable
         Assert.Empty(_git.Calls);
     }
 
+    // specs/ease-of-use T7 (R3.1, R3.4): uncommitted, the last task's apply and tick can be undone.
+    [Fact]
+    public async Task NotARepository_LeavesTheLastTaskToUndo()
+    {
+        _git.State = GitRepositoryState.NotARepository;
+        var undo = new FlowUndoService(_apply, new FakeDialogService(), new FakeFlowSpecSource { OpenSpecPath = null }, _coordinator);
+        var vm = new QuickRunViewModel(_coordinator, _agent, _apply, _checks, _git, _settings, _review, undo: undo) { Prompt = "Add a --verbose flag" };
+
+        await RunAsync(vm);
+
+        Assert.Equal(["src/Parser.cs"], undo.Batch!.Files);
+        Assert.Equal(["T2"], undo.Batch.TaskIds);
+        Assert.Equal(vm.TasksPath, undo.Batch.SpecPath);
+    }
+
+    [Fact]
+    public async Task Committed_LeavesNothingToUndo()
+    {
+        var undo = new FlowUndoService(_apply, new FakeDialogService(), new FakeFlowSpecSource(), _coordinator);
+        var vm = new QuickRunViewModel(_coordinator, _agent, _apply, _checks, _git, _settings, _review, undo: undo) { Prompt = "Add a --verbose flag" };
+
+        await RunAsync(vm);
+
+        Assert.False(undo.HasBatch);
+    }
+
     [Fact]
     public async Task PushFails_ReportsItAfterTheCommit()
     {

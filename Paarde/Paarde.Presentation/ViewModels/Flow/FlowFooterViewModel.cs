@@ -29,6 +29,11 @@ public sealed partial class FlowFooterViewModel : ObservableObject
     [ObservableProperty]
     private bool hasPrimary;
 
+    // specs/ease-of-use R9.4: a primary with no command is shown disabled, not as a button that
+    // looks clickable and does nothing.
+    [ObservableProperty]
+    private bool isPrimaryEnabled;
+
     [ObservableProperty]
     private bool primaryPulse;
 
@@ -118,6 +123,7 @@ public sealed partial class FlowFooterViewModel : ObservableObject
         PrimaryLabel = _page.FlowPrimaryLabel;
         PrimaryCommand = _page.FlowPrimaryCommand;
         HasPrimary = !string.IsNullOrEmpty(_page.FlowPrimaryLabel);
+        IsPrimaryEnabled = _page.FlowPrimaryCommand is not null;
         Status = _page.FlowStatus;
         PrimaryPulse = _page.FlowPrimaryPulse;
 

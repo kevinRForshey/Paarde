@@ -394,12 +394,16 @@ public partial class TutorialViewModel : ObservableRecipient
 
         if (result.AppliedCount > 0)
         {
+            LastAppliedFiles = result.Results.Where(r => r.Outcome == FileApplyOutcome.Applied).Select(r => r.FilePath).ToList();
             Applied?.Invoke(this, EventArgs.Empty);
         }
     }
 
     // Epic 35: raised after an apply that wrote at least one file (after the results dialog closes).
     public event EventHandler? Applied;
+
+    // specs/ease-of-use R3: the files the last Applied wrote, for the flow's Undo.
+    public IReadOnlyList<string> LastAppliedFiles { get; private set; } = [];
 
     // Set by the guided flow (FlowPageAdapterFactory); false keeps the Epic 12 post-apply checks.
     public bool DeferPostApplyChecksToFlow { get; set; }

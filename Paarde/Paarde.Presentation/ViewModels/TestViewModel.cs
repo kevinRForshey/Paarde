@@ -134,9 +134,16 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         IDialogService dialogService,
         INavigationService navigationService,
         IPromptResultStore results,
-        ILogger<TestViewModel>? logger = null)
+        ILogger<TestViewModel>? logger = null,
+        IFlowUndoService? undo = null)
     {
         _logger = logger ?? NullLogger<TestViewModel>.Instance;
+        _undo = undo;
+        if (undo is not null)
+        {
+            undo.Changed += (_, _) => UpdatePrimary();
+        }
+
         _coordinator = coordinator;
         _runner = runner;
         _settings = settings;
@@ -531,6 +538,21 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         UpdatePrimary();
     }
 
+    private readonly IFlowUndoService? _undo;
+
+    // specs/ease-of-use R3.2: take the last apply back out, then rebuild that task.
+    [RelayCommand]
+    private async Task UndoLastApplyAsync()
+    {
+        if (_undo is null || await _undo.UndoAsync() is not { } outcome)
+        {
+            return;
+        }
+
+        _coordinator.GoTo(FlowStep.Implement, FlowEntryReason.Back);
+        FlowStatus = outcome.Message;
+    }
+
     private void UpdatePrimary()
     {
         FlowPrimaryPulse = false;
@@ -648,6 +670,11 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         else if (Outcome != FlowOutcome.ContinueToGit)
         {
             OtherOptions.Add(new FlowOption("Save my work anyway", "Commit even though it isn't finished.", ContinueToGitCommand));
+        }
+
+        if (_undo?.HasBatch == true)
+        {
+            OtherOptions.Add(new FlowOption("Undo the last apply", "Put the files back as they were and untick the task.", UndoLastApplyCommand));
         }
     }
 }

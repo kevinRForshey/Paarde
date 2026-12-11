@@ -82,6 +82,8 @@ public sealed partial class QuickRunViewModel : ObservableObject
     [ObservableProperty]
     private string? tasksPath;
 
+    private readonly IFlowUndoService? _undo;
+
     public QuickRunViewModel(
         IFlowCoordinator coordinator,
         IQuickRunAgent agent,
@@ -90,8 +92,10 @@ public sealed partial class QuickRunViewModel : ObservableObject
         IGitService git,
         ILocalSettingsService settings,
         IReviewPolicyProvider? reviewPolicy = null,
-        ILogger<QuickRunViewModel>? logger = null)
+        ILogger<QuickRunViewModel>? logger = null,
+        IFlowUndoService? undo = null)
     {
+        _undo = undo;
         _coordinator = coordinator;
         _agent = agent;
         _apply = apply;
@@ -276,13 +280,21 @@ public sealed partial class QuickRunViewModel : ObservableObject
             Begin(QuickRunStage.Building, $"Building task {Math.Min(round, total)} of {total}: {line}");
             var prompt = FlowPrompts.Implement(tasksPath, folder, open);
             var result = await RunAgentAsync(prompt, folder, RunKind.Build, FlowPrompts.TaskTitle(task), token);
-            var count = Apply(result.Files, folder, applied, $"task {task.Id}");
+            var count = Apply(result.Files, folder, applied, $"task {task.Id}", out var batch);
 
             // R3.4: a task is ticked even when the agent changed nothing (it judged the task already
             // done); if it can't be ticked the loop would build it forever, so the run stops.
             if (!QuickSpec.MarkDone(tasksPath, task.Id))
             {
                 throw new QuickRunException($"Couldn't tick {task.Id} in the task list, so the run stopped to avoid building it again.");
+            }
+
+            // specs/ease-of-use T7 (R3.1, R3.4): each task's apply is the batch Undo takes back,
+            // with its tick. A task that changed nothing leaves the previous batch in place.
+            if (batch.Count > 0)
+            {
+                _undo?.Record(batch, tasksPath);
+                _undo?.AddTickedTasks([task.Id]);
             }
 
             built.Add(line);
@@ -321,7 +333,12 @@ public sealed partial class QuickRunViewModel : ObservableObject
             Begin(QuickRunStage.Fixing, $"Fixing {names}…");
             var prompt = FlowPrompts.Fix(tasksPath, folder, failures, []);
             var result = await RunAgentAsync(prompt, folder, RunKind.Build, $"Fix {names}", token);
-            var count = Apply(result.Files, folder, applied, "the fix");
+            var count = Apply(result.Files, folder, applied, "the fix", out var batch);
+            if (batch.Count > 0)
+            {
+                _undo?.Record(batch, tasksPath);
+            }
+
             Add(count == 0 ? "!" : "✓", count == 0 ? "The agent didn't change any files for the fix." : $"Applied the fix ({count} file(s)).");
         }
     }
@@ -391,6 +408,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
         var name = Path.GetFileName(specFolder);
         var message = CommitMessageTemplate.Build(name, built, _coordinator.RunNumber);
         Check(await _git.CommitAsync(folder, message.TrimEnd() + "\n", token), "Couldn't commit");
+        _undo?.Clear();
         Add("✓", $"Committed {paths.Count} file(s) on {state.BranchName ?? "the current branch"}.");
 
         if (!PushWhenDone)
@@ -414,17 +432,19 @@ public sealed partial class QuickRunViewModel : ObservableObject
 
     // Applies every proposed change with no dialogs: protected paths are skipped, as declining the
     // Build step's protected-path prompt would. Returns how many files were written.
-    private int Apply(IReadOnlyList<ProposedFileChangeViewModel> files, string folder, HashSet<string> applied, string what)
+    private int Apply(IReadOnlyList<ProposedFileChangeViewModel> files, string folder, HashSet<string> applied, string what, out IReadOnlyList<string> batch)
     {
+        batch = [];
         if (files.Count == 0)
         {
             return 0;
         }
 
         var result = _apply.ApplySelected(files, folder, allowProtectedPaths: false, stageAppliedFiles: false);
-        foreach (var file in result.Results.Where(r => r.Outcome == FileApplyOutcome.Applied))
+        batch = result.Results.Where(r => r.Outcome == FileApplyOutcome.Applied).Select(r => r.FilePath).ToList();
+        foreach (var file in batch)
         {
-            applied.Add(file.FilePath);
+            applied.Add(file);
         }
 
         if (result.ProtectedPathBlockedCount > 0)

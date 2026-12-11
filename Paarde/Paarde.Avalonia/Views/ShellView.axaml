@@ -83,6 +83,7 @@
                                         <Button Classes="flow-step"
                                                 Classes.current="{Binding IsCurrent}"
                                                 Classes.done="{Binding IsDone}"
+                                                Classes.waiting="{Binding IsWaiting}"
                                                 Command="{Binding GoCommand}"
                                                 ToolTip.Tip="{Binding ToolTip}"
                                                 AutomationProperties.Name="{Binding ToolTip}">
@@ -234,6 +235,7 @@
                                 Classes.pulse="{Binding PrimaryPulse}"
                                 Content="{Binding PrimaryLabel}"
                                 Command="{Binding PrimaryCommand}"
+                                IsEnabled="{Binding IsPrimaryEnabled}"
                                 IsVisible="{Binding HasPrimary}"
                                 ToolTip.Tip="{Binding Status}" />
                     </Grid>
