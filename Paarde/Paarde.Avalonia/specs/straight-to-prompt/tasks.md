@@ -4,7 +4,7 @@ Add a "Quick task" path to the Spec step for small changes. You type one prompt,
 
 ## Tasks
 
-- [ ] T1 Add a `QuickTask` spec kind in Paarde.Core: `spec.json` gets a `kind` field (`full` by default, or `quick`), and an existing `spec.json` without the field still loads as `full`
+- [x] T1 Add a `QuickTask` spec kind in Paarde.Core: `spec.json` gets a `kind` field (`full` by default, or `quick`), and an existing `spec.json` without the field still loads as `full`
   - [x] T1.1 Test that a quick spec's `kind` survives a save and reload, and that an old `spec.json` without `kind` loads as `full`
 - [ ] T2 Add `QuickPlanService.CreatePlanAsync(prompt, token)`: run the Claude CLI once with a prompt that asks for 1–10 small checklist tasks, and return the parsed tasks.md text. A blank prompt is rejected before the CLI runs, and the token is passed through to the CLI
   - [ ] T2.1 Test with a fake CLI runner: the reply becomes a `- [ ] T1 …` checklist, a blank prompt throws without calling the runner, a reply with no checklist items is reported as an error, and cancelling stops the call
