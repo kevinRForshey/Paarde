@@ -3,13 +3,23 @@
      (and the WinUI front end's FlowCardStyle). Pages add only what is theirs. -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:ui="using:FluentAvalonia.UI.Controls">
+        xmlns:ui="using:FluentAvalonia.UI.Controls"
+        xmlns:review="using:Paarde.Presentation.ViewModels.Review">
     <Styles.Resources>
         <Thickness x:Key="FlowPageMargin">24,16</Thickness>
         <Thickness x:Key="FlowCardPadding">20</Thickness>
         <x:Double x:Key="FlowCardSpacing">16</x:Double>
         <x:Double x:Key="FlowInnerSpacing">12</x:Double>
         <x:Double x:Key="FlowColumnWidth">860</x:Double>
+
+        <!-- specs/clean-flow-ui T17: one answer option, shared by the single question and the quiz.
+             The key shows the 1–4 shortcut (R4.11). -->
+        <DataTemplate x:Key="ReviewOptionTemplate" x:DataType="review:ReviewOptionViewModel">
+            <Grid ColumnDefinitions="24,*" AutomationProperties.Name="{Binding AccessibleName}">
+                <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Opacity="0.6" VerticalAlignment="Top" />
+                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
     </Styles.Resources>
 
     <!-- A flow page's content: one centred column. -->

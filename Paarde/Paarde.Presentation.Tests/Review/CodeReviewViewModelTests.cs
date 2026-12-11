@@ -43,6 +43,20 @@ public sealed class CodeReviewViewModelTests : IDisposable
         await question.SubmitCommand.ExecuteAsync(null);
     }
 
+    // specs/clean-flow-ui R4.12: every question of a spec document's quiz, answered correctly.
+    private static async Task PassAsync(ReviewQuizViewModel quiz)
+    {
+        while (!quiz.IsPassed)
+        {
+            if (quiz.NextCommand.CanExecute(null))
+            {
+                await quiz.NextCommand.ExecuteAsync(null);
+            }
+
+            await PassAsync(quiz.Question);
+        }
+    }
+
     [Fact]
     public void Off_HasNoRows_AndNeverAsksForQuestions()
     {
@@ -132,13 +146,27 @@ public sealed class CodeReviewViewModelTests : IDisposable
         var check = sut.Items[0];
         Assert.True(check.IsSpecCheck);
         Assert.All(sut.Items.Skip(1), i => Assert.True(i.IsOptional));
-        Assert.Equal("Answer 1 spec question to apply.", sut.BlockingReason);
+        Assert.Equal("Pass 1 spec quiz to apply.", sut.BlockingReason);
         Assert.False(sut.CanApplyFile("a.cs"));
         Assert.NotNull(sut.LargeChangeNote);
 
-        await PassAsync(check.Question!);
+        // specs/clean-flow-ui R4.12: the spec document asks a quiz (2 long with this test data).
+        var quiz = Assert.IsType<ReviewQuizViewModel>(check.Quiz);
+        Assert.True(check.HasQuiz);
+        Assert.False(check.HasSingleQuestion);
+        Assert.Same(quiz.Question, check.Question);
+        Assert.Equal(2, quiz.Length);
+        await PassAsync(quiz.Question);
+        Assert.False(sut.CanApplyAll());
+
+        await PassAsync(quiz);
 
         Assert.True(sut.CanApplyAll());
+        var record = check.ToRecord();
+        Assert.Equal(2, record.QuizLength);
+        Assert.Equal(2, record.QuestionsAnswered);
+        Assert.Null(sut.Items[1].Quiz);
+        Assert.Null(sut.Items[1].ToRecord().QuizLength);
     }
 
     [Fact]

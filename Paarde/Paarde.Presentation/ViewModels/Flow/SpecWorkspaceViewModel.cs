@@ -339,8 +339,8 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
         return true;
     }
 
-    // specs/enforced-code-review R4.2, R4.3: shows the phase's question in place of Approve until it's
-    // passed for this content. A pass approves straight away (through the confirmations below).
+    // specs/enforced-code-review R4.2, R4.3: shows the phase's quiz in place of Approve until it's
+    // passed for this content. specs/clean-flow-ui R4.4: a pass brings Approve back; the user approves.
     private bool NeedsApprovalQuestion(SpecPhase phase, string path, string text)
     {
         var vm = this[phase];
@@ -358,16 +358,21 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
 
         var project = ProjectFolder ?? Path.GetDirectoryName(path)!;
         var relative = Path.GetRelativePath(project, path).Replace('\\', '/');
-        var check = new SpecApprovalCheckViewModel(checks, phase, path, relative, text, project, () => ApproveAsync(phase));
-        check.Question.PropertyChanged += (_, e) =>
+        var check = new SpecApprovalCheckViewModel(checks, phase, path, relative, text, project, () =>
         {
-            if (e.PropertyName == nameof(ReviewQuestionViewModel.IsLoading))
+            vm.NotifyApprovalCheckPassed();
+            Changed?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        });
+        check.Quiz.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ReviewQuizViewModel.IsLoading) or nameof(ReviewQuizViewModel.Length) or nameof(ReviewQuizViewModel.IsBlocked))
             {
                 Changed?.Invoke(this, EventArgs.Empty);
             }
         };
         vm.ApprovalCheck = check;
-        _ = check.Question.LoadAsync();
+        _ = check.Quiz.LoadAsync();
         return true;
     }
 

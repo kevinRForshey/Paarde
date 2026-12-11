@@ -26,6 +26,21 @@ public sealed partial class ReviewItemViewModel : ObservableObject
         }
     }
 
+    // specs/clean-flow-ui R4.12: a spec document's row asks a quiz. Question is the quiz's current
+    // question, so the row's loading and pool checks work as before; only the whole quiz passes it.
+    public ReviewItemViewModel(ReviewItemPlan plan, ReviewInput input, ProposedFileChangeViewModel? file, ReviewQuizViewModel quiz)
+    {
+        Plan = plan;
+        Input = input;
+        File = file;
+        Quiz = quiz;
+        Question = quiz.Question;
+        quiz.Passed += (_, _) =>
+        {
+            Progress = Progress with { QuestionPassed = true };
+        };
+    }
+
     public ReviewItemPlan Plan { get; private set; }
 
     public ReviewInput Input { get; private set; }
@@ -34,6 +49,15 @@ public sealed partial class ReviewItemViewModel : ObservableObject
     public ProposedFileChangeViewModel? File { get; }
 
     public ReviewQuestionViewModel? Question { get; }
+
+    public ReviewQuizViewModel? Quiz { get; }
+
+    public bool HasQuiz => Quiz is not null;
+
+    public bool HasSingleQuestion => Question is not null && Quiz is null;
+
+    // R6.1: the content changed, so the question (or the whole quiz) starts over.
+    public Task ResetQuestionsAsync() => Quiz?.ResetAsync() ?? Question?.ResetAsync() ?? Task.CompletedTask;
 
     public string FilePath => Plan.FilePath;
 
@@ -91,7 +115,9 @@ public sealed partial class ReviewItemViewModel : ObservableObject
 
     public bool CanTick => ReviewGate.CanTick(Plan, _progress);
 
-    public string? CanTickReason => Plan.NeedsCheckbox && !CanTick ? "Answer the question about this file first." : null;
+    public string? CanTickReason => Plan.NeedsCheckbox && !CanTick
+        ? Quiz is not null ? "Pass the quiz about this file first." : "Answer the question about this file first."
+        : null;
 
     public bool IsDone => ReviewGate.IsDone(Plan, _progress);
 
@@ -100,7 +126,7 @@ public sealed partial class ReviewItemViewModel : ObservableObject
 
     public string StatusText => IsDone
         ? (IsOptional && !_progress.Ticked ? "Optional" : "Reviewed")
-        : ChangedSinceReview ? "Changed since review" : IsSpecCheck ? "Question to answer" : "To review";
+        : ChangedSinceReview ? "Changed since review" : IsSpecCheck ? (Quiz is not null ? "Quiz to answer" : "Question to answer") : "To review";
 
     public event EventHandler? ProgressChanged;
 
@@ -119,5 +145,6 @@ public sealed partial class ReviewItemViewModel : ObservableObject
         IsOptional,
         Question?.QuestionsAnswered ?? 0,
         Question?.WrongAnswers ?? 0,
-        Question?.PassedWith);
+        Question?.PassedWith,
+        Quiz?.Length);
 }

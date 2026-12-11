@@ -28,8 +28,10 @@ public static class ReviewQuestionPrompt
     public static string InstructionText => Instructions.Value;
 
     // Each input becomes one section. wholeDocument marks a spec approval check, where the question
-    // is about the document rather than a change (R4.2).
-    public static IReadOnlyList<string> Build(IReadOnlyList<ReviewInput> files, bool wholeDocument = false)
+    // is about the document rather than a change (R4.2). questionsFor says how many questions each
+    // file's heading asks for (specs/clean-flow-ui R4.6: a spec document's quiz needs a bigger pool);
+    // the default is ReviewQuestionCounts.CodeFile.
+    public static IReadOnlyList<string> Build(IReadOnlyList<ReviewInput> files, bool wholeDocument = false, Func<ReviewInput, int>? questionsFor = null)
     {
         var header = InstructionText.TrimEnd() + "\n";
         var budget = MaxPromptChars - header.Length;
@@ -38,10 +40,11 @@ public static class ReviewQuestionPrompt
 
         foreach (var file in files)
         {
-            var section = Section(file, wholeDocument, full: true);
+            var count = questionsFor?.Invoke(file) ?? ReviewQuestionCounts.CodeFile;
+            var section = Section(file, wholeDocument, count, full: true);
             if (section.Length > budget)
             {
-                section = Section(file, wholeDocument, full: false);
+                section = Section(file, wholeDocument, count, full: false);
                 if (section.Length > budget)
                 {
                     section = section[..budget];
@@ -65,7 +68,7 @@ public static class ReviewQuestionPrompt
         return batches;
     }
 
-    private static string Section(ReviewInput file, bool wholeDocument, bool full)
+    private static string Section(ReviewInput file, bool wholeDocument, int questionCount, bool full)
     {
         var sb = new StringBuilder();
         sb.Append("\n## File: ").Append(file.FilePath);
@@ -74,7 +77,7 @@ public static class ReviewQuestionPrompt
             sb.Append(" (whole document)");
         }
 
-        sb.Append('\n');
+        sb.Append(" — ").Append(questionCount).Append(" questions\n");
         if (!wholeDocument)
         {
             sb.Append("\n### Diff (+ added, - removed)\n```diff\n");
@@ -147,4 +150,21 @@ public static class ReviewQuestionPrompt
             keep.Add(i);
         }
     }
+}
+
+// specs/clean-flow-ui R4.6: how many questions to ask the agent for per file. A spec document's quiz
+// asks 3 and replaces a wrong answer with a new question, so its pool is twice that.
+public static class ReviewQuestionCounts
+{
+    public const int CodeFile = 3;
+
+    public const int SpecDocument = 6;
+}
+
+// specs/clean-flow-ui R4.7: a quiz is 3 questions, or as many distinct ones as a short document allows.
+public static class QuizPlan
+{
+    public const int TargetLength = 3;
+
+    public static int Length(int distinctValidQuestions) => Math.Clamp(distinctValidQuestions, 0, TargetLength);
 }

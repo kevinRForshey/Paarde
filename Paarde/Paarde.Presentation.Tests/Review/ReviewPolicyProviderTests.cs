@@ -54,6 +54,37 @@ public sealed class ReviewPolicyProviderTests : IDisposable
         Assert.Equal(5, await _settings.ReadSettingAsync<int?>(CodeReviewSettingsKeys.LargeFileThreshold));
     }
 
+    // The start-up read can still be in flight when the setting is changed; it mustn't undo the change.
+    [Fact]
+    public async Task SaveLocal_WhileTheStartUpReadIsInFlight_IsKept()
+    {
+        var settings = new SlowSettings();
+        using var sut = new ReviewPolicyProvider(settings, _workingDirectory, _dispatcher);
+
+        await sut.SaveLocalAsync(new ReviewPolicy(ReviewMode.Required, 5, 6));
+        settings.Release.SetResult();
+        await Task.Yield();
+
+        Assert.Equal(ReviewMode.Required, sut.Local.Mode);
+        Assert.Equal(ReviewMode.Required, sut.Effective.Mode);
+    }
+
+    // Reads return the defaults, but only once Release is set; saves complete at once.
+    private sealed class SlowSettings : Paarde.Presentation.Contracts.Services.ILocalSettingsService
+    {
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.None);
+
+        public async Task<T?> ReadSettingAsync<T>(string key)
+        {
+            await Release.Task;
+            return default;
+        }
+
+        public Task SaveSettingAsync<T>(string key, T value) => Task.CompletedTask;
+
+        public Task RemoveSettingAsync(string key) => Task.CompletedTask;
+    }
+
     [Fact]
     public async Task ProjectPolicy_IsAFloor_ReadWhenTheProjectChanges()
     {

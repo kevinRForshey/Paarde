@@ -100,10 +100,10 @@ public sealed class FlowRenderSession : IDisposable
 
     // Set PAARDE_RENDER_SHOTS to a folder to get a PNG of the window at each checkpoint, for
     // looking at the pages on a machine with no display.
-    public void SaveScreenshot(string name)
+    public void SaveScreenshot(string name, Window? of = null)
     {
         var folder = Environment.GetEnvironmentVariable("PAARDE_RENDER_SHOTS");
-        if (string.IsNullOrEmpty(folder) || Shell?.GetVisualRoot() is not Window window)
+        if (string.IsNullOrEmpty(folder) || (of ?? Shell?.GetVisualRoot()) is not Window window)
         {
             return;
         }

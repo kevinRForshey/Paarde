@@ -8,7 +8,9 @@ public sealed record ReviewRecordFile(
     bool Optional,
     int QuestionsAnswered,
     int WrongAnswers,
-    QuestionSource? PassedWith);
+    QuestionSource? PassedWith,
+    // specs/clean-flow-ui R4.13: the quiz's length for a spec document; null for a single question.
+    int? QuizLength = null);
 
 // R7.1, R7.2: saved on the run's RunSession after apply, summarized in History.
 public sealed record ReviewRecord(

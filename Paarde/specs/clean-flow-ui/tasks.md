@@ -46,20 +46,38 @@ before after every phase.
 
 ## Phase D — Spec review quiz
 
-- [ ] T13 `{{QuestionCount}}` in `ReviewQuestionsV1.txt`, `ReviewQuestionPrompt.Build(…, count)`,
+- [x] T13 `{{QuestionCount}}` in `ReviewQuestionsV1.txt`, `ReviewQuestionPrompt.Build(…, count)`,
       `ReviewQuestionCounts`, `QuizPlan`, with tests. _(R4.6, R4.7)_
-- [ ] T14 `ReviewQuestionViewModel.AdvanceAsync`, with tests showing single-question behaviour is
+      _2026-12-10: Done. The count goes in each file's heading ("## File: … — 6 questions") rather than a
+      single `{{QuestionCount}}`, so one run can mix code files (3) and spec documents (6)._
+- [x] T14 `ReviewQuestionViewModel.AdvanceAsync`, with tests showing single-question behaviour is
       unchanged. _(R4.5)_
-- [ ] T15 `ReviewQuizViewModel`, with tests (see design §5). _(R4.3–R4.8, R4.13)_
-- [ ] T16 `SpecApprovalCheckViewModel` uses the quiz. `SpecApprovalChecks` asks for 6. Footer label.
+      _2026-12-10: Done. `advanceManually` keeps a wrongly answered question on screen until Next;
+      without it, nothing changes._
+- [x] T15 `ReviewQuizViewModel`, with tests (see design §5). _(R4.3–R4.8, R4.13)_
+      _2026-12-10: Done. Enter submits, then goes next (`PrimaryActionAsync`)._
+- [x] T16 `SpecApprovalCheckViewModel` uses the quiz. `SpecApprovalChecks` asks for 6. Footer label.
       _(R4.2, R4.9)_
-- [ ] T17 `ReviewQuizControl.axaml` with the shared option template, keyboard handling and live
+      _2026-12-10: Done. Passing no longer approves by itself (the Epic 37 behaviour): the footer
+      becomes Approve, per R4.4. The WinUI card got an interim progress line and Next button so it
+      still works until W1 (not built here; needs checking on Windows)._
+- [x] T17 `ReviewQuizControl.axaml` with the shared option template, keyboard handling and live
       feedback. _(R4.3, R4.11, NFR-5)_
-- [ ] T18 Spec step layout: the card beside the document at ≥ 1200 px, above it narrower.
+      _2026-12-10: Done. Show in document is hidden on the tasks phase, whose checklist has no
+      source lines._
+- [x] T18 Spec step layout: the card beside the document at ≥ 1200 px, above it narrower.
       `MarkdownDocumentView.ScrollToLines` and the highlight. _(R4.5, R4.10)_
-- [ ] T19 Code review page: spec-document items use the quiz. _(R4.12)_
-- [ ] T20 Render checkpoints: quiz wide and narrow, a Code review spec item. Before/after
+      _2026-12-10: Done._
+- [x] T19 Code review page: spec-document items use the quiz. _(R4.12)_
+      _2026-12-10: Done. The record gets `QuizLength`. The page's copy now says "spec quizzes"
+      (both front ends and Settings). WinUI's Code review got the same interim progress and Next
+      button as T16 (needs checking on Windows)._
+- [x] T20 Render checkpoints: quiz wide and narrow, a Code review spec item. Before/after
       screenshots for the PR. _(NFR-2, NFR-4)_
+      _2026-12-10: Done. Checkpoints: quiz beside (1700 px) and above (1000 px) the document, a wrong
+      answer with Show in document, and a Code review spec row. Fixed a race it turned up:
+      `ReviewPolicyProvider`'s start-up settings read could overwrite a setting saved while it was
+      still in flight._
 
 ## Follow-up — WinUI (checked on Windows)
 

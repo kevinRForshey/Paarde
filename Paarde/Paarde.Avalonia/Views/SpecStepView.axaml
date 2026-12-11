@@ -35,6 +35,33 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
+        <!-- specs/clean-flow-ui R4.10: narrow, the review card is above the phase card. -->
+        <Style Selector="Grid.review-layout > ContentControl.review-slot">
+            <Setter Property="Grid.ColumnSpan" Value="2" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+        </Style>
+        <Style Selector="Grid.review-layout > ContentControl.phase-slot">
+            <Setter Property="Grid.Row" Value="1" />
+            <Setter Property="Grid.ColumnSpan" Value="2" />
+        </Style>
+        <!-- Wide (code-behind sets quiz-wide at 1200 px while a quiz is showing): the column grows and
+             the card moves to the right of the document, so both stay on screen. -->
+        <Style Selector="StackPanel.flow-page.quiz-wide">
+            <Setter Property="MaxWidth" Value="1240" />
+        </Style>
+        <Style Selector="StackPanel.quiz-wide Grid.review-layout > ContentControl.review-slot">
+            <Setter Property="Grid.Column" Value="1" />
+            <Setter Property="Grid.ColumnSpan" Value="1" />
+            <Setter Property="Grid.RowSpan" Value="2" />
+            <Setter Property="Width" Value="360" />
+            <Setter Property="Margin" Value="16,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="StackPanel.quiz-wide Grid.review-layout > ContentControl.phase-slot">
+            <Setter Property="Grid.Row" Value="0" />
+            <Setter Property="Grid.RowSpan" Value="2" />
+            <Setter Property="Grid.ColumnSpan" Value="1" />
+        </Style>
         <Style Selector="Border.chip.success">
             <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
         </Style>
@@ -48,7 +75,7 @@
     </UserControl.Styles>
 
     <ScrollViewer>
-        <StackPanel Classes="flow-page">
+        <StackPanel Name="PageColumn" Classes="flow-page">
 
             <!-- specs/enforced-code-review R1.5, R8.4, R8.6: whether review is enforced, and a project
                  policy that couldn't be read. -->
@@ -170,9 +197,21 @@
             <ContentControl Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}">
                 <ContentControl.ContentTemplate>
                     <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
-                        <StackPanel Spacing="12">
+                        <!-- specs/clean-flow-ui R4.10: the review card sits above the phase card, or beside it
+                             (360 wide) when the page is wide; see the quiz-wide styles. -->
+                        <Grid Classes="review-layout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
 
-                        <ContentControl Content="{Binding SelectedPhase}">
+                        <!-- specs/enforced-code-review R4.2: a quiz stands in front of Approve. -->
+                        <ContentControl Classes="review-slot" Content="{Binding SelectedPhase.ApprovalCheck}"
+                                        IsVisible="{Binding SelectedPhase.HasApprovalCheck}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="review:SpecApprovalCheckViewModel">
+                                    <rv:SpecApprovalCheckControl />
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
+
+                        <ContentControl Classes="phase-slot" Content="{Binding SelectedPhase}">
                             <ContentControl.ContentTemplate>
                                 <DataTemplate x:DataType="flow:SpecPhaseViewModel">
                                     <Border Classes="card">
@@ -265,15 +304,6 @@
                                                         Title="Needs review"
                                                         Message="An earlier phase changed after you approved this one. Check it still fits, then approve it again." />
 
-                                            <!-- specs/enforced-code-review R4.2: a question stands in front of Approve. -->
-                                            <ContentControl Content="{Binding ApprovalCheck}" IsVisible="{Binding HasApprovalCheck}">
-                                                <ContentControl.ContentTemplate>
-                                                    <DataTemplate x:DataType="review:SpecApprovalCheckViewModel">
-                                                        <rv:SpecApprovalCheckControl />
-                                                    </DataTemplate>
-                                                </ContentControl.ContentTemplate>
-                                            </ContentControl>
-
                                             <!-- The agent is drafting or revising this phase (R3.8): progress and Stop. -->
                                             <Border Classes="card" IsVisible="{Binding IsBusy}" Padding="14">
                                                 <StackPanel Spacing="8">
@@ -347,7 +377,7 @@
                                             </StackPanel>
 
                                             <!-- Requirements / Design: rendered Markdown (R3.3). -->
-                                            <controls:MarkdownDocumentView Blocks="{Binding DisplayBlocks}"
+                                            <controls:MarkdownDocumentView Name="PhaseDocument" Blocks="{Binding DisplayBlocks}"
                                                                            AutomationProperties.Name="{Binding Title}">
                                                 <controls:MarkdownDocumentView.IsVisible>
                                                     <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -428,7 +458,7 @@
                                 </DataTemplate>
                             </ContentControl.ContentTemplate>
                         </ContentControl>
-                        </StackPanel>
+                        </Grid>
                     </DataTemplate>
                 </ContentControl.ContentTemplate>
             </ContentControl>

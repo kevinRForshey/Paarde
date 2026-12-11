@@ -12,7 +12,8 @@ namespace Paarde.Avalonia.Controls;
 
 // Read-only rendering of a whole Markdown document (MarkdownBlockParser's blocks) for the Spec
 // ToDo page's document pane. HighlightLine marks the block holding that 0-based source line - the
-// checklist's selected item - and scrolls it into view.
+// checklist's selected item - and scrolls it into view. ScrollToLines does the same for a range
+// (specs/clean-flow-ui R4.5: a quiz question's lines).
 public class MarkdownDocumentView : StackPanel
 {
     public static readonly StyledProperty<IReadOnlyList<MarkdownBlock>?> BlocksProperty =
@@ -24,12 +25,17 @@ public class MarkdownDocumentView : StackPanel
     private static readonly FontFamily CodeFontFamily = new("Cascadia Mono,Consolas,monospace");
 
     private readonly List<Border> _blockBorders = new();
-    private Border? _highlighted;
+    private readonly List<Border> _highlighted = new();
+    private (int Start, int End)? _range;
 
     static MarkdownDocumentView()
     {
         BlocksProperty.Changed.AddClassHandler<MarkdownDocumentView>((view, _) => view.Rebuild());
-        HighlightLineProperty.Changed.AddClassHandler<MarkdownDocumentView>((view, _) => view.UpdateHighlight());
+        HighlightLineProperty.Changed.AddClassHandler<MarkdownDocumentView>((view, _) =>
+        {
+            view._range = null;
+            view.UpdateHighlight();
+        });
     }
 
     public MarkdownDocumentView()
@@ -49,11 +55,20 @@ public class MarkdownDocumentView : StackPanel
         set => SetValue(HighlightLineProperty, value);
     }
 
+    // Highlights every block overlapping the 0-based source lines start..end and scrolls the first one
+    // into view. Setting HighlightLine afterwards replaces it.
+    public void ScrollToLines(int start, int end)
+    {
+        _range = (start, Math.Max(start, end));
+        UpdateHighlight();
+    }
+
     private void Rebuild()
     {
         Children.Clear();
         _blockBorders.Clear();
-        _highlighted = null;
+        _highlighted.Clear();
+        _range = null;
 
         foreach (var block in Blocks ?? [])
         {
@@ -82,15 +97,26 @@ public class MarkdownDocumentView : StackPanel
 
     private void UpdateHighlight()
     {
-        if (_highlighted is not null)
+        foreach (var border in _highlighted)
         {
-            _highlighted.Background = Brushes.Transparent;
-            _highlighted.BorderBrush = Brushes.Transparent;
-            _highlighted = null;
+            border.Background = Brushes.Transparent;
+            border.BorderBrush = Brushes.Transparent;
         }
 
-        var index = Blocks is { } blocks ? MarkdownBlockParser.IndexOfLine(blocks, HighlightLine) : -1;
-        if (index < 0 || index >= _blockBorders.Count)
+        _highlighted.Clear();
+        var blocks = Blocks ?? [];
+        for (var i = 0; i < Math.Min(blocks.Count, _blockBorders.Count); i++)
+        {
+            var hit = _range is { } range
+                ? blocks[i].Line <= range.End && blocks[i].EndLine >= range.Start
+                : i == MarkdownBlockParser.IndexOfLine(blocks, HighlightLine);
+            if (hit)
+            {
+                _highlighted.Add(_blockBorders[i]);
+            }
+        }
+
+        if (_highlighted.Count == 0)
         {
             return;
         }
@@ -98,12 +124,14 @@ public class MarkdownDocumentView : StackPanel
         var accent = this.TryFindResource("SystemAccentColor", ActualThemeVariant, out var value) && value is Color color
             ? color
             : Colors.DodgerBlue;
-        _highlighted = _blockBorders[index];
-        _highlighted.Background = new SolidColorBrush(accent, 0.18);
-        _highlighted.BorderBrush = new SolidColorBrush(accent);
+        foreach (var border in _highlighted)
+        {
+            border.Background = new SolidColorBrush(accent, 0.18);
+            border.BorderBrush = new SolidColorBrush(accent);
+        }
 
         // After layout, so a freshly rebuilt document has positions to scroll to.
-        var target = _highlighted;
+        var target = _highlighted[0];
         Dispatcher.UIThread.Post(() => target.BringIntoView(), DispatcherPriority.Background);
     }
 

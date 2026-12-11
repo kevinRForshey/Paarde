@@ -246,7 +246,7 @@
         <!-- specs/enforced-code-review T10: how strictly the agent's changes are reviewed (R1, R8). -->
         <StackPanel Margin="0,16,0,0" Spacing="4" IsVisible="{Binding CodeReview, Converter={x:Static ObjectConverters.IsNotNull}}">
             <TextBlock Text="Code review" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock Text="Make yourself review what the agent wrote before it's applied, and answer a question about each spec document before approving it."
+            <TextBlock Text="Make yourself review what the agent wrote before it's applied, and pass a short quiz about each spec document before approving it."
                        FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
             <ui:InfoBar Margin="0,4,0,0" Severity="Warning" IsClosable="False"
                         Title="Project review policy problem"

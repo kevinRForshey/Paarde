@@ -36,8 +36,10 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     public bool HasApprovalCheck => ApprovalCheck is not null;
 
-    // The Approve button, unless the question stands in its place.
-    public bool ShowApprove => CanApprove && !HasApprovalCheck;
+    // The Approve button, unless a quiz that isn't passed yet stands in its place.
+    public bool ShowApprove => CanApprove && ApprovalCheck is not { IsPassed: false };
+
+    internal void NotifyApprovalCheckPassed() => OnPropertyChanged(nameof(ShowApprove));
 
     public string Title => PhaseTitle(Phase);
 

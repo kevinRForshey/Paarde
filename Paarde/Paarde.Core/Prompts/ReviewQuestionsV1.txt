@@ -1,6 +1,7 @@
 You are helping a developer prove they reviewed code an AI assistant wrote for them. For each file
-below, write 3 multiple-choice questions that someone who read the change carefully can answer and
-someone who only skimmed it can't.
+below, write as many multiple-choice questions as its "## File" heading asks for, that someone who
+read the change carefully can answer and someone who only skimmed it can't. Make each question
+about a different part of the file.
 
 Rules:
 - Ask about behaviour and intent: what a function now returns or does, which case or edge case is

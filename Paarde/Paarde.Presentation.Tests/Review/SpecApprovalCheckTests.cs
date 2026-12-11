@@ -36,10 +36,24 @@ public class SpecApprovalCheckTests : IDisposable
 
     private static void Answer(SpecApprovalCheckViewModel check, bool correctly)
     {
-        var question = check.Question;
+        var question = check.Quiz.Question;
         var right = question.Current!.CorrectIndex;
         question.Choose(correctly ? right : (right + 1) % 4);
         question.SubmitCommand.Execute(null);
+    }
+
+    // specs/clean-flow-ui R4.4: every question of the quiz, answered correctly.
+    private static void PassQuiz(SpecApprovalCheckViewModel check)
+    {
+        while (!check.IsPassed)
+        {
+            if (check.Quiz.NextCommand.CanExecute(null))
+            {
+                check.Quiz.NextCommand.Execute(null);
+            }
+
+            Answer(check, correctly: true);
+        }
     }
 
     [Fact]
@@ -52,25 +66,31 @@ public class SpecApprovalCheckTests : IDisposable
 
         var check = Assert.IsType<SpecApprovalCheckViewModel>(req.ApprovalCheck);
         Assert.Equal("specs/demo/requirements.md", check.RelativePath);
-        Assert.Equal("Answer a question about requirements.md to approve it", check.Heading);
+        Assert.Equal("Quiz: requirements.md", check.Heading);
         Assert.False(req.ShowApprove);
-        Assert.NotNull(check.Question.Current);
+        Assert.NotNull(check.Quiz.Question.Current);
 
         Answer(check, correctly: false);
 
         Assert.Equal(PhaseStatus.Draft, req.Status);
-        Assert.False(check.Question.IsPassed);
+        Assert.False(check.IsPassed);
     }
 
     [Fact]
-    public async Task CorrectAnswer_Approves_AndTheSameContentIsntAskedAgain()
+    public async Task PassedQuiz_BringsBackApprove_AndTheSameContentIsntAskedAgain()
     {
         using var ws = Open(_checks);
         var req = ws[SpecPhase.Requirements];
         await ws.ApproveAsync(SpecPhase.Requirements);
 
-        Answer(req.ApprovalCheck!, correctly: true);
+        PassQuiz(req.ApprovalCheck!);
 
+        // R4.4: passing doesn't approve by itself.
+        Assert.Equal(PhaseStatus.Draft, req.Status);
+        Assert.True(req.ShowApprove);
+        Assert.Equal("Quiz passed", req.ApprovalCheck!.Quiz.ProgressText);
+
+        Assert.True(await ws.ApproveAsync(SpecPhase.Requirements));
         Assert.Equal(PhaseStatus.Approved, req.Status);
         Assert.Null(req.ApprovalCheck);
 
@@ -85,7 +105,8 @@ public class SpecApprovalCheckTests : IDisposable
     {
         using var ws = Open(_checks);
         await ws.ApproveAsync(SpecPhase.Requirements);
-        Answer(ws[SpecPhase.Requirements].ApprovalCheck!, correctly: true);
+        PassQuiz(ws[SpecPhase.Requirements].ApprovalCheck!);
+        await ws.ApproveAsync(SpecPhase.Requirements);
         ws.Unapprove(SpecPhase.Requirements);
 
         File.WriteAllText(Path.Combine(Folder, "requirements.md"), Requirements + "- **R1.3** Remove.\n");

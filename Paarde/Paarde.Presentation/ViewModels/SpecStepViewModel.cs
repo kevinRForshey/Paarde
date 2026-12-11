@@ -627,14 +627,21 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             return;
         }
 
-        // specs/enforced-code-review R4.2: the question stands between the user and Approve.
-        if (phase.ApprovalCheck is { } check)
+        // specs/enforced-code-review R4.2, specs/clean-flow-ui R4.9: the quiz stands between the user
+        // and Approve. Once it's passed, the usual Approve label below comes back.
+        if (phase.ApprovalCheck is { IsPassed: false } check)
         {
-            Set("Answer to approve", check.FocusCommand, false);
-            FlowInstruction = $"Answer a question about the {title} to approve {(phase.IsTasks ? "them" : "it")}.";
-            FlowHelp = check.Question.IsBlocked
-                ? check.Question.Problem
-                : "Code review is on, so each spec document is checked with one question before it's approved.";
+            var questions = check.Quiz.Length switch
+            {
+                0 => "the quiz",
+                1 => "1 question",
+                var n => $"{n} questions",
+            };
+            Set($"Answer {questions} to approve", check.FocusCommand, false);
+            FlowInstruction = $"Answer {questions} about the {title} to approve {(phase.IsTasks ? "them" : "it")}.";
+            FlowHelp = check.Quiz.IsBlocked
+                ? check.Quiz.Question.Problem
+                : "Code review is on, so each spec document gets a short quiz before it's approved.";
             return;
         }
 
