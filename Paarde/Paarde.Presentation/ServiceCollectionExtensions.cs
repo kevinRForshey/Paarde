@@ -196,6 +196,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FlowGuideViewModel>();
         services.AddSingleton<TestViewModel>();
         services.AddSingleton<GitViewModel>();
+        services.AddSingleton<IQuickRunAgent, PromptQuickRunAgent>();
+        services.AddSingleton<QuickRunViewModel>();
         services.AddSingleton<SpecStepViewModel>();
         services.AddSingleton<CodeReviewViewModel>();
         services.AddSingleton<BuildStepViewModel>();

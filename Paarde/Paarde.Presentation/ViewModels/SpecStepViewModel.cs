@@ -103,8 +103,16 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         Func<ISpecFolderWatcher> watcherFactory,
         ILocalSettingsService settings,
         SpecApprovalChecks? approvalChecks = null,
-        ILogger<SpecStepViewModel>? logger = null)
+        ILogger<SpecStepViewModel>? logger = null,
+        QuickRunViewModel? quickRun = null)
     {
+        QuickRun = quickRun;
+        if (quickRun is not null)
+        {
+            quickRun.PropertyChanged += (_, e) => OnQuickRunChanged(quickRun, e.PropertyName);
+            quickRun.Finished += (_, _) => OnNavigatedTo(this);
+        }
+
         _approvalChecks = approvalChecks;
         if (approvalChecks is not null)
         {
@@ -144,12 +152,12 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
     public ObservableCollection<SpecPickerOption> Specs { get; } = new();
 
-    public bool ShowPicker => HasSpecs && !ShowDescribe && !IsDrafting;
+    public bool ShowPicker => HasSpecs && !ShowDescribe && !IsDrafting && !ShowQuickRun;
 
     public bool HasSpecOpen => Workspace is not null;
 
     // The phase bar and the selected phase's document.
-    public bool ShowWorkspace => Workspace is not null && !ShowDescribe && !IsDrafting;
+    public bool ShowWorkspace => Workspace is not null && !ShowDescribe && !IsDrafting && !ShowQuickRun;
 
     // The open spec's task checklist (the Tasks phase), for hosts that show it on its own.
     public IReadOnlyList<SpecChecklistRow> Checklist => Workspace?[SpecPhase.Tasks].Checklist ?? (IReadOnlyList<SpecChecklistRow>)[];
@@ -187,7 +195,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         if (!HasSpecs)
         {
             CloseWorkspace();
-            ShowDescribe = true;
+            ShowDescribe = !ShowQuickRun;
             UpdatePrimary();
             return;
         }
@@ -579,6 +587,13 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             Set("Stop", CancelDraftCommand, false);
             FlowInstruction = "The agent is writing your task list.";
             FlowHelp = "This usually takes a minute or two. You'll see the tasks here when it's done.";
+            return;
+        }
+
+        if (ShowQuickRun && QuickRun is { } quick)
+        {
+            Set(quick.FooterLabel, quick.FooterCommand, false);
+            (FlowInstruction, FlowHelp) = (quick.FooterInstruction, quick.FooterHelp);
             return;
         }
 

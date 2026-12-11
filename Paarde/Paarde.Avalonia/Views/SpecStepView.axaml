@@ -108,6 +108,8 @@
                                 ToolTip.Tip="Start from the requirements template and write it yourself." />
                         <Button Content="Quick spec (just tasks)" Command="{Binding DraftSpecCommand}"
                                 ToolTip.Tip="For something small: the agent writes a task list straight away, with no requirements or design." />
+                        <Button Content="Quick prompt" Command="{Binding QuickRun.OpenCommand}" IsVisible="{Binding HasQuickRun}"
+                                ToolTip.Tip="One prompt: the agent plans, builds, tests and fixes, then commits and pushes." />
                         <Button Content="Cancel" Command="{Binding CancelNewSpecCommand}" IsVisible="{Binding HasSpecs}" />
                     </StackPanel>
                     <TextBlock Text="{Binding DraftError}" TextWrapping="Wrap"
@@ -139,6 +141,74 @@
                              AutomationProperties.Name="Agent output" />
                 </StackPanel>
             </Border>
+
+            <!-- specs/quick-run R1: one prompt → plan, build, test (and fix), commit, push. -->
+            <ContentControl Content="{Binding QuickRun}" IsVisible="{Binding ShowQuickRun}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:QuickRunViewModel">
+                        <Border Classes="card">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Quick prompt" FontSize="18" FontWeight="SemiBold" />
+                                    <Button Grid.Column="1" Content="Back to specs"
+                                            Command="{Binding CloseCommand}" />
+                                </Grid>
+                                <TextBlock Classes="muted" TextWrapping="Wrap"
+                                           Text="Say what you want changed. The agent plans a short task list, builds each task, runs your build and test checks and fixes failures (up to 3 times), then commits and pushes. Changes are applied without a review step." />
+                                <TextBox Text="{Binding Prompt}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         MinHeight="100"
+                                         IsEnabled="{Binding CanEditPrompt}"
+                                         AutomationProperties.Name="Quick prompt"
+                                         Watermark="e.g. Add a --verbose flag that prints each file as it's converted." />
+                                <CheckBox Content="Push when the checks pass" IsChecked="{Binding PushWhenDone}"
+                                          IsEnabled="{Binding CanEditPrompt}" />
+                                <ui:InfoBar Severity="Informational" IsClosable="False" Message="{Binding BlockedReason}"
+                                            IsOpen="{Binding BlockedReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="accent" Content="Plan, build, test and push" Command="{Binding StartCommand}" />
+                                    <Button Content="Stop" Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}" />
+                                    <Button Content="Start over" Command="{Binding ResetCommand}" IsVisible="{Binding IsFinished}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsRunning}">
+                                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <ProgressBar IsIndeterminate="True" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           IsVisible="{Binding IsFinished}" />
+                                <ui:InfoBar Severity="Error" IsClosable="False" Title="The quick run stopped"
+                                            Message="{Binding ErrorText}" IsOpen="{Binding HasError}" />
+
+                                <ItemsControl ItemsSource="{Binding Log}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:QuickRunLogEntry">
+                                            <Grid ColumnDefinitions="20,*" Margin="0,2">
+                                                <TextBlock Text="{Binding Glyph}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Expander Header="Agent output" IsVisible="{Binding IsRunning}" HorizontalAlignment="Stretch">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Classes="muted" FontSize="12">
+                                            <Run Text="{Binding Agent.ElapsedTimeDisplay}" />
+                                            <Run Text="  " />
+                                            <Run Text="{Binding Agent.StreamProgressDisplay}" />
+                                        </TextBlock>
+                                        <TextBox Text="{Binding Agent.AgentOutputText, Mode=OneWay}"
+                                                 IsReadOnly="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="320"
+                                                 AutomationProperties.Name="Quick run agent output" />
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
 
             <!-- Pick a spec (R1.3): name and a compact phase summary. -->
             <!-- specs/clean-flow-ui R3.1: picker, the phases and + New spec on one row. -->
@@ -189,7 +259,11 @@
                         </DataTemplate>
                     </ContentControl.ContentTemplate>
                 </ContentControl>
-                <Button Grid.Column="3" Content="+ New spec" Command="{Binding NewSpecCommand}" />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Quick prompt" Command="{Binding QuickRun.OpenCommand}" IsVisible="{Binding HasQuickRun}"
+                            ToolTip.Tip="One prompt: the agent plans, builds, tests and fixes, then commits and pushes." />
+                    <Button Content="+ New spec" Command="{Binding NewSpecCommand}" />
+                </StackPanel>
             </Grid>
 
             <!-- The open spec: the selected phase (its phase bar is in the picker row above). -->

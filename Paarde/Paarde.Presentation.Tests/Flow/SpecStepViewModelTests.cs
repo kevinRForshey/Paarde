@@ -51,7 +51,7 @@ public class SpecStepViewModelTests : IDisposable
 
     private sealed record Harness(SpecStepViewModel Sut, FlowCoordinator Coordinator, SpecTodoViewModel Spec, PromptViewModel Prompt, BuildStepViewModel Build);
 
-    private async Task<Harness> CreateAsync(bool workingDirectory = true, SpecApprovalChecks? approvalChecks = null)
+    private async Task<Harness> CreateAsync(bool workingDirectory = true, SpecApprovalChecks? approvalChecks = null, bool withQuickRun = false)
     {
         if (workingDirectory)
         {
@@ -63,13 +63,50 @@ public class SpecStepViewModelTests : IDisposable
         var spec = new SpecTodoViewModel(new FakeSpecFileService(), () => new FakeSpecFileWatcher(), _settings, _workingDirectory, new FakeFilePickerService(), new FakeFolderPickerService(), _dialog, _navigation, new FakeUiDispatcher());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
         var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results);
-        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks);
+        var quickRun = withQuickRun
+            ? new QuickRunViewModel(coordinator, new PromptQuickRunAgent(prompt, _results), new FakeApplyOrchestrationService(), new FakeBuildTestRunner(), new FakeGitService(), _settings)
+            : null;
+        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks, quickRun: quickRun);
         if (workingDirectory)
         {
             _workingDirectory.SetCurrent(_root);
         }
 
         return new Harness(sut, coordinator, spec, prompt, build);
+    }
+
+    // specs/quick-run T5: the Quick prompt card replaces the picker and workspace while it's open,
+    // and the footer drives the run.
+    [Fact]
+    public async Task QuickRun_OpenHidesThePickerAndDrivesTheFooter()
+    {
+        WriteSpec();
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        Assert.True(h.Sut.ShowPicker);
+
+        h.Sut.QuickRun!.OpenCommand.Execute(null);
+
+        Assert.True(h.Sut.ShowQuickRun);
+        Assert.False(h.Sut.ShowPicker);
+        Assert.False(h.Sut.ShowWorkspace);
+        Assert.False(h.Sut.ShowDescribe);
+        Assert.Equal("Plan, build, test and push →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.QuickRun.StartCommand, h.Sut.FlowPrimaryCommand);
+
+        h.Sut.QuickRun.CloseCommand.Execute(null);
+
+        Assert.False(h.Sut.ShowQuickRun);
+        Assert.True(h.Sut.ShowPicker);
+    }
+
+    [Fact]
+    public async Task QuickRun_NotRegistered_HasNoCard()
+    {
+        var h = await CreateAsync();
+
+        Assert.False(h.Sut.HasQuickRun);
+        Assert.False(h.Sut.ShowQuickRun);
     }
 
     [Fact]
