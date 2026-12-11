@@ -717,7 +717,8 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         if (gate.CanBuild)
         {
             var open = gate.OpenTaskCount;
-            Set($"Build {open} task{(open == 1 ? "" : "s")} →", BuildCommand, true);
+            // One task per run: each Build round builds the next open task only.
+            Set("Build the next task →", BuildCommand, true);
             FlowPrimaryPulse = _justDrafted;
             if (IsReworking)
             {
@@ -732,7 +733,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
                     ? "An earlier phase changed after you approved the tasks. Check they still fit, or build anyway."
                     : tasks.Status == PhaseStatus.Changed
                         ? "The tasks changed since you approved them. Approve them again, or build anyway."
-                        : $"{open} task{(open == 1 ? " is" : "s are")} left to build.";
+                        : $"{open} task{(open == 1 ? " is" : "s are")} left to build, one at a time. You can test and save after each.";
             }
 
             return;

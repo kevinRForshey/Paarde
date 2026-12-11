@@ -1,5 +1,6 @@
 using System.Text;
 using Paarde.Core.Specs;
+using Paarde.Presentation.Models;
 
 namespace Paarde.Presentation.Services;
 
@@ -9,11 +10,9 @@ public static class FlowPrompts
 {
     private const int MaxListedItems = 25;
 
-    public const string CompletedTasksInstruction = "When you finish a task completely, include its ID in `completedTasks`.";
-
-    // specs/sdd-workflow R6.1, T20: lists the open tasks with their IDs and the requirements they
-    // cover, includes the requirements and design (each cut at SpecPrompts.MaxUpstreamChars), and
-    // asks the agent to report the IDs it finished.
+    // specs/sdd-workflow R6.1, T20: one task per run. The agent builds the first open task only;
+    // the rest are listed so it knows what not to start. Includes the requirements and design
+    // (each cut at SpecPrompts.MaxUpstreamChars) and asks for the finished ID in completedTasks.
     public static string Implement(
         string? specPath,
         string workingDirectoryPath,
@@ -22,8 +21,22 @@ public static class FlowPrompts
         string? designText = null)
     {
         var builder = new StringBuilder();
-        builder.Append("Implement the open tasks in the spec ").Append(Relative(specPath, workingDirectoryPath)).AppendLine(".");
-        AppendItems(builder, "Open tasks:", openTasks.Select(Line).ToList());
+        if (openTasks.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var task = openTasks[0];
+        builder.Append("Implement one task from the spec ").Append(Relative(specPath, workingDirectoryPath)).AppendLine(":");
+        builder.Append("- ").AppendLine(Line(task));
+        builder.AppendLine();
+        builder.AppendLine("Build only this task. Don't start any other task, even a small one: the user reviews and tests each task before the next.");
+        var later = openTasks.Skip(1).Select(Line).ToList();
+        if (later.Count > 0)
+        {
+            AppendItems(builder, "Later tasks (for context only, don't build these now):", later);
+        }
+
         builder.AppendLine();
         var context = new[] { ("requirements.md", requirementsText), ("design.md", designText) }
             .Where(d => !string.IsNullOrWhiteSpace(d.Item2))
@@ -38,10 +51,9 @@ public static class FlowPrompts
                 .AppendLine(context.Count == 1 ? " is below for context." : " are below for context.");
         }
 
-        builder.AppendLine("Keep the changes focused on these tasks.");
-        if (openTasks.Any(t => t.Id.Length > 0))
+        if (task.Id.Length > 0)
         {
-            builder.AppendLine(CompletedTasksInstruction);
+            builder.Append("When you finish the task completely, include its ID (").Append(task.Id).AppendLine(") in `completedTasks`.");
         }
 
         foreach (var (fileName, text) in context)
@@ -56,6 +68,15 @@ public static class FlowPrompts
 
         return builder.ToString().TrimEnd();
     }
+
+    // An empty request: the Build step then loads the next open task when it opens (one task per
+    // run). Test and Save use it to start the next round.
+    public static PromptLaunchRequest NextTaskRequest(string workingDirectoryPath) =>
+        new(string.Empty, workingDirectoryPath, AutoRun: false);
+
+    // The Build step's title for a one-task run: "Build T3: Parse the CSV".
+    public static string TaskTitle(BuildTask task) =>
+        task.Id.Length > 0 ? $"Build {task.Id}: {task.Title}" : $"Build: {task.Title}";
 
     // "[T3] Parse the CSV (covers R1.1, R1.2)"; a task without an ID is just its title.
     public static string Line(BuildTask task)
@@ -89,14 +110,11 @@ public static class FlowPrompts
             builder.AppendLine("```");
         }
 
+        builder.AppendLine();
+        builder.AppendLine("Only fix these failures. Don't start any open spec task: the user builds those one at a time.");
         if (openTasks.Count > 0)
         {
-            builder.AppendLine();
-            AppendItems(builder, "Spec tasks that are still open:", openTasks.Select(Line).ToList());
-            if (openTasks.Any(t => t.Id.Length > 0))
-            {
-                builder.AppendLine(CompletedTasksInstruction);
-            }
+            AppendItems(builder, "Spec tasks that are still open (for context only):", openTasks.Select(Line).ToList());
         }
 
         return builder.ToString().TrimEnd();

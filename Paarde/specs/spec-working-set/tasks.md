@@ -34,8 +34,10 @@ create / edit.
 
 ## Epic: Working list (`Paarde.Core` + `Paarde.Presentation`)
 
-- [ ] T7 `SpecProgressCalculator` in Core; move the ToDo header's done / total counting into it
+- [x] T7 `SpecProgressCalculator` in Core; move the ToDo header's done / total counting into it
   and use it from `SpecTodoViewModel`. Tests against this repo's `specs/*/tasks.md`. _(R3.5)_
+  - Done. `SpecProgress` (Done / Total / Percent / IsComplete); `SpecDocument.Progress()` delegates
+    to the calculator. `SpecProgressCalculatorTests` covers every `specs/*/tasks.md`.
 - [ ] T8 `ISpecWorkingSet` / `SpecWorkingSet`, `SpecWorkingSetEntryViewModel`, and the in-memory
   per-directory `SpecWorkingSetState` (session-only, nothing saved),
   plus `SpecProgressRefresher` (watchers, cache, debounce, dispatcher). `SpecWorkingSetTests`.

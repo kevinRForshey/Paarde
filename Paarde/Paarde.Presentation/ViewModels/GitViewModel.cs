@@ -28,6 +28,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
     private readonly IDialogService _dialogService;
     private readonly ILocalSettingsService _settings;
     private readonly IFlowSpecSource _spec;
+    private readonly IPromptLauncher? _promptLauncher;
     private string _lastTemplate = string.Empty;
     private bool _committedThisFlow;
     private bool _hasCommits;
@@ -155,7 +156,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
 
     private readonly CodeReviewViewModel? _codeReview;
 
-    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, CodeReviewViewModel? codeReview = null, ILogger<GitViewModel>? logger = null)
+    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, CodeReviewViewModel? codeReview = null, ILogger<GitViewModel>? logger = null, IPromptLauncher? promptLauncher = null)
     {
         _codeReview = codeReview;
         _logger = logger ?? NullLogger<GitViewModel>.Instance;
@@ -164,6 +165,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         _dialogService = dialogService;
         _settings = settings;
         _spec = spec;
+        _promptLauncher = promptLauncher;
         coordinator.StateChanged += (_, _) => OnFlowStateChanged();
         Changes.CollectionChanged += (_, _) =>
         {
@@ -349,6 +351,16 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         _coordinator.FinishFlow();
     }
 
+    // One task per run: after saving a task, the next open task is built in a new round of the
+    // same spec (the Build step loads it), rather than going back to the Spec step.
+    [RelayCommand]
+    private void BuildNextTask()
+    {
+        var next = _spec.GetOpenTasks().FirstOrDefault();
+        _promptLauncher?.LoadLaunchRequest(FlowPrompts.NextTaskRequest(_coordinator.WorkingDirectoryPath));
+        _coordinator.StartNextRun(FlowEntryReason.Next, next is null ? "building the next task" : $"building {FlowPrompts.SummaryLine(next)}");
+    }
+
     [RelayCommand]
     private void StartNextSpec()
     {
@@ -523,8 +535,18 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         }
     }
 
+    // Open spec tasks remain, so the primary builds the next one and Finish is the secondary button.
+    public bool HasOpenTasks { get; private set; }
+
     private void UpdatePrimary()
     {
+        var hasOpen = _spec.OpenSpecPath is not null && _spec.GetOpenTasks().Count > 0;
+        if (hasOpen != HasOpenTasks)
+        {
+            HasOpenTasks = hasOpen;
+            OnPropertyChanged(nameof(HasOpenTasks));
+        }
+
         FlowPrimaryIsNavigationOnly = false;
         FlowPrimaryPulse = false;
         if (IsFinished)
@@ -552,6 +574,13 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
             (FlowPrimaryLabel, FlowPrimaryCommand) = ($"Save {count} file{(count == 1 ? "" : "s")}", SaveWorkCommand);
             FlowInstruction = "Save your work.";
             FlowHelp = "We wrote a message describing the change from your spec. Edit it if you like, then save.";
+        }
+        else if (HasOpenTasks && _spec.GetOpenTasks().Count is var open)
+        {
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Build the next task →", BuildNextTaskCommand);
+            FlowPrimaryPulse = _committedThisFlow;
+            FlowInstruction = _committedThisFlow ? "Your work is saved." : "There's nothing new to save.";
+            FlowHelp = $"{open} task{(open == 1 ? " is" : "s are")} still open in this spec. Or finish this spec for now and come back later.";
         }
         else
         {

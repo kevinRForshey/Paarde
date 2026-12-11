@@ -46,6 +46,10 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     private bool _applied;
     private bool _runningHere;
 
+    // The spec task this round builds (one task per run). Ticked in tasks.md when its changes are
+    // applied. Null for a typed request or a Fix round.
+    private BuildTask? _currentTask;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsReady), nameof(IsRunning), nameof(IsReview), nameof(IsNoChanges), nameof(IsApplied), nameof(ShowOutput), nameof(ShowChanges))]
     private BuildPhase phase;
@@ -64,6 +68,19 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBlocked), nameof(SummaryTitle))]
     private string? blockedReason;
+
+    // "3 more tasks after this one." on the Ready card.
+    [ObservableProperty]
+    private string? laterTasksText;
+
+    // After Apply: "Marked T3 done in tasks.md." (or why it couldn't be).
+    [ObservableProperty]
+    private string? taskDoneText;
+
+    // After Apply: the task the next run would build, offered beside "Test, review and commit".
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNextTask), nameof(NextTaskLabel))]
+    private BuildTask? nextTask;
 
     [ObservableProperty]
     private string flowPrimaryLabel = string.Empty;
@@ -143,6 +160,13 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
 
     public bool HasTasks => Tasks.Count > 0;
 
+    public bool HasNextTask => NextTask is not null;
+
+    public string NextTaskLabel => NextTask is { } task ? $"Build the next task: {FlowPrompts.SummaryLine(task)}" : string.Empty;
+
+    // The tick written after Apply, for tests to await.
+    internal Task PendingTaskTick { get; private set; } = Task.CompletedTask;
+
     public bool IsBlocked => BlockedReason is not null;
 
     public bool HasSummary => !string.IsNullOrWhiteSpace(_prompt.RequestSummaryTitle);
@@ -172,7 +196,6 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         var context = _spec.GetBuildContext();
         CodeReview?.SetActiveSpec(context?.Spec);
         var tasks = _spec.GetOpenTasks();
-        var name = _spec.OpenSpecDisplayName;
         string prompt;
         string? title;
         BlockedReason = context is { CanBuild: false } && tasks.Count > 0 ? context.Gate.BuildBlockedReason : null;
@@ -184,13 +207,19 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         }
         else
         {
+            // One task per run: the agent builds the first open task, then the user chooses
+            // between the next task and Test (so a run never redoes the whole spec).
             prompt = FlowPrompts.Implement(_spec.OpenSpecPath, folder, tasks, context?.RequirementsText, context?.DesignText);
-            title = $"Build {tasks.Count} task{(tasks.Count == 1 ? "" : "s")} from {name}";
+            title = FlowPrompts.TaskTitle(tasks[0]);
         }
 
-        _prompt.LoadLaunchRequest(new PromptLaunchRequest(prompt, folder, AutoRun: false, title, tasks.Select(FlowPrompts.SummaryLine).ToList()));
+        var later = Math.Max(0, tasks.Count - 1);
+        _currentTask = tasks.Count > 0 ? tasks[0] : null;
+        _prompt.LoadLaunchRequest(new PromptLaunchRequest(prompt, folder, AutoRun: false, title,
+            _currentTask is null ? [] : [FlowPrompts.SummaryLine(_currentTask)]));
         ResetRound();
-        Tasks = tasks;
+        Tasks = _currentTask is null ? [] : [_currentTask];
+        LaterTasksText = later == 0 ? null : $"{later} more task{(later == 1 ? "" : "s")} after this one. You'll choose whether to build the next one or test first.";
         IsEditingRequest = string.IsNullOrWhiteSpace(prompt) && BlockedReason is null;
         Update();
     }
@@ -199,6 +228,8 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     {
         _hasResult = false;
         _applied = false;
+        TaskDoneText = null;
+        NextTask = null;
         Update();
     }
 
@@ -252,10 +283,45 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     [RelayCommand]
     private void GoToTest() => _coordinator.GoTo(FlowStep.Test, FlowEntryReason.AfterApply);
 
+    // After Apply: a new round for the next open task, without testing first.
+    [RelayCommand]
+    private void BuildNextTask()
+    {
+        var goal = NextTask is { } task ? $"building {FlowPrompts.SummaryLine(task)}" : null;
+        _prompt.LoadLaunchRequest(FlowPrompts.NextTaskRequest(_coordinator.WorkingDirectoryPath));
+        _coordinator.StartNextRun(FlowEntryReason.Next, goal);
+        PrepareFromSpec();
+    }
+
     private void OnApplied(object? sender, EventArgs e)
     {
         _applied = true;
         _coordinator.CompleteStep(FlowStep.Implement);
+        PendingTaskTick = TickCurrentTaskAsync();
+        Update();
+    }
+
+    // The applied run built one task, so it's ticked in tasks.md; the next open task is offered.
+    private async Task TickCurrentTaskAsync()
+    {
+        var task = _currentTask;
+        _currentTask = null;
+        if (task is { Id.Length: > 0 })
+        {
+            try
+            {
+                var ticked = await _spec.MarkTasksDoneAsync([task.Id]);
+                TaskDoneText = ticked > 0
+                    ? $"Marked {task.Id} done in the task list. Untick it on the Spec step if it isn't finished."
+                    : $"Couldn't tick {task.Id} in the task list. Tick it on the Spec step instead.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                TaskDoneText = $"Couldn't save the task list: {ex.Message}";
+            }
+        }
+
+        NextTask = _spec.OpenSpecPath is null ? null : _spec.GetOpenTasks().FirstOrDefault();
         Update();
     }
 
@@ -287,7 +353,9 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     {
         if (e.PropertyName == nameof(IFlowCoordinator.RunNumber))
         {
+            _currentTask = null;
             Tasks = [];
+            LaterTasksText = null;
             BlockedReason = null;
             ResetRound();
         }
@@ -346,8 +414,12 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
             case BuildPhase.Applied:
                 Set("Test it →", GoToTestCommand, true);
                 FlowPrimaryPulse = true;
-                FlowInstruction = "The changes are in. Now let's check they work.";
-                FlowHelp = "Next we'll build the project and run its tests.";
+                FlowInstruction = HasNextTask
+                    ? "The changes are in. Build the next task, or test, review and commit first."
+                    : "The changes are in. Now let's check they work.";
+                FlowHelp = HasNextTask
+                    ? "Test it → builds the project, runs its tests, and then lets you save a commit."
+                    : "Next we'll build the project and run its tests.";
                 break;
 
             default:

@@ -87,6 +87,8 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Text="{Binding LaterTasksText}" Opacity="0.75" TextWrapping="Wrap"
+                           IsVisible="{Binding LaterTasksText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <Button Content="Edit request" Command="{Binding EditRequestCommand}" HorizontalAlignment="Left"
                         IsVisible="{Binding HasSummary}" />
                 <ui:InfoBar IsOpen="{Binding IsBlocked}" IsClosable="False" Severity="Warning"
@@ -106,7 +108,13 @@
             <StackPanel Spacing="8" HorizontalAlignment="Center">
                 <TextBlock Text="✓" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
                 <TextBlock Text="Changes applied." FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock Text="Click Test it → to build the project and run its tests." Opacity="0.75" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding TaskDoneText}" Opacity="0.75" HorizontalAlignment="Center" TextWrapping="Wrap"
+                           IsVisible="{Binding TaskDoneText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="Click Test it → to build the project, run its tests, review and commit." Opacity="0.75"
+                           HorizontalAlignment="Center" TextWrapping="Wrap" />
+                <!-- One task per run: the next open task, without testing first. -->
+                <Button Content="{Binding NextTaskLabel}" Command="{Binding BuildNextTaskCommand}"
+                        IsVisible="{Binding HasNextTask}" HorizontalAlignment="Center" Margin="0,4,0,0" />
             </StackPanel>
         </Border>
 
