@@ -158,6 +158,34 @@ public class ApplyOrchestrationServiceTests : IDisposable
         Assert.NotNull(Assert.Single(result.FailedFiles).ErrorMessage);
     }
 
+    // Regression: with a repository subfolder selected as the project, Claude proposes `../Sibling/...`
+    // edits; those used to fail containment and every apply reported "Applied 0 file(s)".
+    [Fact]
+    public void ApplySelected_SiblingPathInsideEnclosingRepository_Applies()
+    {
+        Directory.CreateDirectory(Path.Combine(_workingDirectory, ".git"));
+        var projectFolder = Directory.CreateDirectory(Path.Combine(_workingDirectory, "App")).FullName;
+        var sibling = new ProposedFileChangeViewModel("../App.Tests/SiblingTests.cs", "proposed content");
+
+        var result = _service.ApplySelected(new[] { sibling }, projectFolder, stageAppliedFiles: false);
+
+        Assert.Equal(1, result.AppliedCount);
+        Assert.Equal("proposed content", File.ReadAllText(Path.Combine(_workingDirectory, "App.Tests", "SiblingTests.cs")).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void ApplySelected_PathEscapingEnclosingRepository_ReportsFailed()
+    {
+        Directory.CreateDirectory(Path.Combine(_workingDirectory, ".git"));
+        var projectFolder = Directory.CreateDirectory(Path.Combine(_workingDirectory, "App")).FullName;
+        var escaping = new ProposedFileChangeViewModel("../../escape.txt", "malicious");
+
+        var result = _service.ApplySelected(new[] { escaping }, projectFolder, stageAppliedFiles: false);
+
+        Assert.Equal(1, result.FailedCount);
+        Assert.False(File.Exists(Path.GetFullPath(Path.Combine(projectFolder, "../../escape.txt"))));
+    }
+
     [Fact]
     public void Preview_FileUnderBinDirectory_ReportsProtectedPath()
     {

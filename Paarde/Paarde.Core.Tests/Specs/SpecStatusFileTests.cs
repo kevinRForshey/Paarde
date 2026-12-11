@@ -79,6 +79,42 @@ public class SpecStatusFileTests : IDisposable
         Assert.Empty(read.Phases);
     }
 
+    // specs/straight-to-prompt T1.1: a quick spec stays quick after a save and a reload.
+    [Fact]
+    public void QuickKindSurvivesSaveAndReload()
+    {
+        var status = new SpecStatus { Kind = SpecKind.Quick };
+        status.SetApproval(SpecPhase.Tasks, new PhaseApproval(DateTimeOffset.UnixEpoch, "t"));
+
+        SpecStatusFile.Write(_dir, status);
+        var json = File.ReadAllText(SpecStatusFile.PathIn(_dir));
+        var read = SpecStatusFile.Read(_dir);
+
+        Assert.Contains("\"kind\": \"quick\"", json);
+        Assert.True(read.Exists);
+        Assert.Equal(SpecKind.Quick, read.Kind);
+    }
+
+    // specs/straight-to-prompt T1.1: a spec.json written before the kind field existed still
+    // loads as a full spec. This is a real file (Exists is true), unlike the missing-file case,
+    // so its approvals must be kept too.
+    [Fact]
+    public void OldFileWithoutKindLoadsAsFull()
+    {
+        File.WriteAllText(SpecStatusFile.PathIn(_dir), """
+            {
+              "version": 1,
+              "phases": { "requirements": { "approvedAt": "2026-12-08T14:03:00Z", "sha256": "r" } }
+            }
+            """);
+
+        var read = SpecStatusFile.Read(_dir);
+
+        Assert.True(read.Exists);
+        Assert.Equal(SpecKind.Full, read.Kind);
+        Assert.Equal("r", read.GetApproval(SpecPhase.Requirements)?.Sha256);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   \n")]

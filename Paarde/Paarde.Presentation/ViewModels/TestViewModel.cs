@@ -196,20 +196,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
     public async Task LoadChecksAsync()
     {
-        var checks = new List<FlowCheck>();
-        var build = await _settings.ReadSettingAsync<string>(BuildTestSettingsKeys.BuildCommand);
-        if (!string.IsNullOrWhiteSpace(build))
-        {
-            checks.Add(new FlowCheck("Build", build.Trim()));
-        }
-
-        var test = await _settings.ReadSettingAsync<string>(BuildTestSettingsKeys.TestCommand);
-        if (!string.IsNullOrWhiteSpace(test))
-        {
-            checks.Add(new FlowCheck("Tests", test.Trim()));
-        }
-
-        checks.AddRange(ParseAdditionalChecks(await _settings.ReadSettingAsync<string>(FlowSettingsKeys.AdditionalChecks)));
+        var checks = await FlowCheckSettings.LoadAsync(_settings);
 
         // Keep the rows (and their results) when the configured checks haven't changed.
         if (!Checks.Select(c => c.Check).SequenceEqual(checks))
@@ -239,26 +226,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
     }
 
-    // "Name: command" or just "command", one per line; blank lines and # comments are skipped.
-    public static IReadOnlyList<FlowCheck> ParseAdditionalChecks(string? text)
-    {
-        var checks = new List<FlowCheck>();
-        foreach (var raw in (text ?? string.Empty).Split('\n'))
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith('#'))
-            {
-                continue;
-            }
-
-            var separator = line.IndexOf(": ", StringComparison.Ordinal);
-            checks.Add(separator > 0 && separator <= 40
-                ? new FlowCheck(line[..separator].Trim(), line[(separator + 2)..].Trim())
-                : new FlowCheck(line, line));
-        }
-
-        return checks;
-    }
+    public static IReadOnlyList<FlowCheck> ParseAdditionalChecks(string? text) => FlowCheckSettings.ParseAdditionalChecks(text);
 
     [RelayCommand(CanExecute = nameof(CanRunChecks))]
     private async Task RunChecksAsync()
@@ -268,7 +236,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             return;
         }
 
-        var timeoutSeconds = await _settings.ReadSettingAsync<int?>(FlowSettingsKeys.CheckTimeoutSeconds) ?? FlowSettingsKeys.DefaultCheckTimeoutSeconds;
+        var timeoutSeconds = (int)(await FlowCheckSettings.TimeoutAsync(_settings)).TotalSeconds;
         var keepGoing = await _settings.ReadSettingAsync<bool?>(FlowSettingsKeys.KeepGoingAfterFailure) ?? false;
 
         _runCancellation = new CancellationTokenSource();
@@ -296,7 +264,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
                 row.SetState(CheckState.Running);
 
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_runCancellation.Token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, timeoutSeconds)));
+                timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
                 try
                 {
                     var result = await _runner.RunAsync(row.Command, _coordinator.WorkingDirectoryPath, timeout.Token);
