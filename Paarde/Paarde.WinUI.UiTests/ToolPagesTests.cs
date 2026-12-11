@@ -185,7 +185,12 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
             () => itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("Foundation step"))),
             () => "\"Foundation step\" in the plan's checklist; tree items: "
                 + string.Join(", ", itemsTree.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\"")));
-        Assert.NotNull(itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("Polish step"))));
+        // Waited for like "Foundation step": the tree re-syncs its expanded rows for a short while
+        // after each rebuild, so the sibling row can appear a layout pass later.
+        AppSession.WaitFor(
+            () => itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("Polish step"))),
+            () => "\"Polish step\" in the plan's checklist; tree items: "
+                + string.Join(", ", itemsTree.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\"")));
         var checkBox = AppSession.WaitFor(
             () => step.FindFirstDescendant(app.By.ByControlType(ControlType.CheckBox))?.AsCheckBox(),
             "the \"Foundation step\" row's check box");
