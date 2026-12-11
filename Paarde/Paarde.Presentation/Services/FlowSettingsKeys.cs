@@ -28,5 +28,9 @@ public static class FlowSettingsKeys
     // bool?; the How Paarde works card's Dismiss. Tools ▸ Help clears it.
     public const string HowItWorksDismissed = "FlowHowItWorksDismissed";
 
+    // Dictionary<string, string>: project folder → the last PlanningLevel picked on the describe
+    // card. specs/ease-of-use R2.3 (keyed like LastSpecByFolder, not a hash as design §2 sketched).
+    public const string LastPlanningByFolder = "FlowLastPlanningByFolder";
+
     public const int DefaultCheckTimeoutSeconds = 300;
 }

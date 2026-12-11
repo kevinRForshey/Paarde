@@ -6,10 +6,14 @@ using Avalonia.VisualTree;
 using Paarde.Avalonia.Views;
 using Paarde.Avalonia.Views.Review;
 using Paarde.Core.Flow;
+using Paarde.Core.Git;
+using Paarde.Core.Readiness;
 using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
+using Paarde.Presentation.ViewModels.Planning;
+using Paarde.Presentation.ViewModels.Readiness;
 
 namespace Paarde.Avalonia.RenderTests.Flow;
 
@@ -38,6 +42,37 @@ public class FlowPagesRenderTests(FlowRenderSession session)
         await Checkpoint("Project step, project open", () =>
             App.GetService<IWorkingDirectoryContext>().SetCurrent(session.ProjectFolder),
             () => Expect<MainView>("the Project page"));
+
+        // specs/ease-of-use T14 (R1.1, R1.6): the Ready card, with stub probes so the result doesn't
+        // depend on what's installed here. The app's own card is put back afterwards.
+        var card = shell.FindDescendant<Border>("ReadyCard")!;
+        var appReadiness = card.DataContext;
+        ReadinessViewModel? ready = null;
+        await Checkpoint("Project step, ready to go", () =>
+        {
+            ready = ReadyCard(new(ReadinessState.Ok, "Claude Code 2.1.332 found"));
+            card.DataContext = ready;
+            _ = ready.CheckAsync();
+        }, () =>
+        {
+            Expect(card.IsVisible, "the Ready card");
+            Expect(card.FindDescendant<TextBlock>("ReadySummary")?.Text == "Ready to go ✓", "\"Ready to go ✓\"");
+            Expect(ready!.IsAllGood && !ready.ShowRows, "the rows collapsed");
+        });
+
+        await Checkpoint("Project step, agent missing", () =>
+        {
+            ready = ReadyCard(new(ReadinessState.Failed, "Claude Code wasn't found", "Install it, or choose where it is."));
+            card.DataContext = ready;
+            _ = ready.CheckAsync();
+        }, () =>
+        {
+            Expect(card.FindDescendant<TextBlock>("ReadySummary")?.Text == "Ready to go?", "\"Ready to go?\"");
+            Expect(ready!.IsBlocked, "the agent blocked");
+            Expect(card.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && Equals(b.Content, "Choose executable…")), "Choose executable…");
+            Expect(card.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && Equals(b.Content, "How to install")), "How to install");
+        });
+        card.DataContext = appReadiness;
 
         var spec = App.GetService<SpecStepViewModel>();
         await Checkpoint("Spec step, requirements", () => coordinator.GoTo(FlowStep.Spec), () =>
@@ -131,6 +166,29 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             spec.FeatureDescription = "Export the list to CSV.";
         }, () => { });
 
+        // specs/ease-of-use T17 (R2.1, R2.5, R2.6): one card, three planning options with the
+        // suggestion chipped and selected, the footer following it, and no separate Quick prompt.
+        await FlowRenderSession.SettleAsync(15);
+        await Checkpoint("Spec step, planning choice", () => { }, () =>
+        {
+            var options = PlanningButtons(shell);
+            Expect(options.Count == 3, $"three planning options, got {options.Count}");
+            Expect(spec.SelectedPlanning == PlanningLevel.TaskList && spec.SuggestedPlanning == PlanningLevel.TaskList,
+                $"Task list suggested and selected, got {spec.SuggestedPlanning}/{spec.SelectedPlanning}");
+            Expect(options.Count(b => b.Classes.Contains("selected")) == 1, "exactly one option selected");
+            Expect(spec.FlowPrimaryLabel == "Draft tasks →", $"footer 'Draft tasks →', got '{spec.FlowPrimaryLabel}'");
+            Expect(shell.FindDescendant<HyperlinkButton>("WriteItYourself")?.IsEffectivelyVisible == true, "the write-it-yourself link");
+            Expect(!shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content as string == "Quick prompt"),
+                "no Quick prompt button");
+            Expect(options.Count == 3 && options.Select(b => Math.Round(b.TranslatePoint(default, shell)?.X ?? -1)).Distinct().Count() == 3, "options side by side at 1400 px");
+        });
+        await Checkpoint("Spec step, planning choice at 800 px", () => window.Width = 800, () =>
+        {
+            var options = PlanningButtons(shell);
+            Expect(options.Count == 3 && options.Select(b => Math.Round(b.TranslatePoint(default, shell)?.X ?? -1)).Distinct().Count() == 1, "options stacked at 800 px");
+        });
+        window.Width = 1400;
+
         await Checkpoint("Build step", () =>
         {
             spec.CancelNewSpecCommand.Execute(null);
@@ -159,6 +217,30 @@ public class FlowPagesRenderTests(FlowRenderSession session)
         shell.FindDescendant<Button>("ToolsButton")!.Flyout!.Hide();
         Assert.True(_failures.Count == 0, string.Join(Environment.NewLine, _failures));
     });
+
+    private static ReadinessViewModel ReadyCard(ReadinessResult agent) => new(
+        App.GetService<IFlowCoordinator>(),
+        [
+            new StubProbe(ReadinessCheckKind.Agent, agent),
+            new StubProbe(ReadinessCheckKind.SignedIn, new(ReadinessState.Ok, "Signed in (claude.ai)")),
+            new StubProbe(ReadinessCheckKind.Git, new(ReadinessState.Warning, "Not a git repository yet")),
+            new StubProbe(ReadinessCheckKind.Checks, new(ReadinessState.Ok, "Will run dotnet build · dotnet test (detected)")),
+        ],
+        App.GetService<ILocalSettingsService>(),
+        App.GetService<ISecureStorageService>(),
+        App.GetService<IFilePickerService>(),
+        App.GetService<IGitService>(),
+        App.GetService<INavigationService>());
+
+    private sealed class StubProbe(ReadinessCheckKind kind, ReadinessResult result) : IReadinessProbe
+    {
+        public ReadinessCheckKind Kind => kind;
+
+        public Task<ReadinessResult> CheckAsync(ReadinessContext context, CancellationToken cancellationToken) => Task.FromResult(result);
+    }
+
+    private static List<Button> PlanningButtons(Control shell) => shell.GetVisualDescendants().OfType<Button>()
+        .Where(b => b.Classes.Contains("planning-option") && b.IsEffectivelyVisible).ToList();
 
     private async Task Checkpoint(string name, Action act, Action check)
     {

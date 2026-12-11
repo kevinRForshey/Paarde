@@ -105,9 +105,11 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         SpecApprovalChecks? approvalChecks = null,
         ILogger<SpecStepViewModel>? logger = null,
         QuickRunViewModel? quickRun = null,
-        ISpecStepNavigator? navigator = null)
+        ISpecStepNavigator? navigator = null,
+        IAgentGate? agentGate = null)
     {
         QuickRun = quickRun;
+        WatchAgentGate(agentGate);
         if (navigator is not null)
         {
             navigator.PhaseRequested += (_, phase) => ShowPhase(phase);
@@ -426,7 +428,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private void CancelDraft() => _drafter.Cancel();
 
     private bool CanDraft() => !IsDrafting && !_prompt.IsRunning && !string.IsNullOrWhiteSpace(FeatureDescription)
-        && !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath);
+        && !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath) && _agentGate?.IsBlocked != true;
 
     // Has the agent turn the description into specs/<name>/tasks.md (a quick spec), then opens it.
     [RelayCommand(CanExecute = nameof(CanDraft))]
@@ -516,6 +518,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         SpecName = string.Empty;
         DraftError = string.Empty;
         ShowDescribe = false;
+        _pickedHere = false;
     }
 
     // A new full spec: requirements.md from the template, with the description as its context,
@@ -588,9 +591,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
         if (ShowDescribe)
         {
-            Set("Draft requirements with agent →", DraftRequirementsCommand, false);
-            FlowInstruction = HasSpecs ? "Describe the new feature." : "Describe the feature you want to build.";
-            FlowHelp = "A few sentences is enough. The agent writes the requirements for you to check, then the design, then the tasks.";
+            UpdateDescribePrimary();
             return;
         }
 
@@ -680,7 +681,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
         switch (state.Status)
         {
-            case PhaseStatus.Missing when phase.CanDraft:
+            case PhaseStatus.Missing when phase.CanDraft && _agentGate?.IsBlocked != true:
                 Set(phase.HasDraftError ? "Try again" : $"Draft the {title} with agent →",
                     phase.HasDraftError ? phase.TryAgainCommand : phase.DraftCommand, false);
                 FlowInstruction = $"Write the {title} for {name}.";
@@ -690,7 +691,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             case PhaseStatus.Missing:
                 Set($"Write the {title} →", phase.WriteFromTemplateCommand, false);
                 FlowInstruction = $"Write the {title} for {name}.";
-                FlowHelp = phase.Purpose;
+                FlowHelp = (phase.CanDraft ? _agentGate?.Reason : null) ?? phase.Purpose;
                 return;
 
             case PhaseStatus.Draft:

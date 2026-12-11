@@ -48,6 +48,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
     private readonly IGitService _git;
     private readonly ILocalSettingsService _settings;
     private readonly IReviewPolicyProvider? _reviewPolicy;
+    private readonly IAgentGate? _agentGate;
     private readonly ILogger<QuickRunViewModel> _logger;
     private CancellationTokenSource? _cancellation;
 
@@ -93,7 +94,8 @@ public sealed partial class QuickRunViewModel : ObservableObject
         ILocalSettingsService settings,
         IReviewPolicyProvider? reviewPolicy = null,
         ILogger<QuickRunViewModel>? logger = null,
-        IFlowUndoService? undo = null)
+        IFlowUndoService? undo = null,
+        IAgentGate? agentGate = null)
     {
         _undo = undo;
         _coordinator = coordinator;
@@ -112,6 +114,16 @@ public sealed partial class QuickRunViewModel : ObservableObject
                 StartCommand.NotifyCanExecuteChanged();
             }
         };
+        _agentGate = agentGate;
+        if (agentGate is not null)
+        {
+            agentGate.Changed += (_, _) =>
+            {
+                OnPropertyChanged(nameof(BlockedReason));
+                StartCommand.NotifyCanExecuteChanged();
+            };
+        }
+
         if (reviewPolicy is not null)
         {
             reviewPolicy.PolicyChanged += (_, _) =>
@@ -139,6 +151,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
     // R1.5: Quick run applies changes without a manual review, so it's off while review is enforced.
     public string? BlockedReason =>
         string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath) ? "Choose a project folder first."
+        : _agentGate?.Reason is { } agent ? agent
         : _reviewPolicy?.Effective.IsEnforced == true ? "Code review is enforced for this project, so changes can't be applied without your review. Use New spec instead."
         : null;
 

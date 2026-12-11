@@ -41,26 +41,34 @@ counts not dropping. Phases A–E are Avalonia. WinUI is the W* follow-ups.
 
 ## Phase B — Ready check
 
-- [ ] T10 Core: `IReadinessProbe`, `AgentProbe`, `GitProbe`, `ChecksProbe`, with fake-process
+- [x] T10 Core: `IReadinessProbe`, `AgentProbe`, `GitProbe`, `ChecksProbe`, with fake-process
       tests and the 5 s timeout. _(R1.1, R1.3, NFR-3)_
-- [ ] T11 `SignedInProbe`. Settle the open question in design §1 (a token-free status command).
+      _2026-12-11: Done. `Paarde.Core/Readiness`: probes take a `ReadinessContext` filled by Presentation from settings (not design §1's signature), so Core doesn't know Presentation's setting keys. `AgentProbe` runs `claude --version` (or checks the stored API key); `GitProbe` runs `git rev-parse`; `ChecksProbe` reads configured or detected commands. `ReadinessProbeTests` with a fake process runner, including a hanging one._
+- [x] T11 `SignedInProbe`. Settle the open question in design §1 (a token-free status command).
       Add `RunFailureClassifier` with cases from T0's captured output. _(R1.1, R1.5)_
-- [ ] T12 `ReadinessViewModel`, `IAgentGate`, re-run triggers. Gate the draft, build and quick-run
+      _2026-12-11: Done. Settled: `claude auth status` (CLI 2.1.332) prints JSON with `loggedIn` and no token. The email it also prints is never shown. Fallbacks when it's missing: `ANTHROPIC_API_KEY`, then the credentials file, then ⚠ "can't tell yet". Login command on the card: `claude auth login`. `RunFailureClassifier` phrases come from the CLI's known messages; re-check against T0's captured output._
+- [x] T12 `ReadinessViewModel`, `IAgentGate`, re-run triggers. Gate the draft, build and quick-run
       commands with the reason. _(R1.3, R1.4, R1.6)_
-- [ ] T13 Row actions: install link, choose executable, copy login command, initialize git, set
+      _2026-12-11: Done. `ReadinessViewModel` (singleton, also `IAgentGate`): probes in parallel under one 5 s limit (a timeout is ⚠ "Didn't answer in 5 s"); re-runs on project change, on showing the Project step (covers Settings, which has no change event) and on Check again. Gate blocks only on Agent ✕; Spec drafting, Build Run agent and quick run turn off with "Fix the agent setup on the Project step." `ReadinessViewModelTests` plus a gate test per step._
+- [x] T13 Row actions: install link, choose executable, copy login command, initialize git, set
       commands inline. _(R1.2)_
-- [ ] T14 Ready card on the Project step, collapsed when all is well. Render checkpoints: all ✓, and
+      _2026-12-11: Done. Agent: Choose executable… (saved to the CLI path setting, then re-checked) and How to install; API key missing: Open Settings. Signed in: Copy login command. git ⚠: Initialize a repository. Checks: Set commands inline (prefilled from detection). Clipboard and browser are view code in `MainView.axaml.cs`._
+- [x] T14 Ready card on the Project step, collapsed when all is well. Render checkpoints: all ✓, and
       Agent ✕. _(R1.1, R1.6, NFR-2)_
-- [ ] T15 Auth failure after a run: message, link to the Project step, Signed in row ✕.
+      _2026-12-11: Done. Card under the open project on `MainView`; one line "Ready to go ✓" with Details when all is well (git ⚠ still counts). Render checkpoints "Project step, ready to go" and "Project step, agent missing" use stub probes swapped onto the card, so they don't depend on this machine. Screenshots stay out of docs (they show the project path)._
+- [x] T15 Auth failure after a run: message, link to the Project step, Signed in row ✕.
       _(R1.5)_
+      _2026-12-11: Done. `PromptViewModel` classifies a failed run: the status gets "Sign-in problem — see the Project step.", `IsSignInProblem` is set and the Ready card's Signed in row goes ✕ until Check again (which also clears the flag). Build step: "Fix sign-in on the Project step →". Tests in `BuildStepViewModelTests` and `ReadinessViewModelTests`._
 
 ## Phase C — One way to start
 
-- [ ] T16 `PlanningLevel`, `PlanningSuggester` (pure, tested), last pick per project, footer
+- [x] T16 `PlanningLevel`, `PlanningSuggester` (pure, tested), last pick per project, footer
       primary switching on the choice. _(R2.2, R2.3)_
-- [ ] T17 Describe card: three option cards with help lines and Suggested chip. "Write it myself"
+      _2026-12-11: Done. `ViewModels/Planning`: `PlanningSuggester` (≤ 25 words with a fix/rename/typo/bump/"update the"/"change the … text" verb → Just do it when available; ≤ 60 → Task list; else Full spec) and `PlanningOptionViewModel`. `SpecStepViewModel.Planning.cs` (partial, for the 800-line limit): suggestion debounced 300 ms; a pick in the card sticks for that form; the last pick is saved per folder in `FlowSettingsKeys.LastPlanningByFolder` (a dictionary like `LastSpecByFolder`, not design §2's hashed key) and used only while the description is empty, following design §2 rather than R2.3's "last pick wins". Footer: "Draft requirements →" / "Draft tasks →" / "Start quick run →" (hands the description to the quick run and starts it; the quick run card shows progress). `PlanningSuggesterTests`, five `SpecStepViewModelTests`._
+- [x] T17 Describe card: three option cards with help lines and Suggested chip. "Write it myself"
       as a link. Remove the separate Quick prompt buttons. Just do it disabled under enforced review
       with the reason. Render checkpoint. _(R2.1, R2.4–R2.6)_
+      _2026-12-11: Done. Option cards are buttons (keyboard-reachable, accessible name = label + help), side by side, stacked under 900 px; the disabled Just do it shows the quick run's blocked reason in place of its help (enforced review, no folder, agent gate). "or write the requirements yourself" link; Quick prompt buttons gone from the describe card and the picker row. Render checkpoints "Spec step, planning choice" and "… at 800 px"._
 
 ## Phase D — Test setup and agent visibility
 

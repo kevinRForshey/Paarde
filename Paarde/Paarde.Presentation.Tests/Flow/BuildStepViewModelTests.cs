@@ -25,7 +25,7 @@ public class BuildStepViewModelTests
     private FlowUndoService? _undo;
     private SpecStepNavigator? _navigator;
 
-    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut(FakeReviewPolicyProvider? reviewPolicy = null, bool withUndo = false, bool withNavigator = false)
+    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut(FakeReviewPolicyProvider? reviewPolicy = null, bool withUndo = false, bool withNavigator = false, FakeAgentGate? gate = null)
     {
         var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
         var tutorial = new TutorialViewModel(_results, _apply, new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
@@ -33,9 +33,30 @@ public class BuildStepViewModelTests
         var review = reviewPolicy is null ? null : new CodeReviewViewModel(tutorial, reviewPolicy, new ReviewQuestionService(_llm), _results, new FakeRunSessionStore(), new FakeUiDispatcher());
         _undo = withUndo ? new FlowUndoService(_apply, _dialog, _spec, coordinator) : null;
         _navigator = withNavigator ? new SpecStepNavigator(coordinator) : null;
-        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results, review, _undo, _navigator);
+        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results, review, _undo, _navigator, gate);
         _workingDirectory.SetCurrent("/repo");
         return (sut, coordinator, prompt);
+    }
+
+    // specs/ease-of-use T12 (R1.4): Run agent is off while the agent can't be reached, and says why.
+    [Fact]
+    public void AgentGateBlocked_TurnsRunAgentOff_AndSaysWhy()
+    {
+        var gate = new FakeAgentGate();
+        var (sut, _, prompt) = CreateSut(gate: gate);
+        prompt.PromptText = "Add a --verbose flag";
+        sut.OnNavigatedTo(null!);
+        Assert.True(sut.RunAgentCommand.CanExecute(null));
+
+        gate.Block();
+
+        Assert.False(sut.RunAgentCommand.CanExecute(null));
+        Assert.Equal("Fix the agent setup on the Project step.", sut.FlowHelp);
+
+        gate.Unblock();
+
+        Assert.True(sut.RunAgentCommand.CanExecute(null));
+        Assert.NotEqual("Fix the agent setup on the Project step.", sut.FlowHelp);
     }
 
     [Fact]
@@ -105,6 +126,42 @@ public class BuildStepViewModelTests
         sut.RunAgainCommand.Execute(null);
 
         Assert.True(sut.IsReady);
+    }
+
+    // specs/ease-of-use T15 (R1.5): a run that failed to sign in points at the Project step.
+    [Fact]
+    public async Task SignInFailure_PointsAtTheProjectStep()
+    {
+        _spec.Open.Add("Parse the CSV");
+        _llm.ResultToReturn = new() { Success = false, ExitCode = 1, ErrorMessage = "Invalid API key · Please run /login" };
+        var (sut, coordinator, prompt) = CreateSut();
+        sut.PrepareFromSpec();
+
+        await sut.RunAgentCommand.ExecuteAsync(null);
+
+        Assert.True(sut.IsReady);
+        Assert.True(prompt.IsSignInProblem);
+        Assert.EndsWith(PromptViewModel.SignInProblemText, prompt.StatusMessage);
+        Assert.Equal("Fix sign-in on the Project step →", sut.FlowPrimaryLabel);
+        Assert.True(sut.FlowPrimaryIsNavigationOnly);
+
+        sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.Equal(FlowStep.Folder, coordinator.CurrentStep);
+    }
+
+    [Fact]
+    public async Task OtherFailures_AreNotSignInProblems()
+    {
+        _spec.Open.Add("Parse the CSV");
+        _llm.ResultToReturn = new() { Success = false, ExitCode = 1, ErrorMessage = "Credit balance is too low" };
+        var (sut, _, prompt) = CreateSut();
+        sut.PrepareFromSpec();
+
+        await sut.RunAgentCommand.ExecuteAsync(null);
+
+        Assert.False(prompt.IsSignInProblem);
+        Assert.Equal("Run agent", sut.FlowPrimaryLabel);
     }
 
     [Fact]

@@ -11,6 +11,7 @@ using Paarde.Core.Git;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels.Readiness;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -73,6 +74,9 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
 
     public ObservableCollection<string> RecentProjects { get; } = new();
 
+    // specs/ease-of-use R1: the Ready to go card, shown once a project is open.
+    public ReadinessViewModel? Readiness { get; }
+
     private readonly ILogger<MainViewModel> _logger;
 
     public MainViewModel(
@@ -83,9 +87,11 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
         IFolderPickerService folderPicker,
         IGitService git,
         HowItWorksViewModel howItWorks,
-        ILogger<MainViewModel>? logger = null)
+        ILogger<MainViewModel>? logger = null,
+        ReadinessViewModel? readiness = null)
     {
         _logger = logger ?? NullLogger<MainViewModel>.Instance;
+        Readiness = readiness;
         HowItWorks = howItWorks;
         _runSessionStore = runSessionStore;
         _localSettingsService = localSettingsService;

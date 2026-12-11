@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
+             xmlns:ready="using:Paarde.Presentation.ViewModels.Readiness"
              x:Class="Paarde.Avalonia.Views.MainView"
              x:DataType="vm:MainViewModel">
 
@@ -14,6 +15,20 @@
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="VerticalContentAlignment" Value="Top" />
             <Setter Property="Padding" Value="20,16" />
+        </Style>
+        <!-- specs/ease-of-use R1.1: the Ready card's ✓ / ⚠ / ✕. -->
+        <Style Selector="TextBlock.ready-glyph">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.ready-glyph.ok">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.ready-glyph.warning">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="TextBlock.ready-glyph.failed">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
         </Style>
         <Style Selector="Grid.how-line">
             <Setter Property="Margin" Value="0,2" />
@@ -57,6 +72,61 @@
                     <TextBlock Text="Open project" Opacity="0.7" FontSize="12" />
                     <TextBlock Text="{Binding ProjectName}" FontSize="20" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding ProjectPath}" Opacity="0.7" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+
+            <!-- specs/ease-of-use R1, T14: Ready to go. One line when all is well; the rows, each
+                 with one fix, when something isn't. -->
+            <Border Classes="card" Name="ReadyCard"
+                    DataContext="{Binding Readiness}"
+                    IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).HasProject}">
+                <StackPanel Spacing="8" x:DataType="ready:ReadinessViewModel">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Name="ReadySummary" Text="{Binding SummaryText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="subtle" Name="ReadyDetails"
+                                Content="{Binding ExpandLabel}" Command="{Binding ToggleExpandedCommand}"
+                                IsVisible="{Binding IsAllGood}"
+                                ToolTip.Tip="Show or hide each check." />
+                        <Button Grid.Column="2" Classes="subtle" Name="ReadyCheckAgain"
+                                Content="Check again" Command="{Binding CheckAgainCommand}"
+                                IsEnabled="{Binding !IsChecking}" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding ShowRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="ready:ReadinessRowViewModel">
+                                <Grid ColumnDefinitions="28,90,*" RowDefinitions="Auto,Auto,Auto" Margin="0,3"
+                                      IsVisible="{Binding IsVisible}"
+                                      AutomationProperties.Name="{Binding AccessibleName}">
+                                    <TextBlock Classes="ready-glyph" Classes.ok="{Binding IsOk}" Classes.warning="{Binding IsWarning}" Classes.failed="{Binding IsFailed}"
+                                               Text="{Binding Glyph}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Status}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Detail}" TextWrapping="Wrap" Opacity="0.7" FontSize="12"
+                                               IsVisible="{Binding HasDetail}" />
+                                    <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="0,4,0,0"
+                                                IsVisible="{Binding HasAction}">
+                                        <Button Content="{Binding ActionLabel}" Command="{Binding ActionCommand}" IsVisible="{Binding HasCommand}" />
+                                        <Button Content="{Binding ActionLabel}" IsVisible="{Binding HasCopyText}" Click="OnCopyClick"
+                                                ToolTip.Tip="{Binding CopyText, StringFormat='Copies {0}. Run it in a terminal, then Check again.'}" />
+                                        <Button Classes="subtle" Content="{Binding LinkLabel}" IsVisible="{Binding HasLink}" Click="OnLinkClick"
+                                                ToolTip.Tip="{Binding LinkUrl}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- R1.2: set the check commands without leaving the page. -->
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8"
+                          IsVisible="{Binding IsEditingChecks}">
+                        <TextBlock Text="Build" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" Text="{Binding BuildCommand}" Watermark="dotnet build" />
+                        <TextBlock Grid.Row="1" Text="Test" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TestCommand}" Watermark="dotnet test" />
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <Button Content="Save" Classes="accent" Command="{Binding SaveChecksCommand}" />
+                            <Button Content="Cancel" Command="{Binding CancelEditChecksCommand}" />
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
             </Border>
 

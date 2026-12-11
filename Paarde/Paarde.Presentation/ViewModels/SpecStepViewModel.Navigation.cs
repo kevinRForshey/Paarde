@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging;
 using Paarde.Core.Specs;
+using Paarde.Presentation.Contracts.Services;
 
 namespace Paarde.Presentation.ViewModels;
 
-// Arriving on the Spec step: reread the specs, then select a phase another step asked for.
+// Arriving on the Spec step: reread the specs, then select a phase another step asked for. Also
+// the agent gate, which turns drafting on and off.
 public sealed partial class SpecStepViewModel
 {
     private bool _refreshing;
@@ -65,5 +67,24 @@ public sealed partial class SpecStepViewModel
         {
             ws.SelectedPhase = target;
         }
+    }
+
+    private IAgentGate? _agentGate;
+
+    // specs/ease-of-use R1.4: while the agent can't be reached, drafting is off and the help line says why.
+    private void WatchAgentGate(IAgentGate? gate)
+    {
+        _agentGate = gate;
+        if (gate is null)
+        {
+            return;
+        }
+
+        gate.Changed += (_, _) =>
+        {
+            DraftSpecCommand.NotifyCanExecuteChanged();
+            DraftRequirementsCommand.NotifyCanExecuteChanged();
+            UpdatePrimary();
+        };
     }
 }

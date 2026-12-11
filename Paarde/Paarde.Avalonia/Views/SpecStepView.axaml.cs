@@ -14,6 +14,9 @@ public partial class SpecStepView : UserControl
     // specs/clean-flow-ui R4.10: from this width the review card sits beside the document.
     public const double WideQuizWidth = 1200;
 
+    // specs/ease-of-use T17: below this the planning options stack.
+    public const double StackedPlanningWidth = 900;
+
     private SpecApprovalCheckViewModel? _check;
 
     public SpecStepViewModel ViewModel
@@ -26,7 +29,11 @@ public partial class SpecStepView : UserControl
         ViewModel = App.GetService<SpecStepViewModel>();
         DataContext = ViewModel;
         InitializeComponent();
-        SizeChanged += (_, _) => UpdateReviewCard();
+        SizeChanged += (_, _) =>
+        {
+            UpdateReviewCard();
+            this.FindControl<ItemsControl>("PlanningOptions")!.Classes.Set("planning-stacked", Bounds.Width < StackedPlanningWidth);
+        };
         AttachedToVisualTree += (_, _) =>
         {
             ViewModel.PropertyChanged += OnViewModelChanged;

@@ -4,13 +4,15 @@ using Microsoft.Extensions.Options;
 
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Git;
+using Paarde.Core.Readiness;
 using Paarde.Core.Services;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
-using Paarde.Presentation.ViewModels;
-using Paarde.Presentation.ViewModels.Review;
 using Paarde.Presentation.ViewModels.Flow;
+using Paarde.Presentation.ViewModels.Readiness;
+using Paarde.Presentation.ViewModels.Review;
+using Paarde.Presentation.ViewModels;
 
 namespace Paarde.Presentation;
 
@@ -188,6 +190,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
         services.AddSingleton<IFlowUndoService, FlowUndoService>();
         services.AddSingleton<ISpecStepNavigator, SpecStepNavigator>();
+
+        // specs/ease-of-use R1: the Ready to go card's probes, and the agent gate built on them.
+        services.AddSingleton<IReadinessProbe>(sp => new AgentProbe(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddSingleton<IReadinessProbe>(sp => new SignedInProbe(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddSingleton<IReadinessProbe>(sp => new GitProbe(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddSingleton<IReadinessProbe, ChecksProbe>();
+        services.AddSingleton<ReadinessViewModel>();
+        services.AddSingleton<IAgentGate>(sp => sp.GetRequiredService<ReadinessViewModel>());
         services.AddSingleton<IPromptLauncher>(sp => sp.GetRequiredService<PromptViewModel>());
         services.AddSingleton<IFlowPageAdapterFactory, FlowPageAdapterFactory>();
         services.AddSingleton<FlowCoordinator>();

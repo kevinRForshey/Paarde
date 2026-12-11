@@ -37,6 +37,21 @@ public class QuickRunViewModelTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    // specs/ease-of-use T12 (R1.4): quick run is off while the agent can't be reached.
+    [Fact]
+    public void AgentGateBlocked_BlocksStart_WithTheReason()
+    {
+        var gate = new FakeAgentGate();
+        var vm = new QuickRunViewModel(_coordinator, _agent, _apply, _checks, _git, _settings, _review, agentGate: gate) { Prompt = "Add a flag" };
+        Assert.True(vm.StartCommand.CanExecute(null));
+
+        gate.Block();
+
+        Assert.False(vm.StartCommand.CanExecute(null));
+        Assert.Equal("Fix the agent setup on the Project step.", vm.BlockedReason);
+        Assert.Equal(vm.BlockedReason, vm.FooterHelp);
+    }
+
     private QuickRunViewModel Create(string prompt = "Add a --verbose flag")
     {
         var vm = new QuickRunViewModel(_coordinator, _agent, _apply, _checks, _git, _settings, _review) { Prompt = prompt };

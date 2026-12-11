@@ -513,6 +513,7 @@ public partial class PromptViewModel : ObservableRecipient
             // resume from the same prior session (if any) rather than the retry starting its own.
             var resumeSessionId = ContinuePreviousConversation ? _lastSessionId : null;
 
+            IsSignInProblem = false;
             var result = await _llmRunner.RunPromptAsync(fullPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, linkedCancellationTokenSource.Token);
             StructuredParseResult? parseResult = null;
 
@@ -578,6 +579,7 @@ public partial class PromptViewModel : ObservableRecipient
             {
                 StatusMessage = string.Format("Prompt_RunFailed".Resolve(), result.ExitCode);
                 StatusSeverity = NotificationSeverity.Error;
+                ReportSignInProblem(result);
             }
 
             // Persist this run (the prompt actually sent, its raw output, the parsed

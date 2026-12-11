@@ -7,6 +7,7 @@ using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
+using Paarde.Presentation.ViewModels.Planning;
 
 namespace Paarde.Presentation.Tests.Flow;
 
@@ -51,8 +52,9 @@ public class SpecStepViewModelTests : IDisposable
 
     private sealed record Harness(SpecStepViewModel Sut, FlowCoordinator Coordinator, SpecTodoViewModel Spec, PromptViewModel Prompt, BuildStepViewModel Build);
 
-    private async Task<Harness> CreateAsync(bool workingDirectory = true, SpecApprovalChecks? approvalChecks = null, bool withQuickRun = false)
+    private async Task<Harness> CreateAsync(bool workingDirectory = true, SpecApprovalChecks? approvalChecks = null, bool withQuickRun = false, FakeAgentGate? gate = null, FakeReviewPolicyProvider? quickRunReview = null)
     {
+        SpecStepViewModel.SuggestDelay = TimeSpan.Zero;
         if (workingDirectory)
         {
             await _settings.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, _root);
@@ -65,9 +67,9 @@ public class SpecStepViewModelTests : IDisposable
         _navigator = new SpecStepNavigator(coordinator);
         var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results, specNavigator: _navigator);
         var quickRun = withQuickRun
-            ? new QuickRunViewModel(coordinator, new PromptQuickRunAgent(prompt, _results), new FakeApplyOrchestrationService(), new FakeBuildTestRunner(), new FakeGitService(), _settings)
+            ? new QuickRunViewModel(coordinator, new PromptQuickRunAgent(prompt, _results), new FakeApplyOrchestrationService(), new FakeBuildTestRunner(), new FakeGitService(), _settings, quickRunReview)
             : null;
-        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks, quickRun: quickRun, navigator: _navigator);
+        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks, quickRun: quickRun, navigator: _navigator, agentGate: gate);
         if (workingDirectory)
         {
             _workingDirectory.SetCurrent(_root);
@@ -153,7 +155,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.True(h.Sut.ShowDescribe);
         Assert.False(h.Sut.ShowPicker);
         Assert.False(h.Sut.ShowChecklist);
-        Assert.Equal("Draft requirements with agent →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Draft requirements →", h.Sut.FlowPrimaryLabel);
         Assert.Same(h.Sut.DraftRequirementsCommand, h.Sut.FlowPrimaryCommand);
         Assert.Equal("Describe the feature you want to build.", h.Sut.FlowInstruction);
         Assert.False(h.Sut.DraftSpecCommand.CanExecute(null));
@@ -162,6 +164,129 @@ public class SpecStepViewModelTests : IDisposable
         h.Sut.FeatureDescription = "A CSV to JSON converter";
 
         Assert.True(h.Sut.DraftSpecCommand.CanExecute(null));
+        Assert.True(h.Sut.DraftRequirementsCommand.CanExecute(null));
+    }
+
+    // specs/ease-of-use T16 (R2.2, R2.3): the planning choice follows the description, and the
+    // footer follows the choice.
+    [Fact]
+    public async Task Planning_SuggestsFromTheDescription_AndTheFooterFollows()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        Assert.Equal(PlanningLevel.FullSpec, h.Sut.SelectedPlanning);
+
+        h.Sut.FeatureDescription = "Fix the typo in the --help text";
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal(PlanningLevel.JustDoIt, h.Sut.SuggestedPlanning);
+        Assert.Equal(PlanningLevel.JustDoIt, h.Sut.SelectedPlanning);
+        Assert.True(h.Sut.PlanningOptions[2].IsSuggested && h.Sut.PlanningOptions[2].IsSelected);
+        Assert.Equal("Start quick run →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.StartJustDoItCommand, h.Sut.FlowPrimaryCommand);
+
+        h.Sut.FeatureDescription = "Add an option to pick which columns go into the JSON output";
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal(PlanningLevel.TaskList, h.Sut.SelectedPlanning);
+        Assert.Equal("Draft tasks →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.DraftSpecCommand, h.Sut.FlowPrimaryCommand);
+
+        h.Sut.FeatureDescription = string.Join(' ', Enumerable.Repeat("word", 61));
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal("Draft requirements →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.DraftRequirementsCommand, h.Sut.FlowPrimaryCommand);
+    }
+
+    // Design §2: a pick made in the card wins over later suggestions, and is remembered per project.
+    [Fact]
+    public async Task Planning_AnExplicitPickSticks_AndIsRemembered()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+
+        h.Sut.PlanningOptions[1].SelectCommand.Execute(null);
+        h.Sut.FeatureDescription = string.Join(' ', Enumerable.Repeat("word", 80));
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal(PlanningLevel.TaskList, h.Sut.SelectedPlanning);
+        Assert.Equal(PlanningLevel.FullSpec, h.Sut.SuggestedPlanning);
+        await WaitUntilAsync(() => _settings.Contains(FlowSettingsKeys.LastPlanningByFolder));
+        var saved = await _settings.ReadSettingAsync<Dictionary<string, string>>(FlowSettingsKeys.LastPlanningByFolder);
+        Assert.Equal("TaskList", saved![_root]);
+    }
+
+    // R2.3: with nothing typed, the project's last pick; once there's text, the suggestion.
+    [Fact]
+    public async Task Planning_UsesTheLastPick_UntilThereIsText()
+    {
+        await _settings.SaveSettingAsync(FlowSettingsKeys.LastPlanningByFolder, new Dictionary<string, string> { [_root] = "TaskList" });
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        await WaitUntilAsync(() => h.Sut.SelectedPlanning == PlanningLevel.TaskList);
+
+        h.Sut.FeatureDescription = string.Join(' ', Enumerable.Repeat("word", 80));
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal(PlanningLevel.FullSpec, h.Sut.SelectedPlanning);
+    }
+
+    // R2.4: Just do it is off under enforced review, with the quick run's reason, and isn't suggested.
+    [Fact]
+    public async Task Planning_JustDoItIsOff_WhenReviewIsEnforced()
+    {
+        var review = new FakeReviewPolicyProvider();
+        review.Set(Paarde.Core.Review.ReviewMode.Required);
+        var h = await CreateAsync(withQuickRun: true, quickRunReview: review);
+        await h.Sut.RefreshAsync();
+
+        h.Sut.FeatureDescription = "Fix the typo in the --help text";
+        await h.Sut.SuggestionUpdate;
+
+        var justDoIt = h.Sut.PlanningOptions[2];
+        Assert.False(justDoIt.IsEnabled);
+        Assert.StartsWith("Code review is enforced", justDoIt.HelpText);
+        Assert.False(justDoIt.SelectCommand.CanExecute(null));
+        Assert.Equal(PlanningLevel.TaskList, h.Sut.SelectedPlanning);
+        Assert.False(h.Sut.StartJustDoItCommand.CanExecute(null));
+    }
+
+    // Design §2: Just do it hands the description to the quick run, which shows the run.
+    [Fact]
+    public async Task Planning_JustDoIt_StartsTheQuickRun()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        h.Sut.FeatureDescription = "Fix the typo in the --help text";
+        await h.Sut.SuggestionUpdate;
+
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.True(h.Sut.ShowQuickRun);
+        Assert.False(h.Sut.ShowDescribe);
+        Assert.Equal("Fix the typo in the --help text", h.Sut.QuickRun!.Prompt);
+        await h.Sut.QuickRun.Completion;
+        Assert.True(h.Sut.QuickRun.IsFinished);
+    }
+
+    // specs/ease-of-use T12 (R1.4): drafting is off while the agent can't be reached, and says why.
+    [Fact]
+    public async Task AgentGateBlocked_TurnsDraftingOff_AndSaysWhy()
+    {
+        var gate = new FakeAgentGate();
+        var h = await CreateAsync(gate: gate);
+        await h.Sut.RefreshAsync();
+        h.Sut.FeatureDescription = "A CSV to JSON converter";
+
+        gate.Block();
+
+        Assert.False(h.Sut.DraftSpecCommand.CanExecute(null));
+        Assert.False(h.Sut.DraftRequirementsCommand.CanExecute(null));
+        Assert.Equal("Fix the agent setup on the Project step.", h.Sut.FlowHelp);
+
+        gate.Unblock();
+
         Assert.True(h.Sut.DraftRequirementsCommand.CanExecute(null));
     }
 
@@ -642,7 +767,7 @@ public class SpecStepViewModelTests : IDisposable
         h.Sut.CancelDraftCommand.Execute(null);
         h.Sut.OnNavigatedFrom();
         Assert.False(h.Sut.DraftRequirementsCommand.CanExecute(null));
-        Assert.Equal("Draft requirements with agent →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Draft tasks →", h.Sut.FlowPrimaryLabel);
         h.Sut.Dispose();
     }
 

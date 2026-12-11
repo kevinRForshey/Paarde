@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
+using Paarde.Core.Readiness;
 using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
@@ -117,9 +118,21 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         IPromptResultStore results,
         CodeReviewViewModel? codeReview = null,
         IFlowUndoService? undo = null,
-        ISpecStepNavigator? specNavigator = null)
+        ISpecStepNavigator? specNavigator = null,
+        IAgentGate? agentGate = null)
     {
         _undo = undo;
+        _agentGate = agentGate;
+        if (agentGate is not null)
+        {
+            // specs/ease-of-use R1.4: Run agent is off while the agent can't be reached.
+            agentGate.Changed += (_, _) =>
+            {
+                RunAgentCommand.NotifyCanExecuteChanged();
+                Update();
+            };
+        }
+
         _specNavigator = specNavigator;
         if (undo is not null)
         {
@@ -263,7 +276,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     [RelayCommand]
     private void EditRequest() => IsEditingRequest = !IsEditingRequest;
 
-    private bool CanRun() => !_prompt.IsRunning && !string.IsNullOrWhiteSpace(_prompt.PromptText);
+    private bool CanRun() => !_prompt.IsRunning && !string.IsNullOrWhiteSpace(_prompt.PromptText) && _agentGate?.IsBlocked != true;
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunAgentAsync()
@@ -306,9 +319,13 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     }
 
     [RelayCommand]
+    private void OpenProjectStep() => _coordinator.GoTo(FlowStep.Folder, FlowEntryReason.Back);
+
+    [RelayCommand]
     private void BackToSpec() => _coordinator.GoTo(FlowStep.Spec, FlowEntryReason.Back);
 
     private readonly ISpecStepNavigator? _specNavigator;
+    private readonly IAgentGate? _agentGate;
     private SpecPhase? _blockingPhase;
 
     // specs/ease-of-use R4.2, R4.3: straight to what's missing (the phase to approve, or the spec
@@ -400,6 +417,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         {
             case nameof(PromptViewModel.IsRunning):
             case nameof(PromptViewModel.PromptText):
+            case nameof(PromptViewModel.IsSignInProblem):
                 RunAgentCommand.NotifyCanExecuteChanged();
                 Update();
                 break;
@@ -501,6 +519,15 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
                     break;
                 }
 
+                // specs/ease-of-use R1.5: the run failed to sign in, so running again won't help.
+                if (_prompt.IsSignInProblem)
+                {
+                    Set("Fix sign-in on the Project step →", OpenProjectStepCommand, true);
+                    FlowInstruction = "The agent isn't signed in.";
+                    FlowHelp = $"Run \"{SignedInProbe.LoginCommand}\" in a terminal, then Check again on the Project step.";
+                    break;
+                }
+
                 if (empty && _spec.OpenSpecPath is null && UndoText is null)
                 {
                     Set("Choose or start a spec →", OpenBlockerCommand, true);
@@ -511,7 +538,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
 
                 Set("Run agent", RunAgentCommand, false);
                 FlowInstruction = empty ? "Tell the agent what to build." : "Ready to build.";
-                FlowHelp = UndoText ?? (empty
+                FlowHelp = _agentGate?.Reason ?? UndoText ?? (empty
                     ? "Type the request below, or go back to Spec and pick the items to build."
                     : "This is what the agent will do. Click Edit request to change it, then Run agent.");
                 break;

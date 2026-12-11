@@ -8,6 +8,7 @@
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:Paarde.Avalonia.Controls"
              xmlns:core="using:Paarde.Core.Models"
+             xmlns:planning="using:Paarde.Presentation.ViewModels.Planning"
              x:Class="Paarde.Avalonia.Views.SpecStepView"
              x:DataType="vm:SpecStepViewModel">
 
@@ -69,6 +70,36 @@
             <Setter Property="Grid.RowSpan" Value="2" />
             <Setter Property="Grid.ColumnSpan" Value="1" />
         </Style>
+        <!-- specs/ease-of-use R2.1: the planning options, side by side; stacked under 900 px
+             (code-behind sets planning-stacked). -->
+        <Style Selector="Button.planning-option">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Button.planning-option.selected">
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="ItemsControl#PlanningOptions">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="3" />
+                </ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ItemsControl#PlanningOptions.planning-stacked">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="1" />
+                </ItemsPanelTemplate>
+            </Setter>
+        </Style>
         <Style Selector="Border.chip.success">
             <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
         </Style>
@@ -94,13 +125,13 @@
                         Message="{Binding ReviewPolicyProblem}"
                         IsOpen="{Binding ReviewPolicyProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-            <!-- New spec (R3.7): the footer's Draft requirements with agent is the main way in; Write it
-                 myself starts from the requirements template, and Quick spec goes straight to tasks. -->
+            <!-- New spec: one way to start (specs/ease-of-use R2). The planning choice picks what the
+                 footer's primary does; writing the requirements yourself is the link under it. -->
             <Border Classes="card" IsVisible="{Binding ShowDescribe}">
                 <StackPanel Spacing="12">
                     <TextBlock Text="What do you want to build?" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock Classes="muted"
-                               Text="Describe it in a few sentences, the way you'd explain it to a colleague. The agent writes the requirements for you to check, then the design, then the tasks. You approve each one before the next." />
+                               Text="Describe it in a few sentences, the way you'd explain it to a colleague, then choose how much planning it needs." />
                     <TextBox Text="{Binding SpecName}"
                              AutomationProperties.Name="Spec name"
                              Watermark="Name (optional), e.g. csv-to-json" />
@@ -110,13 +141,31 @@
                              MinHeight="120"
                              AutomationProperties.Name="Feature description"
                              Watermark="e.g. A command-line tool that converts CSV files to JSON, with an option to pick the columns." />
+                    <TextBlock Text="How much planning?" FontWeight="SemiBold" Margin="0,4,0,0" />
+                    <ItemsControl x:Name="PlanningOptions" ItemsSource="{Binding PlanningOptions}" Margin="0,0,-8,-8">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="planning:PlanningOptionViewModel">
+                                <Button Classes="planning-option" Classes.selected="{Binding IsSelected}"
+                                        Command="{Binding SelectCommand}"
+                                        AutomationProperties.Name="{Binding AccessibleName}"
+                                        ToolTip.Tip="{Binding DisabledReason}">
+                                    <StackPanel Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <Border Classes="chip success" IsVisible="{Binding IsSuggested}">
+                                                <TextBlock Text="Suggested" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Classes="muted" Text="{Binding HelpText}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="Write it myself" Command="{Binding WriteSpecMyselfCommand}"
-                                ToolTip.Tip="Start from the requirements template and write it yourself." />
-                        <Button Content="Quick spec (just tasks)" Command="{Binding DraftSpecCommand}"
-                                ToolTip.Tip="For something small: the agent writes a task list straight away, with no requirements or design." />
-                        <Button Content="Quick prompt" Command="{Binding QuickRun.OpenCommand}" IsVisible="{Binding HasQuickRun}"
-                                ToolTip.Tip="One prompt: the agent plans, builds, tests and fixes, then commits and pushes." />
+                        <HyperlinkButton x:Name="WriteItYourself" Content="or write the requirements yourself"
+                                         Command="{Binding WriteSpecMyselfCommand}" Padding="0"
+                                         ToolTip.Tip="Start from the requirements template and write it yourself." />
                         <Button Content="Cancel" Command="{Binding CancelNewSpecCommand}" IsVisible="{Binding HasSpecs}" />
                     </StackPanel>
                     <TextBlock Text="{Binding DraftError}" TextWrapping="Wrap"
@@ -271,8 +320,6 @@
                     </ContentControl.ContentTemplate>
                 </ContentControl>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
-                    <Button Content="Quick prompt" Command="{Binding QuickRun.OpenCommand}" IsVisible="{Binding HasQuickRun}"
-                            ToolTip.Tip="One prompt: the agent plans, builds, tests and fixes, then commits and pushes." />
                     <Button Content="+ New spec" Command="{Binding NewSpecCommand}" />
                 </StackPanel>
             </Grid>
