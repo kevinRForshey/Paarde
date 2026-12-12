@@ -79,6 +79,7 @@ public class BuildStepViewModelTests
 
         prompt.PromptText = "Add a --verbose flag";
         Assert.Equal("Run agent", sut.FlowPrimaryLabel);
+        Assert.True(sut.FlowPrimaryIsKeyboardSafe);
         prompt.PromptText = string.Empty;
 
         sut.FlowPrimaryCommand!.Execute(null);
@@ -180,6 +181,7 @@ public class BuildStepViewModelTests
 
         Assert.True(sut.ShowCodeReview);
         Assert.Equal("Apply 1 change", sut.FlowPrimaryLabel);
+        Assert.False(sut.FlowPrimaryIsKeyboardSafe); // specs/ease-of-use R8.1
         Assert.False(sut.FlowPrimaryCommand!.CanExecute(null));
         Assert.Equal("Review 1 more file to apply.", sut.FlowHelp);
         Assert.Equal(callsBeforeReview, _llm.CallCount);

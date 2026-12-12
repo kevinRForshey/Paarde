@@ -46,7 +46,7 @@
             <Border Classes="card" Name="HowItWorksCard"
                     DataContext="{Binding HowItWorks}"
                     IsVisible="{Binding IsVisible}">
-                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
                     <TextBlock Text="How Paarde works" FontSize="16" FontWeight="SemiBold" />
                     <Button Grid.Column="1" Classes="subtle" Content="Dismiss"
                             Command="{Binding DismissCommand}"
@@ -62,6 +62,20 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!-- specs/ease-of-use R8.4: the keyboard shortcuts. -->
+                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" Spacing="2">
+                        <TextBlock Text="Keyboard" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{Binding Shortcuts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="flow:HowItWorksLine">
+                                    <Grid Classes="how-line" ColumnDefinitions="120,*">
+                                        <TextBlock Text="{Binding Title}" FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Text}" Margin="8,0,0,0" TextWrapping="Wrap" Opacity="0.85" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </Grid>
             </Border>
 

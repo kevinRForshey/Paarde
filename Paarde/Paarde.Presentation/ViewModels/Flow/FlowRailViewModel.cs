@@ -100,7 +100,12 @@ public sealed partial class FlowRailStepViewModel : ObservableObject
     private bool isWaiting;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolTipWithShortcut))]
     private string toolTip = string.Empty;
+
+    // specs/ease-of-use R8.2, R8.4: the hover text names the step's Alt+N shortcut. ToolTip stays
+    // shortcut-free because it is also the step's accessible name.
+    public string ToolTipWithShortcut => $"{ToolTip} (Alt+{Number})";
 
     [ObservableProperty]
     private string marker = string.Empty;

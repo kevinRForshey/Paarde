@@ -98,6 +98,10 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     [ObservableProperty]
     private bool flowPrimaryIsNavigationOnly;
 
+    // specs/ease-of-use R8.1: Ctrl+Enter may run it (navigate, draft, run the agent, run checks).
+    [ObservableProperty]
+    private bool flowPrimaryIsKeyboardSafe;
+
     [ObservableProperty]
     private string? flowStatus;
 
@@ -493,7 +497,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
                 break;
 
             case BuildPhase.NoChanges:
-                Set("Run again", RunAgainCommand, false);
+                Set("Run again", RunAgainCommand, false, keyboardSafe: true);
                 FlowInstruction = "The agent answered, but didn't change any files.";
                 FlowHelp = "Read its answer below. Change the request and run it again, or move on to Test.";
                 break;
@@ -536,7 +540,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
                     break;
                 }
 
-                Set("Run agent", RunAgentCommand, false);
+                Set("Run agent", RunAgentCommand, false, keyboardSafe: true);
                 FlowInstruction = empty ? "Tell the agent what to build." : "Ready to build.";
                 FlowHelp = _agentGate?.Reason ?? UndoText ?? (empty
                     ? "Type the request below, or go back to Spec and pick the items to build."
@@ -545,11 +549,12 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         }
     }
 
-    private void Set(string label, ICommand? command, bool navigationOnly)
+    private void Set(string label, ICommand? command, bool navigationOnly, bool keyboardSafe = false)
     {
         FlowPrimaryLabel = label;
         FlowPrimaryCommand = command;
         FlowPrimaryIsNavigationOnly = navigationOnly;
+        FlowPrimaryIsKeyboardSafe = navigationOnly || keyboardSafe;
     }
 
     partial void OnFlowHelpChanged(string? value) => FlowStatus = value;

@@ -37,9 +37,17 @@ public sealed partial class FlowFooterViewModel : ObservableObject
     [ObservableProperty]
     private bool primaryPulse;
 
+    // specs/ease-of-use R8.1/R8.4: Ctrl+Enter may run the primary; the tooltip names the shortcut.
+    [ObservableProperty]
+    private bool isPrimaryKeyboardSafe;
+
     // A longer description of the page's state, shown as the big button's tooltip.
     [ObservableProperty]
     private string? status;
+
+    // specs/ease-of-use R8.4: Status, plus the Ctrl+Enter hint when the shortcut may run the primary.
+    [ObservableProperty]
+    private string? primaryToolTip;
 
     [ObservableProperty]
     private string backLabel = string.Empty;
@@ -65,6 +73,17 @@ public sealed partial class FlowFooterViewModel : ObservableObject
     private void NextStep()
     {
         if (_page is { FlowPrimaryIsNavigationOnly: true, FlowPrimaryCommand: { } command } && command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+    }
+
+    // specs/ease-of-use R8.1: Ctrl+Enter. Runs the primary only when the page marks it safe, so the
+    // shortcut drafts, runs the agent or runs checks but never applies, approves, commits or pushes.
+    [RelayCommand]
+    private void RunPrimaryFromKeyboard()
+    {
+        if (_page is { FlowPrimaryIsKeyboardSafe: true, FlowPrimaryCommand: { } command } && command.CanExecute(null))
         {
             command.Execute(null);
         }
@@ -126,6 +145,10 @@ public sealed partial class FlowFooterViewModel : ObservableObject
         IsPrimaryEnabled = _page.FlowPrimaryCommand is not null;
         Status = _page.FlowStatus;
         PrimaryPulse = _page.FlowPrimaryPulse;
+        IsPrimaryKeyboardSafe = _page.FlowPrimaryIsKeyboardSafe && _page.FlowPrimaryCommand is not null;
+        PrimaryToolTip = !IsPrimaryKeyboardSafe ? Status
+            : string.IsNullOrEmpty(Status) ? "Ctrl+Enter"
+            : $"{Status}\nCtrl+Enter";
 
         if (_page.FlowBackLabel != null)
         {

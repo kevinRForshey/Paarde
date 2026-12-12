@@ -88,12 +88,15 @@ counts not dropping. Phases A–E are Avalonia. WinUI is the W* follow-ups.
 
 ## Phase E — Settings and keyboard
 
-- [ ] T22 Settings Basic / Advanced split, with no key changes. `SettingsSearch` (pure, tested)
+- [x] T22 Settings Basic / Advanced split, with no key changes. `SettingsSearch` (pure, tested)
       and the section filter. Render checkpoint. _(R7.1–R7.4)_
-- [ ] T23 `FlowPrimaryIsKeyboardSafe` on every flow page, with a test that Apply, Approve, Commit
+      _2026-12-12: Done. Basic: theme, agent, build/test, code review. Everything else is in an "Advanced" Expander; About stays last. Each section is a `settings-section` StackPanel whose keywords are its `Tag` plus its own labels, watermarks and option text; no binding or settings key changed (82 bindings, was 81 plus the search box). Search auto-expands Advanced while it has a query and restores its state when cleared; "No settings match" when nothing does. `SettingsSearchTests`; render checkpoints "Settings, basic first", "Settings, search", "Settings, search cleared". WinUI in W4._
+- [x] T23 `FlowPrimaryIsKeyboardSafe` on every flow page, with a test that Apply, Approve, Commit
       and Push are never safe. _(R8.1)_
-- [ ] T24 Ctrl+Enter, Alt+1…5 and Ctrl+Shift+P on flow pages. Tooltips. List the shortcuts in
+      _2026-12-12: Done. Default member `=> FlowPrimaryIsNavigationOnly`, so Project, Save and the spec-editor adapter only allow navigation (Save's commit is never safe; push is never a primary). Spec, Build and Test override it: draft / try again / write from template / quick run, Run agent / Run again, Run checks / Save and run checks are safe. Apply, Approve, Accept, Stop, Mark done and Leave them open are not. Asserted next to the existing label checks in the Spec, Build, Test and Git page tests, plus `FooterKeyboardShortcut_OnlyRunsKeyboardSafePrimaries`._
+- [x] T24 Ctrl+Enter, Alt+1…5 and Ctrl+Shift+P on flow pages. Tooltips. List the shortcuts in
       How Paarde works. _(R8.1–R8.4)_
+      _2026-12-12: Done. Window KeyBindings in the Avalonia `ShellView`: Ctrl+Enter → `FlowFooter.RunPrimaryFromKeyboardCommand`; Alt+1…5 → each rail step's `GoCommand`, so blocked steps stay blocked. Ctrl+Shift+P was already window-wide. The footer primary's tooltip adds "Ctrl+Enter" when safe (`PrimaryToolTip`), and rail steps show "(Alt+N)" (`ToolTipWithShortcut`; the accessible name is unchanged). `FlowGuidance.Shortcuts` is listed under How Paarde works. WinUI binds the two tooltips; its key bindings are part of W4._
 
 ## Phase F — Verify
 

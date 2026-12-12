@@ -78,6 +78,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     [ObservableProperty]
     private bool flowPrimaryIsNavigationOnly;
 
+    // specs/ease-of-use R8.1: Ctrl+Enter may run it (navigate, draft, run the agent, run checks).
+    [ObservableProperty]
+    private bool flowPrimaryIsKeyboardSafe;
+
     [ObservableProperty]
     private string? flowStatus;
 
@@ -594,6 +598,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = "Checking…";
             FlowPrimaryCommand = null;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = false;
             FlowInstruction = "Checking that it works.";
             FlowHelp = ChecksSummary;
             FlowStatus = ChecksSummary;
@@ -606,6 +611,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = skip ? "Skip checks →" : "Save and run checks";
             FlowPrimaryCommand = skip ? SkipChecksCommand : SaveChecksCommand;
             FlowPrimaryIsNavigationOnly = skip;
+            FlowPrimaryIsKeyboardSafe = true;
             FlowInstruction = "How should we check your project?";
             FlowHelp = skip
                 ? "Type the commands that build and test it, or skip checks and save your work."
@@ -624,6 +630,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = "Run checks";
             FlowPrimaryCommand = RunChecksCommand;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = true;
             FlowInstruction = "Check that it works.";
             FlowHelp = $"Runs {Checks.Count} check{(Checks.Count == 1 ? "" : "s")}: {string.Join(", ", Checks.Select(c => c.Name))}.";
             FlowStatus = ChecksSummary;
@@ -639,6 +646,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = confirmed > 0 ? Claims.MarkDoneLabel : "Leave them open";
             FlowPrimaryCommand = confirmed > 0 ? Claims.MarkDoneCommand : Claims.DismissCommand;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = false;
             FlowInstruction = failed > 0
                 ? $"{failed} check{(failed == 1 ? "" : "s")} failed. The agent says it finished {Claims.Claims.Count} task{(Claims.Claims.Count == 1 ? "" : "s")}."
                 : $"The agent says it finished {Claims.Claims.Count} task{(Claims.Claims.Count == 1 ? "" : "s")}.";
@@ -655,6 +663,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
 
         FlowPrimaryIsNavigationOnly = true;
+        FlowPrimaryIsKeyboardSafe = true;
         FlowPrimaryPulse = true;
         FlowStatus = OutcomeReason;
         var open = OpenItems.Count;

@@ -171,13 +171,13 @@ public sealed partial class SpecStepViewModel
         switch (SelectedPlanning)
         {
             case PlanningLevel.TaskList:
-                Set("Draft tasks →", DraftSpecCommand, false);
+                Set("Draft tasks →", DraftSpecCommand, false, keyboardSafe: true);
                 break;
             case PlanningLevel.JustDoIt:
-                Set("Start quick run →", StartJustDoItCommand, false);
+                Set("Start quick run →", StartJustDoItCommand, false, keyboardSafe: true);
                 break;
             default:
-                Set("Draft requirements →", DraftRequirementsCommand, false);
+                Set("Draft requirements →", DraftRequirementsCommand, false, keyboardSafe: true);
                 break;
         }
 

@@ -423,6 +423,31 @@ public class FlowCoordinatorTests
         Assert.Equal(1, runs);
     }
 
+    // specs/ease-of-use R8.1: Ctrl+Enter runs the primary only when the page marks it safe.
+    [Fact]
+    public void FooterKeyboardShortcut_OnlyRunsKeyboardSafePrimaries()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var footer = new FlowFooterViewModel(coordinator);
+        var runs = 0;
+        var vm = new object();
+        var page = new StubPage(FlowStep.Implement) { FlowPrimaryLabel = "Apply 1 change", FlowPrimaryCommand = new RelayCommand(() => runs++) };
+        _adapters.Pages[vm] = page;
+        coordinator.SetActivePage(vm);
+
+        footer.RunPrimaryFromKeyboardCommand.Execute(null);
+        Assert.Equal(0, runs);
+        Assert.False(footer.IsPrimaryKeyboardSafe);
+
+        page.FlowPrimaryLabel = "Run agent";
+        page.FlowPrimaryIsKeyboardSafe = true;
+        Assert.True(footer.IsPrimaryKeyboardSafe);
+        Assert.Equal("Ctrl+Enter", footer.PrimaryToolTip);
+        footer.RunPrimaryFromKeyboardCommand.Execute(null);
+        Assert.Equal(1, runs);
+    }
+
     [Fact]
     public void Rail_ListsFiveStepsAndMarksTheCurrentOne()
     {
@@ -501,6 +526,7 @@ public class FlowCoordinatorTests
         coordinator.SetBuildWaitingReason(null);
         Assert.False(build.IsWaiting);
         Assert.Equal("Go to Build", build.ToolTip);
+        Assert.Equal("Go to Build (Alt+3)", build.ToolTipWithShortcut); // specs/ease-of-use R8.4
     }
 
     [Fact]
@@ -615,5 +641,17 @@ public class FlowCoordinatorTests
         }
 
         public string? FlowStatus { get; set; }
+
+        private bool? _keyboardSafe;
+
+        public bool FlowPrimaryIsKeyboardSafe
+        {
+            get => _keyboardSafe ?? _navigationOnly;
+            set
+            {
+                _keyboardSafe = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowPrimaryIsKeyboardSafe)));
+            }
+        }
     }
 }

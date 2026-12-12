@@ -156,6 +156,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.False(h.Sut.ShowPicker);
         Assert.False(h.Sut.ShowChecklist);
         Assert.Equal("Draft requirements →", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.FlowPrimaryIsKeyboardSafe);
         Assert.Same(h.Sut.DraftRequirementsCommand, h.Sut.FlowPrimaryCommand);
         Assert.Equal("Describe the feature you want to build.", h.Sut.FlowInstruction);
         Assert.False(h.Sut.DraftSpecCommand.CanExecute(null));
@@ -352,6 +353,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal("2 of 4 done", h.Sut.ProgressText);
         Assert.Equal("Tasks 2/4", h.Coordinator.SpecProgress);
         Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.FlowPrimaryIsKeyboardSafe); // specs/ease-of-use R8.1
         Assert.False(h.Sut.FlowPrimaryIsNavigationOnly);
         Assert.Equal("Review the tasks for demo.", h.Sut.FlowInstruction);
         Assert.Contains(h.Sut.Checklist, r => r.Title == "Tasks" && r.IsHeading);
@@ -391,12 +393,14 @@ public class SpecStepViewModelTests : IDisposable
         // specs/ease-of-use T8 (R4.1): the rail names the real blocker, not the gate's "design".
         Assert.Equal(SpecGate.ApproveRequirementsFirst, h.Coordinator.BuildWaitingReason);
         Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.FlowPrimaryIsKeyboardSafe);
         Assert.Equal(FlowGuidance.PhasePurpose(SpecPhase.Requirements), h.Sut.FlowHelp);
 
         await ApproveSelectedAsync(h);
 
         Assert.Equal("Requirements approved.", h.Sut.FlowInstruction);
         Assert.Equal("Draft the design with agent →", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.FlowPrimaryIsKeyboardSafe);
         Assert.Equal("Next, the agent drafts the design from the approved requirements.", h.Sut.FlowHelp);
 
         ws.SelectedPhase = ws[SpecPhase.Tasks];
@@ -747,6 +751,7 @@ public class SpecStepViewModelTests : IDisposable
         await req.ReviseCommand.ExecuteAsync(null);
 
         Assert.Equal("Accept the changes ✓", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.FlowPrimaryIsKeyboardSafe);
         Assert.Equal("Check the agent's changes to the requirements for todo.", h.Sut.FlowInstruction);
 
         h.Sut.FlowPrimaryCommand!.Execute(null);

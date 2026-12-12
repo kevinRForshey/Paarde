@@ -85,7 +85,7 @@
                                                 Classes.done="{Binding IsDone}"
                                                 Classes.waiting="{Binding IsWaiting}"
                                                 Command="{Binding GoCommand}"
-                                                ToolTip.Tip="{Binding ToolTip}"
+                                                ToolTip.Tip="{Binding ToolTipWithShortcut}"
                                                 AutomationProperties.Name="{Binding ToolTip}">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <Border Classes="flow-marker">
@@ -237,7 +237,7 @@
                                 Command="{Binding PrimaryCommand}"
                                 IsEnabled="{Binding IsPrimaryEnabled}"
                                 IsVisible="{Binding HasPrimary}"
-                                ToolTip.Tip="{Binding Status}" />
+                                ToolTip.Tip="{Binding PrimaryToolTip}" />
                     </Grid>
                 </Border>
 

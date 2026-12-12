@@ -43,6 +43,16 @@ public static class FlowGuidance
         new("5", "Save", "Commit the result, then start the next spec.", false),
     ];
 
+    // specs/ease-of-use R8.4: the flow's keyboard shortcuts, listed under How Paarde works.
+    public static IReadOnlyList<HowItWorksLine> Shortcuts { get; } =
+    [
+        new("", "Ctrl+Enter", "Run the big button when it drafts, runs the agent, runs checks or moves on. Applying, approving and saving still need a click.", false),
+        new("", "Alt+1 … Alt+5", "Go to Project, Spec, Build, Test or Save.", false),
+        new("", "Ctrl+Alt+← / →", "Previous or next step.", false),
+        new("", "Ctrl+Shift+P", "Command palette.", false),
+        new("", "Ctrl+P", "Open a file by name.", false),
+    ];
+
     // R9.4: the rail's line under Spec. "Design · 2/3" while the earlier phases are open,
     // "Tasks 3/8" (done of total) on the task list; null with no spec open.
     // specs/ease-of-use R4.1, R4.3: why Build is waiting, for the rail. Null when it can run, or

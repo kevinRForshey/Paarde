@@ -41,6 +41,10 @@ public partial class SettingsViewModel : ObservableRecipient, INavigationAware
     [ObservableProperty]
     private AppTheme _theme;
 
+    // specs/ease-of-use R7.3: the search box. Not saved; the view filters sections with SettingsSearch.
+    [ObservableProperty]
+    private string searchText = string.Empty;
+
     [ObservableProperty]
     private string _versionDescription;
 

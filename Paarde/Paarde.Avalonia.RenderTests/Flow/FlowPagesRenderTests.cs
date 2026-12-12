@@ -249,6 +249,44 @@ public class FlowPagesRenderTests(FlowRenderSession session)
         }, () => Expect(shell.FindDescendant<Button>("ToolsButton")!.Flyout!.IsOpen, "the Tools menu open"));
 
         shell.FindDescendant<Button>("ToolsButton")!.Flyout!.Hide();
+
+        // specs/ease-of-use T22 (R7.1-R7.3): Basic sections first, Advanced closed; a search
+        // filters sections and opens Advanced when the match is in there.
+        // SettingsViewModel is transient: drive the page's own instance.
+        SettingsViewModel Settings() => session.Shell.GetVisualDescendants().OfType<SettingsView>().First().ViewModel;
+        await Checkpoint("Settings, basic first", () => App.GetService<INavigationService>().NavigateTo(typeof(SettingsViewModel).FullName!), () =>
+        {
+            var view = session.Shell.GetVisualDescendants().OfType<SettingsView>().FirstOrDefault();
+            Expect(view is { IsEffectivelyVisible: true }, "the Settings page");
+            Expect(view?.FindDescendant<StackPanel>("AgentSection") is { IsEffectivelyVisible: true }, "the Agent section shown");
+            Expect(view?.FindDescendant<Expander>("Advanced") is { IsExpanded: false }, "Advanced closed");
+        });
+        // The page is taller than the window: it must scroll down to the code review options.
+        await Checkpoint("Settings, scrolled to the end", () =>
+            session.Shell.GetVisualDescendants().OfType<SettingsView>().First().FindDescendant<ScrollViewer>("PageScroller")?.ScrollToEnd(), () =>
+        {
+            var scroller = session.Shell.GetVisualDescendants().OfType<SettingsView>().First().FindDescendant<ScrollViewer>("PageScroller");
+            Expect(scroller is { Offset.Y: > 0 }, "the Settings page scrolled");
+        });
+        await Checkpoint("Settings, search", () =>
+        {
+            session.Shell.GetVisualDescendants().OfType<SettingsView>().First().FindDescendant<ScrollViewer>("PageScroller")?.ScrollToHome();
+            Settings().SearchText = "api key";
+        }, () =>
+        {
+            var view = session.Shell.GetVisualDescendants().OfType<SettingsView>().First();
+            Expect(view.FindDescendant<Expander>("Advanced") is { IsExpanded: true }, "Advanced opened for the match");
+            Expect(view.FindDescendant<StackPanel>("AnthropicApiSection") is { IsVisible: true }, "the Anthropic API section shown");
+            Expect(view.FindDescendant<StackPanel>("ThemeSection") is { IsVisible: false }, "the Theme section hidden");
+            Expect(view.FindDescendant<StackPanel>("HeadroomSection") is { IsVisible: false }, "the Headroom section hidden");
+        });
+        await Checkpoint("Settings, search cleared", () => Settings().SearchText = string.Empty, () =>
+        {
+            var view = session.Shell.GetVisualDescendants().OfType<SettingsView>().First();
+            Expect(view.FindDescendant<Expander>("Advanced") is { IsExpanded: false }, "Advanced back to closed");
+            Expect(view.FindDescendant<StackPanel>("ThemeSection") is { IsVisible: true }, "every section back");
+        });
+
         Assert.True(_failures.Count == 0, string.Join(Environment.NewLine, _failures));
     });
 

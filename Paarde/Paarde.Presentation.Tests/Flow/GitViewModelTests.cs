@@ -4,6 +4,7 @@ using Paarde.Core.Models;
 using Paarde.Core.Review;
 using Paarde.Core.Services;
 using Paarde.Core.ViewModels;
+using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
@@ -58,6 +59,7 @@ public class GitViewModelTests
         await vm.RefreshAsync();
 
         Assert.Equal("Save 2 files", vm.FlowPrimaryLabel);
+        Assert.False(((IFlowStepPage)vm).FlowPrimaryIsKeyboardSafe); // specs/ease-of-use R8.1: commit
         await vm.StageAllCommand.ExecuteAsync(null);
         Assert.Contains("stage a.cs,b.cs", _git.Calls);
     }

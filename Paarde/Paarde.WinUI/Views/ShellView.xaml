@@ -187,7 +187,7 @@
                                                     BorderThickness="0"
                                                     Padding="6,4"
                                                     Opacity="{x:Bind helpers:BindingFunctions.StepOpacity(IsCurrent, IsDone), Mode=OneWay}"
-                                                    ToolTipService.ToolTip="{x:Bind ToolTip, Mode=OneWay}"
+                                                    ToolTipService.ToolTip="{x:Bind ToolTipWithShortcut, Mode=OneWay}"
                                                     AutomationProperties.Name="{x:Bind ToolTip, Mode=OneWay}">
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <Border Width="24" Height="24" CornerRadius="12" BorderThickness="1"
@@ -293,7 +293,7 @@
                                 Command="{x:Bind ViewModel.FlowFooter.PrimaryCommand, Mode=OneWay}"
                                 IsEnabled="{x:Bind ViewModel.FlowFooter.IsPrimaryEnabled, Mode=OneWay}"
                                 Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowFooter.HasPrimary), Mode=OneWay}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.FlowFooter.Status, Mode=OneWay}">
+                                ToolTipService.ToolTip="{x:Bind ViewModel.FlowFooter.PrimaryToolTip, Mode=OneWay}">
                             <Button.RenderTransform>
                                 <ScaleTransform x:Name="FlowPrimaryScale" ScaleX="1" ScaleY="1" />
                             </Button.RenderTransform>

@@ -78,6 +78,10 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     [ObservableProperty]
     private bool flowPrimaryIsNavigationOnly;
 
+    // specs/ease-of-use R8.1: Ctrl+Enter may run it (navigate, draft, run the agent, run checks).
+    [ObservableProperty]
+    private bool flowPrimaryIsKeyboardSafe;
+
     [ObservableProperty]
     private string? flowStatus;
 
@@ -686,13 +690,13 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             case PhaseStatus.Missing when phase.CanDraft && _agentGate?.IsBlocked != true:
                 Set(phase.HasDraftError ? "Try again" : $"Draft the {title} with agent →",
-                    phase.HasDraftError ? phase.TryAgainCommand : phase.DraftCommand, false);
+                    phase.HasDraftError ? phase.TryAgainCommand : phase.DraftCommand, false, keyboardSafe: true);
                 FlowInstruction = $"Write the {title} for {name}.";
                 FlowHelp = phase.DraftError ?? phase.Purpose;
                 return;
 
             case PhaseStatus.Missing:
-                Set($"Write the {title} →", phase.WriteFromTemplateCommand, false);
+                Set($"Write the {title} →", phase.WriteFromTemplateCommand, false, keyboardSafe: true);
                 FlowInstruction = $"Write the {title} for {name}.";
                 FlowHelp = (phase.CanDraft ? _agentGate?.Reason : null) ?? phase.Purpose;
                 return;
@@ -724,7 +728,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             if (next.IsMissing && next.CanDraft)
             {
-                Set($"Draft the {next.Title.ToLowerInvariant()} with agent →", DraftNextPhaseCommand, false);
+                Set($"Draft the {next.Title.ToLowerInvariant()} with agent →", DraftNextPhaseCommand, false, keyboardSafe: true);
                 FlowInstruction = $"{phase.Title} approved.";
                 FlowHelp = $"Next, the agent drafts the {next.Title.ToLowerInvariant()} from the approved {title}.";
                 return;
@@ -781,11 +785,12 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         FlowHelp = gate.BuildBlockedReason;
     }
 
-    private void Set(string label, ICommand? command, bool navigationOnly)
+    private void Set(string label, ICommand? command, bool navigationOnly, bool keyboardSafe = false)
     {
         FlowPrimaryLabel = label;
         FlowPrimaryCommand = command;
         FlowPrimaryIsNavigationOnly = navigationOnly;
+        FlowPrimaryIsKeyboardSafe = navigationOnly || keyboardSafe;
     }
 
     partial void OnFlowHelpChanged(string? value) => FlowStatus = value;

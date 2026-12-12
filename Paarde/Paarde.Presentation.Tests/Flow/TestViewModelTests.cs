@@ -366,6 +366,7 @@ public class TestViewModelTests
         Assert.True(vm.Claims.ShowCard);
         Assert.False(vm.Claims.ShowChecksFailedWarning);
         Assert.Equal("Mark 2 tasks done", vm.FlowPrimaryLabel);
+        Assert.False(vm.FlowPrimaryIsKeyboardSafe); // specs/ease-of-use R8.1
         Assert.Equal("The agent says it finished 2 tasks.", vm.FlowInstruction);
         Assert.Contains(vm.OtherOptions, o => o.Label == "Don't mark them");
 
@@ -412,6 +413,7 @@ public class TestViewModelTests
         vm.Claims.Claims[0].IsConfirmed = false;
 
         Assert.Equal("Leave them open", vm.FlowPrimaryLabel);
+        Assert.False(vm.FlowPrimaryIsKeyboardSafe);
         Assert.Equal("Mark done", vm.Claims.MarkDoneLabel);
         Assert.False(vm.Claims.MarkDoneCommand.CanExecute(null));
 

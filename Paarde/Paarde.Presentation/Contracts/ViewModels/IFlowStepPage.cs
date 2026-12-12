@@ -19,6 +19,10 @@ public interface IFlowStepPage : INotifyPropertyChanged
     // True when the primary only moves to another page (safe for the Flow: Next Step shortcut).
     bool FlowPrimaryIsNavigationOnly { get; }
 
+    // specs/ease-of-use R8.1: true when Ctrl+Enter may run the primary: it navigates, drafts, runs
+    // the agent or runs checks. Never true for a primary that applies, approves, commits or pushes.
+    bool FlowPrimaryIsKeyboardSafe => FlowPrimaryIsNavigationOnly;
+
     string? FlowStatus { get; }
 
     // One sentence telling the user what to do on this page right now; null = the step's default
