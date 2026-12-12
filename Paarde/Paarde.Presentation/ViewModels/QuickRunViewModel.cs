@@ -7,6 +7,7 @@ using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Git;
 using Paarde.Core.Models;
+using Paarde.Core.Services;
 using Paarde.Core.Specs;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.Contracts.Services;
@@ -360,7 +361,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
     private async Task<IReadOnlyList<FlowCheck>> LoadChecksAsync(string folder)
     {
         var checks = await FlowCheckSettings.LoadAsync(_settings);
-        if (checks.Count > 0 || SuggestedChecks.Detect(folder).FirstOrDefault() is not { } suggested)
+        if (checks.Count > 0 || RunConfigurationDetector.DetectChecks(folder).FirstOrDefault() is not { } suggested)
         {
             return checks;
         }

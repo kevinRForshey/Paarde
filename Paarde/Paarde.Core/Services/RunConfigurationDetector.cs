@@ -16,6 +16,53 @@ public class RunConfigurationDetector : IRunConfigurationDetector
 {
     private static readonly string[] PythonEntryPointFileNames = ["main.py", "app.py", "manage.py"];
 
+    // specs/ease-of-use R5.4: the build/test commands for each kind of project, as data. A rule
+    // matches on a marker file in the folder itself, or (for Deep markers) up to two levels down.
+    private sealed record CheckRule(string Label, string[] Markers, string[] DeepMarkers, string BuildCommand, string TestCommand);
+
+    private static readonly CheckRule[] CheckRules =
+    [
+        new(".NET", ["*.sln", "*.slnx"], ["*.csproj"], "dotnet build", "dotnet test"),
+        new("Node", ["package.json"], [], "npm run build --if-present", "npm test"),
+        new("Rust", ["Cargo.toml"], [], "cargo build", "cargo test"),
+        new("Go", ["go.mod"], [], "go build ./...", "go test ./..."),
+        new("Python", ["pyproject.toml", "setup.py", "requirements.txt"], [], string.Empty, "pytest"),
+        new("Maven", ["pom.xml"], [], "mvn -q compile", "mvn -q test"),
+        new("Gradle", ["build.gradle", "build.gradle.kts"], [], "./gradlew build -x test", "./gradlew test"),
+    ];
+
+    // specs/ease-of-use T18 (R5.4): the one detector also suggests check commands, for the Test
+    // step, the Ready card and the quick run. Static: it needs nothing but the folder.
+    public static IReadOnlyList<SuggestedChecks> DetectChecks(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        return CheckRules
+            .Where(rule => rule.Markers.Any(m => HasFile(folder, m, deep: false)) || rule.DeepMarkers.Any(m => HasFile(folder, m, deep: true)))
+            .Select(rule => new SuggestedChecks(rule.Label, rule.BuildCommand, rule.TestCommand))
+            .ToList();
+    }
+
+    private static bool HasFile(string folder, string pattern, bool deep)
+    {
+        try
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = deep, MaxRecursionDepth = 2, IgnoreInaccessible = true };
+            return Directory.EnumerateFiles(folder, pattern, options).Any();
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public IReadOnlyList<RunConfiguration> DetectConfigurations(IReadOnlyDictionary<string, string> languageRoots)
     {
         var configurations = new List<RunConfiguration>();

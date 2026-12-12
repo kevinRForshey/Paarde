@@ -72,15 +72,19 @@ counts not dropping. Phases A–E are Avalonia. WinUI is the W* follow-ups.
 
 ## Phase D — Test setup and agent visibility
 
-- [ ] T18 Merge `SuggestedChecks.Detect` into `RunConfigurationDetector.DetectChecks`. Move the
+- [x] T18 Merge `SuggestedChecks.Detect` into `RunConfigurationDetector.DetectChecks`. Move the
       tests first, then repoint them. _(R5.4)_
-- [ ] T19 Test step: no run strip without a configuration, unrecognized-project text, **Skip
+      _2026-12-11: Done. `SuggestedChecks` is now a record in `Paarde.Core.Models`; `RunConfigurationDetector.DetectChecks` (static) runs one rule table (.NET, Node, Rust, Go, Python, Maven, Gradle; .NET also finds a `*.csproj` two levels down). The Test step, quick run and Ready check all call it. The detection tests moved from Presentation to `RunConfigurationDetectorChecksTests` in Core (Presentation −10, Core +10)._
+- [x] T19 Test step: no run strip without a configuration, unrecognized-project text, **Skip
       checks →**. Render checkpoint. _(R5.1–R5.3)_
-- [ ] T20 `ToolActivityFormatter`, the new usage format (cost left out when null), and
+      _2026-12-11: Done. `FlowGuideViewModel.ShowRunTools` on the Test step needs `RunPanelViewModel.HasConfigurations`. `TestViewModel.IsUnrecognized` shows the "doesn't recognize this kind of project" text; with both commands empty the primary is "Skip checks →", and "Save checks →" once one is typed. Unit tests in `TestViewModelTests` and `FlowCoordinatorTests`; the "Test step" render checkpoint asserts all three._
+- [x] T20 `ToolActivityFormatter`, the new usage format (cost left out when null), and
       `AgentRunStatusControl` on Spec drafting, Build running and quick run, with **Show output**.
       _(R6.1, R6.2, R6.4)_
-- [ ] T21 `AgentCostLedger`. Check every `RunPromptAsync` call site feeds it. Spec and project
+      _2026-12-11: Done. `ToolActivityDescriber` names edits, writes and commands too. `Helpers/ToolActivityFormatter` (relative path, truncation, "Editing 2 files") feeds `PromptViewModel.LatestActivity`. `Helpers/UsageFormatter`: "$0.04 · 12.3k in / 1.1k out · 38 s", each part only when reported, "<$0.01" under a cent; replaces the `Prompt_UsageSummary` resource. Avalonia `AgentRunStatusControl` (takes the run as `Run`, not DataContext, so its bindings never see the page's view model) on the Spec drafting card, the phase busy card, the quick run card and the Build running card; on Build the output opens by itself once the run ends (No changes). Tests: `ToolActivityFormatterTests`, `UsageFormatterTests`, `ToolActivityDescriberTests`; render checkpoint "Build step, agent running"._
+- [x] T21 `AgentCostLedger`. Check every `RunPromptAsync` call site feeds it. Spec and project
       totals in the UI. _(R6.3)_
+      _2026-12-11: Done. The grep showed design §6 was wrong: the tutorial, the editor tab and `ReviewQuestionService` call the runner directly. So `CostRecordingRunner` wraps the registered `ILlmRunner` (outermost, around Headroom routing) and records every run; a run counts toward the open spec when it ran in that spec's project. Spec total: a muted line under the Spec picker (not in its row, which T1 sized for 1000 px). Project total: the rail's project-name tooltip (Avalonia and WinUI). `AgentCostLedgerTests`, `FlowCoordinatorTests.Rail_ToolTipAddsTheProjectCost`._
 
 ## Phase E — Settings and keyboard
 

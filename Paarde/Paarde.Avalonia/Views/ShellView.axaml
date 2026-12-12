@@ -68,7 +68,7 @@
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" Margin="0,0,16,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding FlowRail.ContextText}" FontWeight="SemiBold" VerticalAlignment="Center"
-                                       ToolTip.Tip="{Binding FlowCoordinator.WorkingDirectoryPath}" />
+                                       ToolTip.Tip="{Binding FlowRail.ContextToolTip}" />
                             <Border Width="1" Height="18" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
                         </StackPanel>
                         <ItemsControl Grid.Column="1" ItemsSource="{Binding FlowRail.Steps}">

@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
+using Paarde.Core.Services;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
@@ -100,6 +101,36 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
     [ObservableProperty]
     private string setupHint = string.Empty;
+
+    // specs/ease-of-use R5.3: nothing detected and nothing saved.
+    [ObservableProperty]
+    private bool isUnrecognized;
+
+    public const string UnrecognizedText = "Paarde doesn't recognize this kind of project. Type the commands you use, or leave both empty to skip checks.";
+
+    private bool SetupIsEmpty => string.IsNullOrWhiteSpace(SetupBuildCommand) && string.IsNullOrWhiteSpace(SetupTestCommand);
+
+    // The primary follows the fields: Skip checks → while both are empty.
+    partial void OnSetupBuildCommandChanged(string value) => UpdateSetupPrimary();
+
+    partial void OnSetupTestCommandChanged(string value) => UpdateSetupPrimary();
+
+    private void UpdateSetupPrimary()
+    {
+        if (!HasChecks && !IsRunning)
+        {
+            UpdatePrimary();
+        }
+    }
+
+    // R5.3: with nothing to run, carry on to Save; the timeline says nothing was tested.
+    [RelayCommand]
+    private void SkipChecks()
+    {
+        Timeline.Insert(0, $"Run {_coordinator.RunNumber} · nothing was tested (no checks set up)");
+        _coordinator.CompleteStep(FlowStep.Test);
+        _coordinator.GoTo(FlowStep.Git, FlowEntryReason.Next);
+    }
 
     [ObservableProperty]
     private bool showOtherOptions;
@@ -427,7 +458,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     private void LoadSuggestions()
     {
         Suggestions.Clear();
-        foreach (var suggestion in SuggestedChecks.Detect(_coordinator.WorkingDirectoryPath))
+        foreach (var suggestion in RunConfigurationDetector.DetectChecks(_coordinator.WorkingDirectoryPath))
         {
             Suggestions.Add(suggestion);
         }
@@ -438,9 +469,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             SetupTestCommand = first.TestCommand;
         }
 
+        IsUnrecognized = Suggestions.Count == 0 && SetupIsEmpty;
         SetupHint = Suggestions.Count > 0
             ? $"This looks like a {Suggestions[0].Label} project, so we filled in its usual commands. Change them if you need to."
-            : "Type the commands that build and test your project. Leave one empty to skip it.";
+            : IsUnrecognized ? UnrecognizedText : "Type the commands that build and test your project. Leave one empty to skip it.";
     }
 
     partial void OnHasChecksChanged(bool value) => OnPropertyChanged(nameof(ShowSetup));
@@ -570,13 +602,20 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
         if (!HasChecks)
         {
-            FlowPrimaryLabel = "Save and run checks";
-            FlowPrimaryCommand = SaveChecksCommand;
-            FlowPrimaryIsNavigationOnly = false;
+            var skip = SetupIsEmpty;
+            FlowPrimaryLabel = skip ? "Skip checks →" : "Save and run checks";
+            FlowPrimaryCommand = skip ? SkipChecksCommand : SaveChecksCommand;
+            FlowPrimaryIsNavigationOnly = skip;
             FlowInstruction = "How should we check your project?";
-            FlowHelp = "Tell Paarde how to build and test it. You only do this once per project.";
+            FlowHelp = skip
+                ? "Type the commands that build and test it, or skip checks and save your work."
+                : "Tell Paarde how to build and test it. You only do this once per project.";
             FlowStatus = FlowHelp;
-            OtherOptions.Add(new FlowOption("Skip testing and save my work", "Commit without running any checks.", ContinueToGitCommand));
+            if (!skip)
+            {
+                OtherOptions.Add(new FlowOption("Skip testing and save my work", "Commit without running any checks.", ContinueToGitCommand));
+            }
+
             return;
         }
 

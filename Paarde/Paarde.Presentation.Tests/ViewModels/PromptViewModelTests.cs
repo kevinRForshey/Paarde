@@ -860,7 +860,7 @@ public class PromptViewModelTests
 
         await sut.RunPromptCommand.ExecuteAsync(null);
 
-        Assert.Contains("0.0030", sut.UsageSummary);
+        Assert.Contains("<$0.01", sut.UsageSummary);
         Assert.Contains("30", sut.UsageSummary);
         Assert.Contains("13", sut.UsageSummary);
     }
@@ -1076,9 +1076,7 @@ public class PromptViewModelTests
 
         await sut.RunPromptCommand.ExecuteAsync(null);
 
-        Assert.Contains("0.0056", sut.UsageSummary);
-        Assert.Contains("10", sut.UsageSummary);
-        Assert.Contains("5", sut.UsageSummary);
+        Assert.Equal("<$0.01 · 10 in / 5 out · 1 s", sut.UsageSummary);
     }
 
     [Fact]

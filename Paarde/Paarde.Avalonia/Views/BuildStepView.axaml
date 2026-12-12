@@ -109,12 +109,8 @@
                     </StackPanel>
                 </Grid>
                 <ProgressBar Grid.Row="1" Margin="0,8" IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
-                <TextBox Grid.Row="2" Margin="0,8,0,0"
-                         Text="{Binding Prompt.AgentOutputText, Mode=OneWay}"
-                         IsReadOnly="True"
-                         TextWrapping="Wrap"
-                         AcceptsReturn="True"
-                         TextChanged="OnOutputTextChanged" />
+                <views:AgentRunStatusControl Grid.Row="2" Margin="0,8,0,0" x:Name="RunStatus"
+                                             Run="{Binding Prompt}" ShowOutputWhenIdle="True" />
             </Grid>
         </Border>
 

@@ -13,6 +13,7 @@ namespace Paarde.Presentation.ViewModels.Flow;
 public sealed partial class FlowRailViewModel : ObservableObject
 {
     private readonly IFlowCoordinator _coordinator;
+    private readonly AgentCostLedger? _ledger;
 
     [ObservableProperty]
     private bool isVisible;
@@ -27,14 +28,24 @@ public sealed partial class FlowRailViewModel : ObservableObject
     [ObservableProperty]
     private string contextText = string.Empty;
 
+    // specs/ease-of-use R6.3: the project path, plus what the agent cost in it this session.
+    [ObservableProperty]
+    private string contextToolTip = string.Empty;
+
     [ObservableProperty]
     private bool isFinished;
 
     public ObservableCollection<FlowRailStepViewModel> Steps { get; } = new();
 
-    public FlowRailViewModel(IFlowCoordinator coordinator)
+    public FlowRailViewModel(IFlowCoordinator coordinator, AgentCostLedger? ledger = null)
     {
         _coordinator = coordinator;
+        _ledger = ledger;
+        if (ledger is not null)
+        {
+            ledger.Changed += (_, _) => UpdateContextToolTip();
+        }
+
         foreach (var step in new[] { FlowStep.Folder, FlowStep.Spec, FlowStep.Implement, FlowStep.Test, FlowStep.Git })
         {
             Steps.Add(new FlowRailStepViewModel(step, coordinator));
@@ -53,11 +64,19 @@ public sealed partial class FlowRailViewModel : ObservableObject
         LoopText = ShowLoop ? $"↩  {round}" : string.Empty;
         var folder = _coordinator.WorkingDirectoryPath;
         ContextText = string.IsNullOrWhiteSpace(folder) ? "No project open" : Path.GetFileName(folder.TrimEnd('/', '\\'));
+        UpdateContextToolTip();
         IsFinished = _coordinator.CurrentStep == FlowStep.Done;
         foreach (var step in Steps)
         {
             step.Refresh();
         }
+    }
+
+    private void UpdateContextToolTip()
+    {
+        var folder = _coordinator.WorkingDirectoryPath ?? string.Empty;
+        var cost = _ledger?.ForProject(folder).Display ?? string.Empty;
+        ContextToolTip = cost.Length == 0 ? folder : $"{folder}\nThis session: {cost}";
     }
 }
 

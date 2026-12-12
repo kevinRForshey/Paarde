@@ -41,11 +41,4 @@ public partial class BuildStepView : UserControl
         Grid.SetRowSpan(changes, narrow ? 1 : 2);
     }
 
-    private void OnOutputTextChanged(object? sender, TextChangedEventArgs e)
-    {
-        if (sender is TextBox box)
-        {
-            box.CaretIndex = box.Text?.Length ?? 0;
-        }
-    }
 }

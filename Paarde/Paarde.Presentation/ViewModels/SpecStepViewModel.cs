@@ -106,9 +106,11 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         ILogger<SpecStepViewModel>? logger = null,
         QuickRunViewModel? quickRun = null,
         ISpecStepNavigator? navigator = null,
-        IAgentGate? agentGate = null)
+        IAgentGate? agentGate = null,
+        AgentCostLedger? ledger = null)
     {
         QuickRun = quickRun;
+        WatchCost(ledger);
         WatchAgentGate(agentGate);
         if (navigator is not null)
         {
@@ -258,6 +260,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
     partial void OnSelectedSpecChanged(SpecPickerOption? value)
     {
+        OnPropertyChanged(nameof(SpecCostText));
         if (_syncingSelection || value is null)
         {
             return;

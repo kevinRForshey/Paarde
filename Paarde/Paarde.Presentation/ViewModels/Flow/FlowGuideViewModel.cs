@@ -18,6 +18,7 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     private readonly IFlowCoordinator _coordinator;
     private readonly INavigationService _navigationService;
     private readonly HowItWorksViewModel? _howItWorks;
+    private readonly RunPanelViewModel? _runPanel;
     private IFlowStepPage? _page;
 
     [ObservableProperty]
@@ -58,11 +59,23 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     [ObservableProperty]
     private bool showRunTools;
 
-    public FlowGuideViewModel(IFlowCoordinator coordinator, INavigationService navigationService, HowItWorksViewModel? howItWorks = null)
+    public FlowGuideViewModel(IFlowCoordinator coordinator, INavigationService navigationService, HowItWorksViewModel? howItWorks = null,
+        RunPanelViewModel? runPanel = null)
     {
         _coordinator = coordinator;
         _navigationService = navigationService;
         _howItWorks = howItWorks;
+        _runPanel = runPanel;
+        if (runPanel is not null)
+        {
+            runPanel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(RunPanelViewModel.HasConfigurations))
+                {
+                    Refresh();
+                }
+            };
+        }
         coordinator.PropertyChanged += OnCoordinatorPropertyChanged;
         coordinator.StateChanged += (_, _) => Refresh();
         AttachPage(coordinator.ActivePage);
@@ -141,7 +154,9 @@ public sealed partial class FlowGuideViewModel : ObservableObject
         IsVisible = _page != null;
         ShowBackToFlow = _page is null;
         BackToFlowLabel = $"← Back to {FlowCoordinator.DisplayName(BackTarget)}";
-        ShowRunTools = _page is null || _page.FlowStep == FlowStep.Test;
+        // specs/ease-of-use R5.2: on the Test step, only once there's something to run; its
+        // "add one on the Settings page" message has no place in the flow.
+        ShowRunTools = _page is null || (_page.FlowStep == FlowStep.Test && _runPanel?.HasConfigurations != false);
 
         RoundText = RoundTextFor(_coordinator);
         HasRoundText = RoundText.Length > 0;

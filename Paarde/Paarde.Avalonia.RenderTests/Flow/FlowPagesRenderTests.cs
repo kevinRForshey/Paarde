@@ -205,7 +205,41 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             Expect(build.FlowHelp == SpecGate.ApproveRequirementsFirst, $"help names the requirements, got '{build.FlowHelp}'");
         });
 
-        await Checkpoint("Test step", () => coordinator.GoTo(FlowStep.Test), () => Expect<TestView>("the Test page"));
+        // specs/ease-of-use T20 (R6.1): while the agent runs, one line says what it's doing; the raw
+        // output is behind Show output. Driven by setting the run state directly (no real agent).
+        var buildStep = App.GetService<BuildStepViewModel>();
+        var phaseBefore = buildStep.Phase;
+        await Checkpoint("Build step, agent running", () =>
+        {
+            buildStep.Phase = BuildPhase.Running;
+            buildStep.Prompt.IsRunning = true;
+            var folder = buildStep.Prompt.WorkingDirectoryPath;
+            buildStep.Prompt.ToolActivityLog.Add($"Reading `{folder}/README.md`");
+            buildStep.Prompt.ToolActivityLog.Add($"Editing `{folder}/src/a.cs`");
+            buildStep.Prompt.ToolActivityLog.Add($"Editing `{folder}/src/b.cs`");
+        }, () =>
+        {
+            var status = session.Shell.FindDescendant<AgentRunStatusControl>("RunStatus");
+            Expect(status is { IsEffectivelyVisible: true }, "the run status on the Build step");
+            var activity = status?.FindDescendant<TextBlock>("Activity");
+            Expect(activity is { IsEffectivelyVisible: true, Text: "Editing 2 files" }, $"activity 'Editing 2 files', got '{activity?.Text}'");
+            Expect(status?.FindDescendant<TextBox>("Output") is { IsVisible: false }, "the raw output hidden");
+        });
+        buildStep.Prompt.IsRunning = false;
+        buildStep.Prompt.ToolActivityLog.Clear();
+        buildStep.Phase = phaseBefore;
+
+        // specs/ease-of-use T19 (R5.2, R5.3): the test project is just a README, so the step says it
+        // doesn't recognize it, offers Skip checks, and shows no run strip.
+        await Checkpoint("Test step", () => coordinator.GoTo(FlowStep.Test), () =>
+        {
+            Expect<TestView>("the Test page");
+            var test = App.GetService<TestViewModel>();
+            Expect(test.FlowPrimaryLabel == "Skip checks →", $"footer 'Skip checks →', got '{test.FlowPrimaryLabel}'");
+            Expect(shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == TestViewModel.UnrecognizedText),
+                "the unrecognized-project text");
+            Expect(!App.GetService<FlowGuideViewModel>().ShowRunTools, "no run strip without a run configuration");
+        });
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));
 
         await Checkpoint("Tools flyout", () =>

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Models;
 
 using Paarde.Presentation.Services;
@@ -222,7 +223,7 @@ public partial class PromptViewModel : ObservableRecipient
         // hook, so attachments need their own recompute trigger here instead.
         AttachedPaths.CollectionChanged += (_, _) => UpdateEstimatedTokenCountDisplay();
         RecentWorkingDirectories.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRecentWorkingDirectories));
-        ToolActivityLog.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasToolActivity));
+        ToolActivityLog.CollectionChanged += (_, _) => OnToolActivityChanged();
         MentionSuggestions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMentionSuggestions));
         SuggestedRelevantFiles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSuggestedRelevantFiles));
 
@@ -551,15 +552,8 @@ public partial class PromptViewModel : ObservableRecipient
                 : result.ErrorMessage;
             AgentOutputText = result.Success ? parseResult!.Response.Tutorial : CliOutput;
 
-            if (result.TotalCostUsd.HasValue)
-            {
-                UsageSummary = string.Format(
-                    "Prompt_UsageSummary".Resolve(),
-                    result.TotalCostUsd.Value,
-                    result.InputTokens ?? 0,
-                    result.OutputTokens ?? 0,
-                    (result.DurationMs ?? 0) / 1000.0);
-            }
+            UsageSummary = UsageFormatter.Format(result.TotalCostUsd, result.InputTokens, result.OutputTokens, result.DurationMs);
+            ReportRunFinished(result);
 
             if (result.Success)
             {

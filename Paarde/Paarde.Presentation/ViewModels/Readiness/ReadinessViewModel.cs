@@ -7,6 +7,7 @@ using Paarde.Core.Flow;
 using Paarde.Core.Git;
 using Paarde.Core.Models;
 using Paarde.Core.Readiness;
+using Paarde.Core.Services;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Services;
 
@@ -218,7 +219,7 @@ public sealed partial class ReadinessViewModel : ObservableObject, IAgentGate
         var build = await _settings.ReadSettingAsync<string>(BuildTestSettingsKeys.BuildCommand) ?? string.Empty;
         var test = await _settings.ReadSettingAsync<string>(BuildTestSettingsKeys.TestCommand) ?? string.Empty;
         var configured = string.Join(" · ", new[] { build, test }.Where(c => !string.IsNullOrWhiteSpace(c)));
-        var detected = SuggestedChecks.Detect(folder).FirstOrDefault();
+        var detected = RunConfigurationDetector.DetectChecks(folder).FirstOrDefault();
         BuildCommand = build.Length > 0 ? build : detected?.BuildCommand ?? string.Empty;
         TestCommand = test.Length > 0 ? test : detected?.TestCommand ?? string.Empty;
         return new ReadinessContext(

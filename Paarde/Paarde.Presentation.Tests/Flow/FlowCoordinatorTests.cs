@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Flow;
+using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
@@ -341,6 +342,27 @@ public class FlowCoordinatorTests
         Assert.Equal(expected, guide.ShowRunTools);
     }
 
+    // specs/ease-of-use T19 (R5.2): on the Test step the run strip waits for a run configuration.
+    [Fact]
+    public void ShowRunTools_OnTheTestStep_NeedsARunConfiguration()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var provider = new RunConfigurationsProvider(_settings, new FakeProjectTypeDetector(), new FakeRunConfigurationDetector());
+        var runPanel = new RunPanelViewModel(provider, new FakeBuildTestRunner(), new FakePtyProcessManager(), _settings,
+            new FakeWorkingDirectoryContext(), new FakeUiDispatcher());
+        var guide = new FlowGuideViewModel(coordinator, _navigation, runPanel: runPanel);
+        var vm = new object();
+        _adapters.Pages[vm] = new StubPage(FlowStep.Test);
+        coordinator.SetActivePage(vm);
+
+        Assert.False(guide.ShowRunTools);
+
+        runPanel.Configurations.Add(new RunConfiguration("1", "App", "csharp", "/repo", "App.csproj", "dotnet build", "dotnet run", true));
+
+        Assert.True(guide.ShowRunTools);
+    }
+
     // R8.1: where Paarde opens.
     [Theory]
     [InlineData(null, true, FlowStep.Folder)]
@@ -417,6 +439,21 @@ public class FlowCoordinatorTests
         Assert.True(rail.Steps[0].IsDone);
         Assert.True(rail.Steps[1].IsCurrent);
         Assert.Equal("repo", rail.ContextText);
+    }
+
+    // specs/ease-of-use R6.3: the project name's tooltip adds this session's agent cost.
+    [Fact]
+    public void Rail_ToolTipAddsTheProjectCost()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var ledger = new AgentCostLedger();
+        var rail = new FlowRailViewModel(coordinator, ledger);
+        Assert.Equal("/repo", rail.ContextToolTip);
+
+        ledger.Add("/repo", null, new LlmRunResult { Success = true, TotalCostUsd = 0.25, InputTokens = 1200, OutputTokens = 300 });
+
+        Assert.Equal("/repo\nThis session: 1 agent run · $0.25 · 1.2k in / 300 out", rail.ContextToolTip);
     }
 
     // specs/sdd-workflow T30 (R9.4): the Spec step's progress shows under Spec on the rail only.

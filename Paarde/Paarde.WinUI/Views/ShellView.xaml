@@ -221,6 +221,7 @@
                                     <TextBlock Text="{x:Bind ViewModel.FlowRail.LoopText, Mode=OneWay}" FontSize="12" />
                                 </Border>
                                 <TextBlock Text="{x:Bind ViewModel.FlowRail.ContextText, Mode=OneWay}"
+                                           ToolTipService.ToolTip="{x:Bind ViewModel.FlowRail.ContextToolTip, Mode=OneWay}"
                                            Opacity="0.7"
                                            FontSize="12"
                                            MaxWidth="360"

@@ -7,6 +7,7 @@
              xmlns:models="using:Paarde.Presentation.Models"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:Paarde.Avalonia.Controls"
+             xmlns:views="using:Paarde.Avalonia.Views"
              xmlns:core="using:Paarde.Core.Models"
              xmlns:planning="using:Paarde.Presentation.ViewModels.Planning"
              x:Class="Paarde.Avalonia.Views.SpecStepView"
@@ -178,23 +179,11 @@
             <Border Classes="card" IsVisible="{Binding IsDrafting}">
                 <StackPanel Spacing="10">
                     <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="The agent is writing your task list…" FontSize="16" />
-                            <TextBlock Classes="muted" FontSize="12">
-                                <Run Text="{Binding Prompt.ElapsedTimeDisplay}" />
-                                <Run Text="  " />
-                                <Run Text="{Binding Prompt.StreamProgressDisplay}" />
-                            </TextBlock>
-                        </StackPanel>
+                        <TextBlock Text="The agent is writing your task list…" FontSize="16" VerticalAlignment="Center" />
                         <Button Grid.Column="1" Content="Stop" Command="{Binding CancelDraftCommand}" />
                     </Grid>
                     <ProgressBar IsIndeterminate="True" />
-                    <TextBox Text="{Binding Prompt.AgentOutputText, Mode=OneWay}"
-                             IsReadOnly="True"
-                             TextWrapping="Wrap"
-                             MinHeight="160"
-                             MaxHeight="360"
-                             AutomationProperties.Name="Agent output" />
+                    <views:AgentRunStatusControl x:Name="DraftingStatus" Run="{Binding Prompt}" />
                 </StackPanel>
             </Border>
 
@@ -248,18 +237,8 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
-                                <Expander Header="Agent output" IsVisible="{Binding IsRunning}" HorizontalAlignment="Stretch">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Classes="muted" FontSize="12">
-                                            <Run Text="{Binding Agent.ElapsedTimeDisplay}" />
-                                            <Run Text="  " />
-                                            <Run Text="{Binding Agent.StreamProgressDisplay}" />
-                                        </TextBlock>
-                                        <TextBox Text="{Binding Agent.AgentOutputText, Mode=OneWay}"
-                                                 IsReadOnly="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="320"
-                                                 AutomationProperties.Name="Quick run agent output" />
-                                    </StackPanel>
-                                </Expander>
+                                <views:AgentRunStatusControl Run="{Binding Agent}"
+                                                             IsVisible="{Binding Agent, Converter={x:Static ObjectConverters.IsNotNull}}" />
                             </StackPanel>
                         </Border>
                     </DataTemplate>
@@ -323,6 +302,10 @@
                     <Button Content="+ New spec" Command="{Binding NewSpecCommand}" />
                 </StackPanel>
             </Grid>
+            <!-- specs/ease-of-use R6.3: under the picker rather than in its row, which T1 sized to fit at 1000 px. -->
+            <TextBlock x:Name="SpecCost" Classes="muted" FontSize="12" Margin="0,-8,0,0"
+                       Text="{Binding SpecCostText}"
+                       IsVisible="{Binding SpecCostText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
             <!-- The open spec: the selected phase (its phase bar is in the picker row above). -->
             <!-- A template, so nothing binds through Workspace while it is still null. -->
@@ -440,21 +423,13 @@
                                             <Border Classes="card" IsVisible="{Binding IsBusy}" Padding="14">
                                                 <StackPanel Spacing="8">
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                                        <StackPanel Spacing="2">
-                                                            <TextBlock Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Workspace.DraftingText}" FontWeight="SemiBold" />
-                                                            <TextBlock Classes="muted" FontSize="12">
-                                                                <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.ElapsedTimeDisplay}" />
-                                                                <Run Text="  " />
-                                                                <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.StreamProgressDisplay}" />
-                                                            </TextBlock>
-                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Workspace.DraftingText}"
+                                                                   FontWeight="SemiBold" VerticalAlignment="Center" />
                                                         <Button Grid.Column="1" Content="Stop" VerticalAlignment="Top"
                                                                 Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).CancelDraftCommand}" />
                                                     </Grid>
                                                     <ProgressBar IsIndeterminate="True" />
-                                                    <TextBox Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.AgentOutputText, Mode=OneWay}"
-                                                             IsReadOnly="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="240"
-                                                             AutomationProperties.Name="Agent output" />
+                                                    <views:AgentRunStatusControl Run="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt}" />
                                                 </StackPanel>
                                             </Border>
 

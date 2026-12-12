@@ -41,13 +41,19 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(sp => new AnthropicApiRunner(sp.GetRequiredService<AnthropicApiOptionsProvider>().GetOptionsAsync));
         // HeadroomRoutingRunner sits outside the selector so routing applies to whichever runner is
         // picked (specs/headroom-setup-flow R3).
-        services.AddSingleton<ILlmRunner>(sp => new HeadroomRoutingRunner(
-            sp.GetRequiredService<ILocalSettingsService>(),
-            sp.GetRequiredService<IHeadroomProxyManager>(),
-            new LlmRunnerSelector(
+        // CostRecordingRunner is outermost so every run, whoever starts it, reaches the ledger
+        // (specs/ease-of-use T21). The spec source is resolved per run: it depends on ILlmRunner.
+        services.AddSingleton<AgentCostLedger>();
+        services.AddSingleton<ILlmRunner>(sp => new CostRecordingRunner(
+            new HeadroomRoutingRunner(
                 sp.GetRequiredService<ILocalSettingsService>(),
-                sp.GetRequiredService<ClaudeCliRunner>(),
-                sp.GetRequiredService<AnthropicApiRunner>())));
+                sp.GetRequiredService<IHeadroomProxyManager>(),
+                new LlmRunnerSelector(
+                    sp.GetRequiredService<ILocalSettingsService>(),
+                    sp.GetRequiredService<ClaudeCliRunner>(),
+                    sp.GetRequiredService<AnthropicApiRunner>())),
+            sp.GetRequiredService<AgentCostLedger>(),
+            () => sp.GetService<IFlowSpecSource>()));
         services.AddSingleton<IPromptResultStore, PromptResultStore>();
         services.AddSingleton<IPromptTemplateProvider, PromptTemplateProvider>();
         services.AddTransient<IFileChangeApplyService, FileChangeApplyService>();
