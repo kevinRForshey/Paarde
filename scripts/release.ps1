@@ -10,16 +10,22 @@
     The tag is annotated with a changelog (commit subjects since the previous tag), which
     release.yml reads back out of the tag object and uses as the GitHub Release notes.
 
+    A development release (X.Y.Z-dev.N) is tagged from `Development` instead. release.yml
+    publishes any tag with a "-" suffix as a GitHub pre-release, so it never becomes "Latest".
+
     PowerShell port of scripts/release.sh. Works on Windows PowerShell 5.1 and PowerShell 7+.
 
 .PARAMETER Version
-    The version to release, as X.Y.Z or vX.Y.Z.
+    The version to release, as X.Y.Z or vX.Y.Z, or X.Y.Z-dev.N for a development release.
 
 .EXAMPLE
     scripts\release.ps1 0.1.6
 
 .EXAMPLE
     scripts\release.ps1 v0.1.6
+
+.EXAMPLE
+    scripts\release.ps1 1.10.0-dev.1
 #>
 [CmdletBinding()]
 param(
@@ -50,15 +56,23 @@ function Invoke-Git {
 
 $normalized = $Version -replace '^v', ''
 
-if ($normalized -notmatch '^\d+\.\d+\.\d+$') {
-    Fail "Error: version must look like X.Y.Z (got '$Version')"
+if ($normalized -match '^\d+\.\d+\.\d+$') {
+    $branch = 'main'
+    # A stable release's changelog runs from the previous stable release, so it covers every
+    # development release in between.
+    $describeArgs = @('--exclude', '*-*')
+} elseif ($normalized -match '^\d+\.\d+\.\d+-dev\.\d+$') {
+    $branch = 'Development'
+    $describeArgs = @()
+} else {
+    Fail "Error: version must look like X.Y.Z, or X.Y.Z-dev.N for a development release (got '$Version')"
 }
 
 $tag = "v$normalized"
 
 $currentBranch = Invoke-Git rev-parse --abbrev-ref HEAD
-if ($currentBranch -ne 'main') {
-    Fail "Error: you're on '$currentBranch', not 'main'. Check out main first: git checkout main"
+if ($currentBranch -cne $branch) {
+    Fail "Error: you're on '$currentBranch', not '$branch'. Check out $branch first: git checkout $branch"
 }
 
 $status = Invoke-Git status --porcelain
@@ -67,13 +81,13 @@ if ($status) {
 }
 
 Write-Host 'Fetching origin...'
-Invoke-Git fetch origin main --tags | Out-Host
+Invoke-Git fetch origin $branch --tags | Out-Host
 
-$localSha = Invoke-Git rev-parse main
-$remoteSha = Invoke-Git rev-parse origin/main
+$localSha = Invoke-Git rev-parse $branch
+$remoteSha = Invoke-Git rev-parse "origin/$branch"
 if ($localSha -ne $remoteSha) {
-    Fail "Error: local main ($localSha) doesn't match origin/main ($remoteSha).",
-         "Push or pull main so it's in sync before tagging."
+    Fail "Error: local $branch ($localSha) doesn't match origin/$branch ($remoteSha).",
+         "Push or pull $branch so it's in sync before tagging."
 }
 
 & git rev-parse --verify --quiet "refs/tags/$tag" *> $null
@@ -87,7 +101,7 @@ if ($remoteTag -and ($remoteTag | Select-String -SimpleMatch $tag -Quiet)) {
 }
 
 Write-Host 'Building changelog since last tag...'
-$previousTag = & git describe --tags --abbrev=0 $localSha 2> $null
+$previousTag = & git describe --tags --abbrev=0 @describeArgs $localSha 2> $null
 if ($LASTEXITCODE -ne 0) { $previousTag = $null }
 
 if ($previousTag) {
