@@ -7,6 +7,7 @@ using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Git;
 using Paarde.Core.Models;
+using Paarde.Core.Services;
 using Paarde.Core.Specs;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.Contracts.Services;
@@ -48,6 +49,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
     private readonly IGitService _git;
     private readonly ILocalSettingsService _settings;
     private readonly IReviewPolicyProvider? _reviewPolicy;
+    private readonly IAgentGate? _agentGate;
     private readonly ILogger<QuickRunViewModel> _logger;
     private CancellationTokenSource? _cancellation;
 
@@ -82,6 +84,8 @@ public sealed partial class QuickRunViewModel : ObservableObject
     [ObservableProperty]
     private string? tasksPath;
 
+    private readonly IFlowUndoService? _undo;
+
     public QuickRunViewModel(
         IFlowCoordinator coordinator,
         IQuickRunAgent agent,
@@ -90,8 +94,11 @@ public sealed partial class QuickRunViewModel : ObservableObject
         IGitService git,
         ILocalSettingsService settings,
         IReviewPolicyProvider? reviewPolicy = null,
-        ILogger<QuickRunViewModel>? logger = null)
+        ILogger<QuickRunViewModel>? logger = null,
+        IFlowUndoService? undo = null,
+        IAgentGate? agentGate = null)
     {
+        _undo = undo;
         _coordinator = coordinator;
         _agent = agent;
         _apply = apply;
@@ -108,6 +115,16 @@ public sealed partial class QuickRunViewModel : ObservableObject
                 StartCommand.NotifyCanExecuteChanged();
             }
         };
+        _agentGate = agentGate;
+        if (agentGate is not null)
+        {
+            agentGate.Changed += (_, _) =>
+            {
+                OnPropertyChanged(nameof(BlockedReason));
+                StartCommand.NotifyCanExecuteChanged();
+            };
+        }
+
         if (reviewPolicy is not null)
         {
             reviewPolicy.PolicyChanged += (_, _) =>
@@ -135,6 +152,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
     // R1.5: Quick run applies changes without a manual review, so it's off while review is enforced.
     public string? BlockedReason =>
         string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath) ? "Choose a project folder first."
+        : _agentGate?.Reason is { } agent ? agent
         : _reviewPolicy?.Effective.IsEnforced == true ? "Code review is enforced for this project, so changes can't be applied without your review. Use New spec instead."
         : null;
 
@@ -276,13 +294,21 @@ public sealed partial class QuickRunViewModel : ObservableObject
             Begin(QuickRunStage.Building, $"Building task {Math.Min(round, total)} of {total}: {line}");
             var prompt = FlowPrompts.Implement(tasksPath, folder, open);
             var result = await RunAgentAsync(prompt, folder, RunKind.Build, FlowPrompts.TaskTitle(task), token);
-            var count = Apply(result.Files, folder, applied, $"task {task.Id}");
+            var count = Apply(result.Files, folder, applied, $"task {task.Id}", out var batch);
 
             // R3.4: a task is ticked even when the agent changed nothing (it judged the task already
             // done); if it can't be ticked the loop would build it forever, so the run stops.
             if (!QuickSpec.MarkDone(tasksPath, task.Id))
             {
                 throw new QuickRunException($"Couldn't tick {task.Id} in the task list, so the run stopped to avoid building it again.");
+            }
+
+            // specs/ease-of-use T7 (R3.1, R3.4): each task's apply is the batch Undo takes back,
+            // with its tick. A task that changed nothing leaves the previous batch in place.
+            if (batch.Count > 0)
+            {
+                _undo?.Record(batch, tasksPath);
+                _undo?.AddTickedTasks([task.Id]);
             }
 
             built.Add(line);
@@ -321,7 +347,12 @@ public sealed partial class QuickRunViewModel : ObservableObject
             Begin(QuickRunStage.Fixing, $"Fixing {names}…");
             var prompt = FlowPrompts.Fix(tasksPath, folder, failures, []);
             var result = await RunAgentAsync(prompt, folder, RunKind.Build, $"Fix {names}", token);
-            var count = Apply(result.Files, folder, applied, "the fix");
+            var count = Apply(result.Files, folder, applied, "the fix", out var batch);
+            if (batch.Count > 0)
+            {
+                _undo?.Record(batch, tasksPath);
+            }
+
             Add(count == 0 ? "!" : "✓", count == 0 ? "The agent didn't change any files for the fix." : $"Applied the fix ({count} file(s)).");
         }
     }
@@ -330,7 +361,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
     private async Task<IReadOnlyList<FlowCheck>> LoadChecksAsync(string folder)
     {
         var checks = await FlowCheckSettings.LoadAsync(_settings);
-        if (checks.Count > 0 || SuggestedChecks.Detect(folder).FirstOrDefault() is not { } suggested)
+        if (checks.Count > 0 || RunConfigurationDetector.DetectChecks(folder).FirstOrDefault() is not { } suggested)
         {
             return checks;
         }
@@ -391,6 +422,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
         var name = Path.GetFileName(specFolder);
         var message = CommitMessageTemplate.Build(name, built, _coordinator.RunNumber);
         Check(await _git.CommitAsync(folder, message.TrimEnd() + "\n", token), "Couldn't commit");
+        _undo?.Clear();
         Add("✓", $"Committed {paths.Count} file(s) on {state.BranchName ?? "the current branch"}.");
 
         if (!PushWhenDone)
@@ -414,17 +446,19 @@ public sealed partial class QuickRunViewModel : ObservableObject
 
     // Applies every proposed change with no dialogs: protected paths are skipped, as declining the
     // Build step's protected-path prompt would. Returns how many files were written.
-    private int Apply(IReadOnlyList<ProposedFileChangeViewModel> files, string folder, HashSet<string> applied, string what)
+    private int Apply(IReadOnlyList<ProposedFileChangeViewModel> files, string folder, HashSet<string> applied, string what, out IReadOnlyList<string> batch)
     {
+        batch = [];
         if (files.Count == 0)
         {
             return 0;
         }
 
         var result = _apply.ApplySelected(files, folder, allowProtectedPaths: false, stageAppliedFiles: false);
-        foreach (var file in result.Results.Where(r => r.Outcome == FileApplyOutcome.Applied))
+        batch = result.Results.Where(r => r.Outcome == FileApplyOutcome.Applied).Select(r => r.FilePath).ToList();
+        foreach (var file in batch)
         {
-            applied.Add(file.FilePath);
+            applied.Add(file);
         }
 
         if (result.ProtectedPathBlockedCount > 0)

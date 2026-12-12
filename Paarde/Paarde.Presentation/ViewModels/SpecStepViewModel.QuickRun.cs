@@ -26,6 +26,11 @@ public sealed partial class SpecStepViewModel
             }
         }
 
+        if (property is nameof(QuickRunViewModel.BlockedReason) or nameof(QuickRunViewModel.Stage))
+        {
+            RefreshPlanningAvailability();
+        }
+
         UpdatePrimary();
     }
 }

@@ -18,6 +18,10 @@ public enum StepState
     Current,
     Done,
     Blocked,
+
+    // specs/ease-of-use R4.1: reachable, but there's nothing to do there yet (Build before the spec
+    // is approved). Unlike Blocked it stays clickable, so the page can name what's missing.
+    Waiting,
 }
 
 // Why a step was entered. Pages use it to pick their arrival behavior (e.g. the Test page runs

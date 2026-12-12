@@ -9,13 +9,21 @@
              x:Class="Paarde.Avalonia.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
 
+    <!-- specs/ease-of-use R7: Basic first, the rest behind one Advanced expander, and a search box
+         that filters sections (SettingsView.axaml.cs collects each section's text; SettingsSearch
+         decides). Only the layout moved: every binding and saved key is unchanged (R7.4). -->
+    <!-- The page is taller than the window once Code review and Advanced are open, so it scrolls. -->
+    <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="16" Spacing="8">
-        <TextBlock Text="Personalization" FontSize="20" FontWeight="SemiBold" />
+        <TextBox x:Name="SearchBox" Text="{Binding SearchText}" Watermark="Search settings"
+                 MaxWidth="420" HorizontalAlignment="Left" MinWidth="280"
+                 AutomationProperties.Name="Search settings" />
+        <TextBlock x:Name="NoMatch" Classes="muted" IsVisible="False"
+                   Text="No settings match. Try another word, or clear the search." />
 
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="Theme" />
-
-            <StackPanel Margin="0,4,0,0" Spacing="4">
+        <StackPanel Classes="settings-section" x:Name="ThemeSection" Tag="appearance light dark colour color" Margin="0,16,0,0" Spacing="4">
+            <TextBlock Text="Theme" FontSize="20" FontWeight="SemiBold" />
+            <StackPanel Spacing="4">
                 <RadioButton Content="Light"
                              GroupName="AppTheme"
                              Command="{Binding SwitchThemeCommand}"
@@ -33,300 +41,308 @@
                              IsChecked="{Binding Theme, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Default, Mode=OneWay}" />
             </StackPanel>
         </StackPanel>
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <CheckBox Content="Transparent window backdrop (Acrylic)" IsChecked="{Binding IsTransparencyEnabled, Mode=TwoWay}"
-                      ToolTip.Tip="Lets the desktop's window-manager backdrop material show through the window chrome. Off by default - falls back to a solid background on platforms that don't support it." />
+        <StackPanel Classes="settings-section" x:Name="AgentSection" Tag="llm runner claude code cli anthropic executable path tools" Margin="0,16,0,0" Spacing="4">
+            <TextBlock Text="Agent" FontSize="20" FontWeight="SemiBold" />
+            <StackPanel Margin="0,8,0,0" Spacing="4">
+                <RadioButton Content="Claude Code CLI"
+                             GroupName="LlmRunner"
+                             IsChecked="{Binding SelectedRunnerKind, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=ClaudeCli}" />
+                <RadioButton Content="Anthropic API (direct)"
+                             GroupName="LlmRunner"
+                             IsChecked="{Binding SelectedRunnerKind, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=AnthropicApi}" />
+            </StackPanel>
+            <StackPanel Margin="0,8,0,0" Spacing="4">
+                <TextBlock Text="Executable path" FontSize="12" Opacity="0.7" />
+                <TextBox Text="{Binding ClaudeCliExecutablePath}" Watermark="claude" />
+            </StackPanel>
+            <StackPanel Margin="0,8,0,0" Spacing="4">
+                <CheckBox Content="Enable read-only agent tools" IsChecked="{Binding AgentToolsEnabled, Mode=TwoWay}"
+                          ToolTip.Tip="Lets the model read files, grep, and glob the project itself while generating a response, instead of only seeing the context Paarde inlined. Doesn't let it write or run commands. Requires a Claude Code CLI build that supports --allowedTools/--permission-mode (run `claude --version`; upgrade with `npm install -g @anthropic-ai/claude-code` if enabling this fails)." />
+                <TextBlock Text="Applies to whichever runner is selected." FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+            </StackPanel>
         </StackPanel>
+        <StackPanel Classes="settings-section" x:Name="BuildTestSection" Tag="checks commands" Margin="0,16,0,0" Spacing="4">
+            <TextBlock Text="Build &amp; test" FontSize="20" FontWeight="SemiBold" />
+            <StackPanel Margin="0,8,0,0" Spacing="4">
+                <TextBlock Text="Build command" FontSize="12" Opacity="0.7" />
+                <TextBlock Text="Run after applying changes to check the result still builds. Leave blank to skip."
+                           FontSize="12"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <TextBox Text="{Binding BuildCommand}" Watermark="dotnet build" />
+            </StackPanel>
 
-        <TextBlock Margin="0,16,0,0" Text="Headroom" FontSize="20" FontWeight="SemiBold" />
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <CheckBox Content="Automatically check Headroom on startup" IsChecked="{Binding IsHeadroomIntegrationEnabled, Mode=TwoWay}"
-                      ToolTip.Tip="Off by default. When enabled, checks on startup whether the Headroom CLI is installed, healthy, and this project is wired for it, offering to fix anything missing." />
-            <Button Content="Check Headroom status now" Command="{Binding CheckHeadroomNowCommand}" HorizontalAlignment="Left"
-                    ToolTip.Tip="Opens the Headroom setup steps: install with uv, start the proxy, wire this project, and route prompts through it." />
-            <ui:InfoBar Margin="0,4,0,0"
-                        Message="{Binding HeadroomStatusMessage}"
-                        Severity="{Binding HeadroomStatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
-                        IsClosable="False"
-                        IsOpen="{Binding HeadroomStatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-            <!-- specs/headroom-setup-flow R1: inline setup panel, opened by "Check Headroom status now". -->
-            <Border Margin="0,4,0,0" Padding="12" CornerRadius="8" BorderThickness="1"
-                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    IsVisible="{Binding HeadroomSetup.IsOpen}">
-                <StackPanel Spacing="12">
-                    <Grid ColumnDefinitions="*,Auto,Auto">
-                        <TextBlock Text="Set up Headroom" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Content="Refresh" Command="{Binding HeadroomSetup.RefreshCommand}" />
-                        <Button Grid.Column="2" Margin="8,0,0,0" Content="Close" Command="{Binding HeadroomSetup.CloseCommand}" />
-                    </Grid>
-                    <StackPanel Spacing="4" IsVisible="{Binding HeadroomSetup.IsBusy}">
-                        <ProgressBar IsIndeterminate="True" />
-                        <TextBlock Text="{Binding HeadroomSetup.BusyText}" FontSize="12" Opacity="0.7" />
-                    </StackPanel>
-                <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="1. uv" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding HeadroomSetup.UvStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="2. Headroom CLI" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding HeadroomSetup.CliStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Install with uv"
-                            Command="{Binding HeadroomSetup.InstallCliCommand}" IsVisible="{Binding HeadroomSetup.CanInstallCli}" />
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="3. Local proxy" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding HeadroomSetup.ProxyStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Start proxy"
-                            Command="{Binding HeadroomSetup.StartProxyCommand}" IsVisible="{Binding HeadroomSetup.CanStartProxy}" />
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="4. This project" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding HeadroomSetup.WiringStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Wire project"
-                            Command="{Binding HeadroomSetup.WireProjectCommand}" IsVisible="{Binding HeadroomSetup.CanWireProject}" />
-                </Grid>
-                    <ui:InfoBar Title="Last step failed" Severity="Error" IsClosable="False"
-                                Message="{Binding HeadroomSetup.LastError}"
-                                IsOpen="{Binding HeadroomSetup.LastError, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-                    <Separator />
-                    <CheckBox Content="Route all prompts through Headroom" IsChecked="{Binding HeadroomSetup.RouteAllPrompts, Mode=TwoWay}" />
-                    <TextBlock Text="When on, every prompt (Claude CLI or Anthropic API) is sent through the local Headroom proxy. If the proxy isn't running Paarde starts it; if it can't, the prompt fails with an error rather than going directly to Anthropic. A proxy Paarde starts keeps running after Paarde exits." FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
+            <StackPanel Margin="0,8,0,0" Spacing="4">
+                <TextBlock Text="Test command" FontSize="12" Opacity="0.7" />
+                <TextBlock Text="Run after a successful build. Leave blank to skip."
+                           FontSize="12"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <TextBox Text="{Binding TestCommand}" Watermark="dotnet test" />
+            </StackPanel>
         </StackPanel>
-
-
-        <TextBlock Margin="0,16,0,0" Text="LLM runner" FontSize="20" FontWeight="SemiBold" />
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <RadioButton Content="Claude Code CLI"
-                         GroupName="LlmRunner"
-                         IsChecked="{Binding SelectedRunnerKind, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=ClaudeCli}" />
-            <RadioButton Content="Anthropic API (direct)"
-                         GroupName="LlmRunner"
-                         IsChecked="{Binding SelectedRunnerKind, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=AnthropicApi}" />
-        </StackPanel>
-
-        <TextBlock Margin="0,16,0,0" Text="Claude Code CLI" FontSize="20" FontWeight="SemiBold" />
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="Executable path" FontSize="12" Opacity="0.7" />
-            <TextBox Text="{Binding ClaudeCliExecutablePath}" Watermark="claude" />
-        </StackPanel>
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="Arguments" FontSize="12" Opacity="0.7" />
-            <TextBox Text="{Binding ClaudeCliArguments}" Watermark="-p" />
-        </StackPanel>
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <CheckBox Content="Enable read-only agent tools" IsChecked="{Binding AgentToolsEnabled, Mode=TwoWay}"
-                      ToolTip.Tip="Lets the model read files, grep, and glob the project itself while generating a response, instead of only seeing the context Paarde inlined. Doesn't let it write or run commands. Requires a Claude Code CLI build that supports --allowedTools/--permission-mode (run `claude --version`; upgrade with `npm install -g @anthropic-ai/claude-code` if enabling this fails)." />
-            <TextBlock Text="Applies to whichever runner above is selected." FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-        </StackPanel>
-
-        <TextBlock Margin="0,16,0,0" Text="Anthropic API" FontSize="20" FontWeight="SemiBold" />
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="API key" FontSize="12" Opacity="0.7" />
-            <TextBox Text="{Binding AnthropicApiKey}" PasswordChar="•" Watermark="sk-ant-..." />
-        </StackPanel>
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="Model" FontSize="12" Opacity="0.7" />
-            <ComboBox ItemsSource="{Binding AvailableModels}"
-                      SelectedItem="{Binding SelectedAnthropicModel, Mode=TwoWay}"
-                      HorizontalAlignment="Left"
-                      MinWidth="220">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="models:AnthropicModelInfo">
-                        <TextBlock Text="{Binding DisplayName}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-        </StackPanel>
-
-        <TextBlock Margin="0,16,0,0" Text="Build &amp; test" FontSize="20" FontWeight="SemiBold" />
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="Build command" FontSize="12" Opacity="0.7" />
-            <TextBlock Text="Run after applying changes to check the result still builds. Leave blank to skip."
-                       FontSize="12"
-                       Opacity="0.7"
-                       TextWrapping="Wrap" />
-            <TextBox Text="{Binding BuildCommand}" Watermark="dotnet build" />
-        </StackPanel>
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="Test command" FontSize="12" Opacity="0.7" />
-            <TextBlock Text="Run after a successful build. Leave blank to skip."
-                       FontSize="12"
-                       Opacity="0.7"
-                       TextWrapping="Wrap" />
-            <TextBox Text="{Binding TestCommand}" Watermark="dotnet test" />
-        </StackPanel>
-
-        <TextBlock Margin="0,16,0,0" Text="Code intelligence" FontSize="20" FontWeight="SemiBold" />
-        <TextBlock Text="Powers Explorer's diagnostics, go-to-definition, and find-references, one language server per row. Each must speak the Language Server Protocol over stdio. Clear a row's executable path to disable that language."
-                   FontSize="12"
-                   Opacity="0.7"
-                   TextWrapping="Wrap" />
-
-        <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding LanguageServerRows}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Margin="0,0,0,8" Padding="12" CornerRadius="{DynamicResource OverlayCornerRadius}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-                        <StackPanel Spacing="6">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{Binding LanguageId}" FontWeight="SemiBold" />
-                                <TextBlock Text="Available"
-                                           Foreground="Green"
-                                           IsVisible="{Binding IsAvailable}" />
-                                <TextBlock Text="Not found on PATH"
-                                           Foreground="OrangeRed"
-                                           IsVisible="{Binding !IsAvailable}" />
+        <StackPanel Classes="settings-section" x:Name="CodeReviewSection" Tag="review quiz policy large change" Margin="0,16,0,0" Spacing="4">
+            <!-- specs/enforced-code-review T10: how strictly the agent's changes are reviewed (R1, R8). -->
+            <StackPanel Spacing="4" IsVisible="{Binding CodeReview, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="Code review" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Text="Make yourself review what the agent wrote before it's applied, and pass a short quiz about each spec document before approving it."
+                           FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                <ui:InfoBar Margin="0,4,0,0" Severity="Warning" IsClosable="False"
+                            Title="Project review policy problem"
+                            Message="{Binding CodeReview.ProjectPolicyProblem}"
+                            IsOpen="{Binding CodeReview.HasProjectPolicyProblem}" />
+                <ui:InfoBar Margin="0,4,0,0" Severity="Informational" IsClosable="False"
+                            Message="{Binding CodeReview.ProjectPolicyNote}"
+                            IsOpen="{Binding CodeReview.HasProjectPolicyNote}" />
+                <ItemsControl Margin="0,4,0,0" ItemsSource="{Binding CodeReview.Modes}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="review:ReviewModeOptionViewModel">
+                            <StackPanel Margin="0,2">
+                                <RadioButton GroupName="CodeReviewMode"
+                                             IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                             IsEnabled="{Binding IsEnabled}"
+                                             AutomationProperties.Name="{Binding Label, StringFormat='Code review: {0}'}"
+                                             AutomationProperties.HelpText="{Binding Description}">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="{Binding Label}" />
+                                        <TextBlock Text="{Binding Description}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <TextBlock Margin="28,0,0,0" Text="{Binding LockReason}" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                                           IsVisible="{Binding LockReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
-                            <TextBox Text="{Binding ExecutablePath}" Watermark="executable path" />
-                            <TextBox Text="{Binding Arguments}" Watermark="arguments" />
-                        </StackPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Margin="0,8,0,0" Text="A change counts as large when it has more files or changed lines than these. Large changes built from a spec are checked with questions about the spec instead."
+                           FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                <WrapPanel Orientation="Horizontal">
+                    <StackPanel Margin="0,0,16,4" Spacing="2">
+                        <TextBlock Text="Files" FontSize="12" />
+                        <NumericUpDown Value="{Binding CodeReview.LargeFileThreshold}" Minimum="1" Increment="1" FormatString="0" Width="140"
+                                       AutomationProperties.Name="Large change: files" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,16,4" Spacing="2">
+                        <TextBlock Text="Changed lines" FontSize="12" />
+                        <NumericUpDown Value="{Binding CodeReview.LargeLineThreshold}" Minimum="1" Increment="50" FormatString="0" Width="140"
+                                       AutomationProperties.Name="Large change: changed lines" />
+                    </StackPanel>
+                </WrapPanel>
+                <CheckBox Content="Add a Paarde-Review line to commit messages" IsChecked="{Binding CodeReview.CommitTrailer, Mode=TwoWay}"
+                          ToolTip.Tip="Says how the applied changes were reviewed, for example: Paarde-Review: superStrict, 3 files reviewed, 4 questions" />
+                <Button Margin="0,4,0,0" Content="Create project policy from my settings" HorizontalAlignment="Left"
+                        Command="{Binding CodeReview.CreateProjectPolicyCommand}"
+                        IsEnabled="{Binding CodeReview.CanCreateProjectPolicy}"
+                        ToolTip.Tip="Writes .paarde/review-policy.json in the open project. Commit it and everyone who opens the project in Paarde gets at least these settings." />
+                <TextBlock Text="{Binding CodeReview.StatusMessage}" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                           IsVisible="{Binding CodeReview.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+        </StackPanel>
 
-        <TextBlock Margin="0,16,0,0" Text="Run configurations" FontSize="20" FontWeight="SemiBold" />
-        <TextBlock Text="Powers the Build/Run/Stop toolbar - detected automatically for the project opened in the flow's Project step, or add one by hand for anything detection misses."
-                   FontSize="12"
-                   Opacity="0.7"
-                   TextWrapping="Wrap" />
+        <Expander x:Name="Advanced" Header="Advanced" Margin="0,16,0,0" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch">
+            <StackPanel Spacing="8">
+                <StackPanel Classes="settings-section" x:Name="ArgumentsSection" Tag="claude code cli flags" Margin="0,16,0,0" Spacing="4">
+                    <TextBlock Text="Claude Code CLI arguments" FontSize="20" FontWeight="SemiBold" />
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Arguments" FontSize="12" Opacity="0.7" />
+                    <TextBox Text="{Binding ClaudeCliArguments}" Watermark="-p" />
+                </StackPanel>
+                </StackPanel>
+                <StackPanel Classes="settings-section" x:Name="AnthropicApiSection" Tag="token" Margin="0,16,0,0" Spacing="4">
+                    <TextBlock Text="Anthropic API" FontSize="20" FontWeight="SemiBold" />
+                <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <TextBlock Text="API key" FontSize="12" Opacity="0.7" />
+                    <TextBox Text="{Binding AnthropicApiKey}" PasswordChar="•" Watermark="sk-ant-..." />
+                </StackPanel>
 
-        <TextBlock Margin="0,8,0,0"
-                   Text="No project open yet. Open one in the flow's Project step."
-                   FontSize="12"
-                   Opacity="0.7"
-                   IsVisible="{Binding !HasRunConfigurationsWorkingDirectory}" />
-
-        <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding RunConfigurationRows}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Margin="0,0,0,8" Padding="12" CornerRadius="{DynamicResource OverlayCornerRadius}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-                        <StackPanel Spacing="6">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="Auto-detected" Foreground="Green" IsVisible="{Binding IsAutoDetected}" FontSize="12" VerticalAlignment="Center" />
-                                    <TextBlock Text="Hand-edited" Opacity="0.7" IsVisible="{Binding !IsAutoDetected}" FontSize="12" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <Button Grid.Column="1" Content="Delete" Command="{Binding DeleteCommand}" />
+                <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <TextBlock Text="Model" FontSize="12" Opacity="0.7" />
+                    <ComboBox ItemsSource="{Binding AvailableModels}"
+                              SelectedItem="{Binding SelectedAnthropicModel, Mode=TwoWay}"
+                              HorizontalAlignment="Left"
+                              MinWidth="220">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:AnthropicModelInfo">
+                                <TextBlock Text="{Binding DisplayName}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+                </StackPanel>
+                <StackPanel Classes="settings-section" x:Name="HeadroomSection" Tag="proxy compression uv" Margin="0,16,0,0" Spacing="4">
+                    <TextBlock Text="Headroom" FontSize="20" FontWeight="SemiBold" />
+                <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <CheckBox Content="Automatically check Headroom on startup" IsChecked="{Binding IsHeadroomIntegrationEnabled, Mode=TwoWay}"
+                              ToolTip.Tip="Off by default. When enabled, checks on startup whether the Headroom CLI is installed, healthy, and this project is wired for it, offering to fix anything missing." />
+                    <Button Content="Check Headroom status now" Command="{Binding CheckHeadroomNowCommand}" HorizontalAlignment="Left"
+                            ToolTip.Tip="Opens the Headroom setup steps: install with uv, start the proxy, wire this project, and route prompts through it." />
+                    <ui:InfoBar Margin="0,4,0,0"
+                                Message="{Binding HeadroomStatusMessage}"
+                                Severity="{Binding HeadroomStatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
+                                IsClosable="False"
+                                IsOpen="{Binding HeadroomStatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                    <!-- specs/headroom-setup-flow R1: inline setup panel, opened by "Check Headroom status now". -->
+                    <Border Margin="0,4,0,0" Padding="12" CornerRadius="8" BorderThickness="1"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            IsVisible="{Binding HeadroomSetup.IsOpen}">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                <TextBlock Text="Set up Headroom" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="Refresh" Command="{Binding HeadroomSetup.RefreshCommand}" />
+                                <Button Grid.Column="2" Margin="8,0,0,0" Content="Close" Command="{Binding HeadroomSetup.CloseCommand}" />
                             </Grid>
-                            <TextBox Text="{Binding Name}" Watermark="name" />
-                            <TextBox Text="{Binding LanguageId}" Watermark="language id (csharp/python/typescript)" />
-                            <TextBox Text="{Binding WorkingDirectoryPath}" Watermark="directory the commands below run in" />
-                            <TextBox Text="{Binding ProjectRelativePath}" Watermark="project/script path (for your reference)" />
-                            <TextBox Text="{Binding BuildCommand}" Watermark="build command (leave blank to skip)" />
-                            <TextBox Text="{Binding RunCommand}" Watermark="run command" />
+                            <StackPanel Spacing="4" IsVisible="{Binding HeadroomSetup.IsBusy}">
+                                <ProgressBar IsIndeterminate="True" />
+                                <TextBlock Text="{Binding HeadroomSetup.BusyText}" FontSize="12" Opacity="0.7" />
+                            </StackPanel>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="1. uv" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding HeadroomSetup.UvStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="2. Headroom CLI" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding HeadroomSetup.CliStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Install with uv"
+                                    Command="{Binding HeadroomSetup.InstallCliCommand}" IsVisible="{Binding HeadroomSetup.CanInstallCli}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="3. Local proxy" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding HeadroomSetup.ProxyStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Start proxy"
+                                    Command="{Binding HeadroomSetup.StartProxyCommand}" IsVisible="{Binding HeadroomSetup.CanStartProxy}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="4. This project" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding HeadroomSetup.WiringStatusText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Content="Wire project"
+                                    Command="{Binding HeadroomSetup.WireProjectCommand}" IsVisible="{Binding HeadroomSetup.CanWireProject}" />
+                        </Grid>
+                            <ui:InfoBar Title="Last step failed" Severity="Error" IsClosable="False"
+                                        Message="{Binding HeadroomSetup.LastError}"
+                                        IsOpen="{Binding HeadroomSetup.LastError, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                            <Separator />
+                            <CheckBox Content="Route all prompts through Headroom" IsChecked="{Binding HeadroomSetup.RouteAllPrompts, Mode=TwoWay}" />
+                            <TextBlock Text="When on, every prompt (Claude CLI or Anthropic API) is sent through the local Headroom proxy. If the proxy isn't running Paarde starts it; if it can't, the prompt fails with an error rather than going directly to Anthropic. A proxy Paarde starts keeps running after Paarde exits." FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+                </StackPanel>
+                </StackPanel>
+                <StackPanel Classes="settings-section" x:Name="CodeIntelligenceSection" Tag="language server lsp diagnostics" Margin="0,16,0,0" Spacing="4">
+                    <TextBlock Text="Code intelligence" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Text="Powers Explorer's diagnostics, go-to-definition, and find-references, one language server per row. Each must speak the Language Server Protocol over stdio. Clear a row's executable path to disable that language."
+                           FontSize="12"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
 
-        <Button Margin="0,8,0,0" Content="Add run configuration" Command="{Binding AddRunConfigurationCommand}" HorizontalAlignment="Left" />
-
-        <!-- specs/enforced-code-review T10: how strictly the agent's changes are reviewed (R1, R8). -->
-        <StackPanel Margin="0,16,0,0" Spacing="4" IsVisible="{Binding CodeReview, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock Text="Code review" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock Text="Make yourself review what the agent wrote before it's applied, and pass a short quiz about each spec document before approving it."
-                       FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-            <ui:InfoBar Margin="0,4,0,0" Severity="Warning" IsClosable="False"
-                        Title="Project review policy problem"
-                        Message="{Binding CodeReview.ProjectPolicyProblem}"
-                        IsOpen="{Binding CodeReview.HasProjectPolicyProblem}" />
-            <ui:InfoBar Margin="0,4,0,0" Severity="Informational" IsClosable="False"
-                        Message="{Binding CodeReview.ProjectPolicyNote}"
-                        IsOpen="{Binding CodeReview.HasProjectPolicyNote}" />
-            <ItemsControl Margin="0,4,0,0" ItemsSource="{Binding CodeReview.Modes}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="review:ReviewModeOptionViewModel">
-                        <StackPanel Margin="0,2">
-                            <RadioButton GroupName="CodeReviewMode"
-                                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                         IsEnabled="{Binding IsEnabled}"
-                                         AutomationProperties.Name="{Binding Label, StringFormat='Code review: {0}'}"
-                                         AutomationProperties.HelpText="{Binding Description}">
-                                <StackPanel Spacing="1">
-                                    <TextBlock Text="{Binding Label}" />
-                                    <TextBlock Text="{Binding Description}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding LanguageServerRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,0,8" Padding="12" CornerRadius="{DynamicResource OverlayCornerRadius}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                                <StackPanel Spacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding LanguageId}" FontWeight="SemiBold" />
+                                        <TextBlock Text="Available"
+                                                   Foreground="Green"
+                                                   IsVisible="{Binding IsAvailable}" />
+                                        <TextBlock Text="Not found on PATH"
+                                                   Foreground="OrangeRed"
+                                                   IsVisible="{Binding !IsAvailable}" />
+                                    </StackPanel>
+                                    <TextBox Text="{Binding ExecutablePath}" Watermark="executable path" />
+                                    <TextBox Text="{Binding Arguments}" Watermark="arguments" />
                                 </StackPanel>
-                            </RadioButton>
-                            <TextBlock Margin="28,0,0,0" Text="{Binding LockReason}" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
-                                       IsVisible="{Binding LockReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Margin="0,8,0,0" Text="A change counts as large when it has more files or changed lines than these. Large changes built from a spec are checked with questions about the spec instead."
-                       FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
-            <WrapPanel Orientation="Horizontal">
-                <StackPanel Margin="0,0,16,4" Spacing="2">
-                    <TextBlock Text="Files" FontSize="12" />
-                    <NumericUpDown Value="{Binding CodeReview.LargeFileThreshold}" Minimum="1" Increment="1" FormatString="0" Width="140"
-                                   AutomationProperties.Name="Large change: files" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 </StackPanel>
-                <StackPanel Margin="0,0,16,4" Spacing="2">
-                    <TextBlock Text="Changed lines" FontSize="12" />
-                    <NumericUpDown Value="{Binding CodeReview.LargeLineThreshold}" Minimum="1" Increment="50" FormatString="0" Width="140"
-                                   AutomationProperties.Name="Large change: changed lines" />
+                <StackPanel Classes="settings-section" x:Name="RunConfigurationsSection" Tag="run build toolbar" Margin="0,16,0,0" Spacing="4">
+                    <TextBlock Text="Run configurations" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Text="Powers the Build/Run/Stop toolbar - detected automatically for the project opened in the flow's Project step, or add one by hand for anything detection misses."
+                           FontSize="12"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+
+                <TextBlock Margin="0,8,0,0"
+                           Text="No project open yet. Open one in the flow's Project step."
+                           FontSize="12"
+                           Opacity="0.7"
+                           IsVisible="{Binding !HasRunConfigurationsWorkingDirectory}" />
+
+                <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding RunConfigurationRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,0,8" Padding="12" CornerRadius="{DynamicResource OverlayCornerRadius}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="Auto-detected" Foreground="Green" IsVisible="{Binding IsAutoDetected}" FontSize="12" VerticalAlignment="Center" />
+                                            <TextBlock Text="Hand-edited" Opacity="0.7" IsVisible="{Binding !IsAutoDetected}" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Delete" Command="{Binding DeleteCommand}" />
+                                    </Grid>
+                                    <TextBox Text="{Binding Name}" Watermark="name" />
+                                    <TextBox Text="{Binding LanguageId}" Watermark="language id (csharp/python/typescript)" />
+                                    <TextBox Text="{Binding WorkingDirectoryPath}" Watermark="directory the commands below run in" />
+                                    <TextBox Text="{Binding ProjectRelativePath}" Watermark="project/script path (for your reference)" />
+                                    <TextBox Text="{Binding BuildCommand}" Watermark="build command (leave blank to skip)" />
+                                    <TextBox Text="{Binding RunCommand}" Watermark="run command" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Button Margin="0,8,0,0" Content="Add run configuration" Command="{Binding AddRunConfigurationCommand}" HorizontalAlignment="Left" />
                 </StackPanel>
-            </WrapPanel>
-            <CheckBox Content="Add a Paarde-Review line to commit messages" IsChecked="{Binding CodeReview.CommitTrailer, Mode=TwoWay}"
-                      ToolTip.Tip="Says how the applied changes were reviewed, for example: Paarde-Review: superStrict, 3 files reviewed, 4 questions" />
-            <Button Margin="0,4,0,0" Content="Create project policy from my settings" HorizontalAlignment="Left"
-                    Command="{Binding CodeReview.CreateProjectPolicyCommand}"
-                    IsEnabled="{Binding CodeReview.CanCreateProjectPolicy}"
-                    ToolTip.Tip="Writes .paarde/review-policy.json in the open project. Commit it and everyone who opens the project in Paarde gets at least these settings." />
-            <TextBlock Text="{Binding CodeReview.StatusMessage}" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
-                       IsVisible="{Binding CodeReview.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
+                <StackPanel Classes="settings-section" x:Name="PromptTemplateSection" Tag="instructions" Margin="0,16,0,0" Spacing="4">
+                    <TextBlock Text="Prompt template" FontSize="20" FontWeight="SemiBold" />
+                <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <TextBlock Text="Override" FontSize="12" Opacity="0.7" />
+                    <TextBlock Text="Instructions sent to Claude Code before your prompt. Leave blank to use the built-in default shown below."
+                               FontSize="12"
+                               Opacity="0.7"
+                               TextWrapping="Wrap" />
+                    <TextBox Text="{Binding PromptTemplateOverride}"
+                             Watermark="Leave blank to use the built-in default"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             FontFamily="Cascadia Mono,Consolas,monospace"
+                             Height="160"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                    <Button Content="Reset to default" Command="{Binding ResetPromptTemplateCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
 
-        <TextBlock Margin="0,16,0,0" Text="Prompt template" FontSize="20" FontWeight="SemiBold" />
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="Override" FontSize="12" Opacity="0.7" />
-            <TextBlock Text="Instructions sent to Claude Code before your prompt. Leave blank to use the built-in default shown below."
-                       FontSize="12"
-                       Opacity="0.7"
-                       TextWrapping="Wrap" />
-            <TextBox Text="{Binding PromptTemplateOverride}"
-                     Watermark="Leave blank to use the built-in default"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     FontFamily="Cascadia Mono,Consolas,monospace"
-                     Height="160"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
-            <Button Content="Reset to default" Command="{Binding ResetPromptTemplateCommand}" HorizontalAlignment="Left" />
-        </StackPanel>
-
-        <StackPanel Margin="0,8,0,0" Spacing="4">
-            <TextBlock Text="Built-in default" FontSize="12" Opacity="0.7" />
-            <TextBox Text="{Binding DefaultPromptTemplate}"
-                     IsReadOnly="True"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     FontFamily="Cascadia Mono,Consolas,monospace"
-                     Height="160"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
-        </StackPanel>
+                <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <TextBlock Text="Built-in default" FontSize="12" Opacity="0.7" />
+                    <TextBox Text="{Binding DefaultPromptTemplate}"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             FontFamily="Cascadia Mono,Consolas,monospace"
+                             Height="160"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                </StackPanel>
+                </StackPanel>
+                <StackPanel Classes="settings-section" x:Name="BackdropSection" Tag="window acrylic transparency transparent" Margin="0,16,0,0" Spacing="4">
+                    <TextBlock Text="Window backdrop" FontSize="20" FontWeight="SemiBold" />
+                <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <CheckBox Content="Transparent window backdrop (Acrylic)" IsChecked="{Binding IsTransparencyEnabled, Mode=TwoWay}"
+                              ToolTip.Tip="Lets the desktop's window-manager backdrop material show through the window chrome. Off by default - falls back to a solid background on platforms that don't support it." />
+                </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Expander>
 
         <TextBlock Margin="0,16,0,0" Text="About this application" FontSize="20" FontWeight="SemiBold" />
 
@@ -334,4 +350,5 @@
             <TextBlock Text="{Binding VersionDescription}" />
         </StackPanel>
     </StackPanel>
+    </ScrollViewer>
 </UserControl>

@@ -23,6 +23,8 @@ public sealed partial class HowItWorksViewModel : ObservableObject
 
     public IReadOnlyList<HowItWorksLine> Lines => FlowGuidance.HowItWorks;
 
+    public IReadOnlyList<HowItWorksLine> Shortcuts => FlowGuidance.Shortcuts;
+
     public async Task LoadAsync()
     {
         var finished = await _settings.ReadSettingAsync<bool?>(FlowSettingsKeys.HasCompletedFirstSpec) ?? false;

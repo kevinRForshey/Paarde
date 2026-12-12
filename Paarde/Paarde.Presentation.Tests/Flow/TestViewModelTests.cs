@@ -244,6 +244,34 @@ public class TestViewModelTests
         Assert.Equal(["go build ./...", "go test ./..."], _runner.CommandsRun);
     }
 
+    // specs/ease-of-use T19 (R5.3): an unrecognized project says so, and the primary skips checks
+    // until a command is typed.
+    [Fact]
+    public async Task UnrecognizedProject_OffersSkipChecks_UntilACommandIsTyped()
+    {
+        var vm = await CreateAsync(build: null, test: null);
+        _coordinator.GoTo(FlowStep.Test, FlowEntryReason.User);
+        await vm.ArriveAsync();
+
+        Assert.True(vm.IsUnrecognized);
+        Assert.Equal(TestViewModel.UnrecognizedText, vm.SetupHint);
+        Assert.Equal("Skip checks →", vm.FlowPrimaryLabel);
+        Assert.Same(vm.SkipChecksCommand, vm.FlowPrimaryCommand);
+        Assert.False(vm.HasOtherOptions);
+
+        vm.SetupTestCommand = "make test";
+        Assert.Equal("Save and run checks", vm.FlowPrimaryLabel);
+        Assert.Same(vm.SaveChecksCommand, vm.FlowPrimaryCommand);
+
+        vm.SetupTestCommand = " ";
+        vm.FlowPrimaryCommand!.Execute(null);
+
+        Assert.Equal(FlowStep.Git, _coordinator.CurrentStep);
+        Assert.Empty(_runner.CommandsRun);
+        Assert.Contains("nothing was tested", vm.Timeline[0]);
+        Assert.Equal(0, _dialogs.ConfirmCallCount);
+    }
+
     [Fact]
     public async Task OtherOptions_ToggleAndConfigure()
     {
@@ -266,39 +294,6 @@ public class TestViewModelTests
         vm.OpenSpecCommand.Execute(null);
         Assert.Equal(FlowStep.Spec, _coordinator.CurrentStep);
         vm.OnNavigatedFrom();
-    }
-
-    [Theory]
-    [InlineData("App.slnx", ".NET")]
-    [InlineData("package.json", "Node")]
-    [InlineData("Cargo.toml", "Rust")]
-    [InlineData("go.mod", "Go")]
-    [InlineData("requirements.txt", "Python")]
-    [InlineData("pom.xml", "Maven")]
-    [InlineData("build.gradle.kts", "Gradle")]
-    public void SuggestedChecks_RecogniseTheProject(string marker, string label)
-    {
-        var folder = Directory.CreateTempSubdirectory("PaardeChecks_").FullName;
-        try
-        {
-            File.WriteAllText(Path.Combine(folder, marker), string.Empty);
-
-            var found = SuggestedChecks.Detect(folder);
-
-            Assert.Equal(label, Assert.Single(found).Label);
-            Assert.Contains(found[0].TestCommand, found[0].Display);
-        }
-        finally
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void SuggestedChecks_NothingForAMissingFolder()
-    {
-        Assert.Empty(SuggestedChecks.Detect(null));
-        Assert.Empty(SuggestedChecks.Detect("/no/such/folder/here"));
     }
 
     [Theory]
@@ -371,6 +366,7 @@ public class TestViewModelTests
         Assert.True(vm.Claims.ShowCard);
         Assert.False(vm.Claims.ShowChecksFailedWarning);
         Assert.Equal("Mark 2 tasks done", vm.FlowPrimaryLabel);
+        Assert.False(vm.FlowPrimaryIsKeyboardSafe); // specs/ease-of-use R8.1
         Assert.Equal("The agent says it finished 2 tasks.", vm.FlowInstruction);
         Assert.Contains(vm.OtherOptions, o => o.Label == "Don't mark them");
 
@@ -417,6 +413,7 @@ public class TestViewModelTests
         vm.Claims.Claims[0].IsConfirmed = false;
 
         Assert.Equal("Leave them open", vm.FlowPrimaryLabel);
+        Assert.False(vm.FlowPrimaryIsKeyboardSafe);
         Assert.Equal("Mark done", vm.Claims.MarkDoneLabel);
         Assert.False(vm.Claims.MarkDoneCommand.CanExecute(null));
 

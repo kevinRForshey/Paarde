@@ -45,6 +45,9 @@ public partial class RunPanelViewModel : ObservableObject
 
     public ObservableCollection<RunConfiguration> Configurations { get; } = [];
 
+    // specs/ease-of-use R5.2: the flow's Test step shows the run strip only once there is one.
+    public bool HasConfigurations => Configurations.Count > 0;
+
     // Build and Run get independent TerminalBuffers (previously
     // one shared OutputBuffer, specs/terminal-emulation T6) so the workbench dock's Build and Run
     // tabs each keep their own scroll-back instead of one clobbering the other's output.
@@ -84,6 +87,7 @@ public partial class RunPanelViewModel : ObservableObject
         _ptyProcessManager = ptyProcessManager;
         _localSettingsService = localSettingsService;
         _logger = logger ?? NullLogger<RunPanelViewModel>.Instance;
+        Configurations.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasConfigurations));
 
         workingDirectoryContext.Changed += OnWorkingDirectoryChanged;
         _ptyProcessManager.OutputReceived += OnProcessOutputReceived;

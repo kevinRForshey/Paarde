@@ -39,4 +39,29 @@ public static class QuickSpec
         File.WriteAllText(tasksPath, SpecSerializer.Serialize(document));
         return true;
     }
+
+    // specs/ease-of-use R3.3: unticks the done tasks with these IDs and saves tasks.md once. Returns
+    // how many were unticked; IDs that are unknown or already open are ignored.
+    public static int MarkOpen(string tasksPath, IReadOnlyList<string> taskIds)
+    {
+        if (taskIds.Count == 0 || !File.Exists(tasksPath))
+        {
+            return 0;
+        }
+
+        var document = SpecParser.Parse(File.ReadAllText(tasksPath));
+        var assigner = TaskIdAssigner.Assign(document);
+        var editor = new SpecEditor(document);
+        var unticked = taskIds
+            .Select(assigner.Find)
+            .OfType<SpecItem>()
+            .Distinct()
+            .Count(item => editor.SetChecked(item, false));
+        if (unticked > 0)
+        {
+            File.WriteAllText(tasksPath, SpecSerializer.Serialize(document));
+        }
+
+        return unticked;
+    }
 }

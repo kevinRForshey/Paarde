@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
+using Paarde.Core.Services;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
@@ -77,6 +78,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     [ObservableProperty]
     private bool flowPrimaryIsNavigationOnly;
 
+    // specs/ease-of-use R8.1: Ctrl+Enter may run it (navigate, draft, run the agent, run checks).
+    [ObservableProperty]
+    private bool flowPrimaryIsKeyboardSafe;
+
     [ObservableProperty]
     private string? flowStatus;
 
@@ -100,6 +105,36 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
     [ObservableProperty]
     private string setupHint = string.Empty;
+
+    // specs/ease-of-use R5.3: nothing detected and nothing saved.
+    [ObservableProperty]
+    private bool isUnrecognized;
+
+    public const string UnrecognizedText = "Paarde doesn't recognize this kind of project. Type the commands you use, or leave both empty to skip checks.";
+
+    private bool SetupIsEmpty => string.IsNullOrWhiteSpace(SetupBuildCommand) && string.IsNullOrWhiteSpace(SetupTestCommand);
+
+    // The primary follows the fields: Skip checks → while both are empty.
+    partial void OnSetupBuildCommandChanged(string value) => UpdateSetupPrimary();
+
+    partial void OnSetupTestCommandChanged(string value) => UpdateSetupPrimary();
+
+    private void UpdateSetupPrimary()
+    {
+        if (!HasChecks && !IsRunning)
+        {
+            UpdatePrimary();
+        }
+    }
+
+    // R5.3: with nothing to run, carry on to Save; the timeline says nothing was tested.
+    [RelayCommand]
+    private void SkipChecks()
+    {
+        Timeline.Insert(0, $"Run {_coordinator.RunNumber} · nothing was tested (no checks set up)");
+        _coordinator.CompleteStep(FlowStep.Test);
+        _coordinator.GoTo(FlowStep.Git, FlowEntryReason.Next);
+    }
 
     [ObservableProperty]
     private bool showOtherOptions;
@@ -134,9 +169,16 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         IDialogService dialogService,
         INavigationService navigationService,
         IPromptResultStore results,
-        ILogger<TestViewModel>? logger = null)
+        ILogger<TestViewModel>? logger = null,
+        IFlowUndoService? undo = null)
     {
         _logger = logger ?? NullLogger<TestViewModel>.Instance;
+        _undo = undo;
+        if (undo is not null)
+        {
+            undo.Changed += (_, _) => UpdatePrimary();
+        }
+
         _coordinator = coordinator;
         _runner = runner;
         _settings = settings;
@@ -420,7 +462,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     private void LoadSuggestions()
     {
         Suggestions.Clear();
-        foreach (var suggestion in SuggestedChecks.Detect(_coordinator.WorkingDirectoryPath))
+        foreach (var suggestion in RunConfigurationDetector.DetectChecks(_coordinator.WorkingDirectoryPath))
         {
             Suggestions.Add(suggestion);
         }
@@ -431,9 +473,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             SetupTestCommand = first.TestCommand;
         }
 
+        IsUnrecognized = Suggestions.Count == 0 && SetupIsEmpty;
         SetupHint = Suggestions.Count > 0
             ? $"This looks like a {Suggestions[0].Label} project, so we filled in its usual commands. Change them if you need to."
-            : "Type the commands that build and test your project. Leave one empty to skip it.";
+            : IsUnrecognized ? UnrecognizedText : "Type the commands that build and test your project. Leave one empty to skip it.";
     }
 
     partial void OnHasChecksChanged(bool value) => OnPropertyChanged(nameof(ShowSetup));
@@ -531,6 +574,21 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         UpdatePrimary();
     }
 
+    private readonly IFlowUndoService? _undo;
+
+    // specs/ease-of-use R3.2: take the last apply back out, then rebuild that task.
+    [RelayCommand]
+    private async Task UndoLastApplyAsync()
+    {
+        if (_undo is null || await _undo.UndoAsync() is not { } outcome)
+        {
+            return;
+        }
+
+        _coordinator.GoTo(FlowStep.Implement, FlowEntryReason.Back);
+        FlowStatus = outcome.Message;
+    }
+
     private void UpdatePrimary()
     {
         FlowPrimaryPulse = false;
@@ -540,6 +598,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = "Checking…";
             FlowPrimaryCommand = null;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = false;
             FlowInstruction = "Checking that it works.";
             FlowHelp = ChecksSummary;
             FlowStatus = ChecksSummary;
@@ -548,13 +607,21 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
         if (!HasChecks)
         {
-            FlowPrimaryLabel = "Save and run checks";
-            FlowPrimaryCommand = SaveChecksCommand;
-            FlowPrimaryIsNavigationOnly = false;
+            var skip = SetupIsEmpty;
+            FlowPrimaryLabel = skip ? "Skip checks →" : "Save and run checks";
+            FlowPrimaryCommand = skip ? SkipChecksCommand : SaveChecksCommand;
+            FlowPrimaryIsNavigationOnly = skip;
+            FlowPrimaryIsKeyboardSafe = true;
             FlowInstruction = "How should we check your project?";
-            FlowHelp = "Tell Paarde how to build and test it. You only do this once per project.";
+            FlowHelp = skip
+                ? "Type the commands that build and test it, or skip checks and save your work."
+                : "Tell Paarde how to build and test it. You only do this once per project.";
             FlowStatus = FlowHelp;
-            OtherOptions.Add(new FlowOption("Skip testing and save my work", "Commit without running any checks.", ContinueToGitCommand));
+            if (!skip)
+            {
+                OtherOptions.Add(new FlowOption("Skip testing and save my work", "Commit without running any checks.", ContinueToGitCommand));
+            }
+
             return;
         }
 
@@ -563,6 +630,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = "Run checks";
             FlowPrimaryCommand = RunChecksCommand;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = true;
             FlowInstruction = "Check that it works.";
             FlowHelp = $"Runs {Checks.Count} check{(Checks.Count == 1 ? "" : "s")}: {string.Join(", ", Checks.Select(c => c.Name))}.";
             FlowStatus = ChecksSummary;
@@ -578,6 +646,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = confirmed > 0 ? Claims.MarkDoneLabel : "Leave them open";
             FlowPrimaryCommand = confirmed > 0 ? Claims.MarkDoneCommand : Claims.DismissCommand;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = false;
             FlowInstruction = failed > 0
                 ? $"{failed} check{(failed == 1 ? "" : "s")} failed. The agent says it finished {Claims.Claims.Count} task{(Claims.Claims.Count == 1 ? "" : "s")}."
                 : $"The agent says it finished {Claims.Claims.Count} task{(Claims.Claims.Count == 1 ? "" : "s")}.";
@@ -594,6 +663,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
 
         FlowPrimaryIsNavigationOnly = true;
+        FlowPrimaryIsKeyboardSafe = true;
         FlowPrimaryPulse = true;
         FlowStatus = OutcomeReason;
         var open = OpenItems.Count;
@@ -648,6 +718,11 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         else if (Outcome != FlowOutcome.ContinueToGit)
         {
             OtherOptions.Add(new FlowOption("Save my work anyway", "Commit even though it isn't finished.", ContinueToGitCommand));
+        }
+
+        if (_undo?.HasBatch == true)
+        {
+            OtherOptions.Add(new FlowOption("Undo the last apply", "Put the files back as they were and untick the task.", UndoLastApplyCommand));
         }
     }
 }

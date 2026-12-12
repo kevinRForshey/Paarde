@@ -13,10 +13,16 @@ public static class ToolActivityDescriber
     {
         var path = input?["file_path"]?.ToString() ?? input?["path"]?.ToString();
         var pattern = input?["pattern"]?.ToString();
+        var command = input?["command"]?.ToString();
 
+        // specs/ease-of-use R6.1: the CLI reports every tool call, not just the read-only ones, so
+        // edits, writes and commands get their own wording for the one-line activity.
         return toolName.ToLowerInvariant() switch
         {
             "read" or "read_file" => $"Reading `{path}`",
+            "edit" or "multiedit" => $"Editing `{path}`",
+            "write" or "write_file" => $"Writing `{path}`",
+            "bash" => $"Running `{command}`",
             "grep" => $"Searching for `{pattern}`",
             "glob" => $"Listing `{pattern}`",
             _ => $"Using tool `{toolName}`",

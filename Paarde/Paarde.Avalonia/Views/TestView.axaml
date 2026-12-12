@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="using:Avalonia.Data.Converters"
+             xmlns:models="using:Paarde.Core.Models"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
@@ -37,7 +38,7 @@
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SuggestedChecks">
+                            <DataTemplate x:DataType="models:SuggestedChecks">
                                 <Button Margin="0,0,8,8"
                                         Command="{Binding $parent[UserControl].((vm:TestViewModel)DataContext).UseSuggestionCommand}"
                                         CommandParameter="{Binding}"

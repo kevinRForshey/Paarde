@@ -154,6 +154,27 @@ public partial class ShellView : UserControl
             Gesture = new KeyGesture(Key.Left, KeyModifiers.Control | KeyModifiers.Alt),
             Command = ViewModel.FlowFooter.PreviousStepCommand,
         });
+
+        // specs/ease-of-use R8.1: Ctrl+Enter runs the footer's primary only when the page marks it
+        // keyboard-safe. Window KeyBindings see the key after the focused control, so a box that
+        // handles Ctrl+Enter itself wins.
+        window.KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.Enter, KeyModifiers.Control),
+            Command = ViewModel.FlowFooter.RunPrimaryFromKeyboardCommand,
+        });
+
+        // R8.2: Alt+1 … Alt+5 go to Project … Save through the rail's own command, so a blocked
+        // step stays blocked exactly as it is for a click.
+        Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5];
+        foreach (var (step, key) in ViewModel.FlowRail.Steps.Zip(digits))
+        {
+            window.KeyBindings.Add(new KeyBinding
+            {
+                Gesture = new KeyGesture(key, KeyModifiers.Alt),
+                Command = step.GoCommand,
+            });
+        }
     }
 
     private void OnQuickOpenViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

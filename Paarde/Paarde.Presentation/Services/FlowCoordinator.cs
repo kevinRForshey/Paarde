@@ -115,7 +115,12 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
             return StepState.Done;
         }
 
-        return GetBlockedReason(step) != null ? StepState.Blocked : StepState.Upcoming;
+        if (GetBlockedReason(step) != null)
+        {
+            return StepState.Blocked;
+        }
+
+        return step == FlowStep.Implement && BuildWaitingReason != null ? StepState.Waiting : StepState.Upcoming;
     }
 
     public string? GetBlockedReason(FlowStep step) =>
@@ -206,6 +211,18 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         {
             SpecProgress = text;
             OnPropertyChanged(nameof(SpecProgress));
+        }
+    }
+
+    public string? BuildWaitingReason { get; private set; }
+
+    public void SetBuildWaitingReason(string? reason)
+    {
+        if (BuildWaitingReason != reason)
+        {
+            BuildWaitingReason = reason;
+            OnPropertyChanged(nameof(BuildWaitingReason));
+            StateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

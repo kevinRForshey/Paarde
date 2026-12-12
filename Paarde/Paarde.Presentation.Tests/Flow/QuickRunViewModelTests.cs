@@ -37,6 +37,21 @@ public class QuickRunViewModelTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    // specs/ease-of-use T12 (R1.4): quick run is off while the agent can't be reached.
+    [Fact]
+    public void AgentGateBlocked_BlocksStart_WithTheReason()
+    {
+        var gate = new FakeAgentGate();
+        var vm = new QuickRunViewModel(_coordinator, _agent, _apply, _checks, _git, _settings, _review, agentGate: gate) { Prompt = "Add a flag" };
+        Assert.True(vm.StartCommand.CanExecute(null));
+
+        gate.Block();
+
+        Assert.False(vm.StartCommand.CanExecute(null));
+        Assert.Equal("Fix the agent setup on the Project step.", vm.BlockedReason);
+        Assert.Equal(vm.BlockedReason, vm.FooterHelp);
+    }
+
     private QuickRunViewModel Create(string prompt = "Add a --verbose flag")
     {
         var vm = new QuickRunViewModel(_coordinator, _agent, _apply, _checks, _git, _settings, _review) { Prompt = prompt };
@@ -216,6 +231,32 @@ public class QuickRunViewModelTests : IDisposable
 
         Assert.Equal(QuickRunStage.Done, vm.Stage);
         Assert.Empty(_git.Calls);
+    }
+
+    // specs/ease-of-use T7 (R3.1, R3.4): uncommitted, the last task's apply and tick can be undone.
+    [Fact]
+    public async Task NotARepository_LeavesTheLastTaskToUndo()
+    {
+        _git.State = GitRepositoryState.NotARepository;
+        var undo = new FlowUndoService(_apply, new FakeDialogService(), new FakeFlowSpecSource { OpenSpecPath = null }, _coordinator);
+        var vm = new QuickRunViewModel(_coordinator, _agent, _apply, _checks, _git, _settings, _review, undo: undo) { Prompt = "Add a --verbose flag" };
+
+        await RunAsync(vm);
+
+        Assert.Equal(["src/Parser.cs"], undo.Batch!.Files);
+        Assert.Equal(["T2"], undo.Batch.TaskIds);
+        Assert.Equal(vm.TasksPath, undo.Batch.SpecPath);
+    }
+
+    [Fact]
+    public async Task Committed_LeavesNothingToUndo()
+    {
+        var undo = new FlowUndoService(_apply, new FakeDialogService(), new FakeFlowSpecSource(), _coordinator);
+        var vm = new QuickRunViewModel(_coordinator, _agent, _apply, _checks, _git, _settings, _review, undo: undo) { Prompt = "Add a --verbose flag" };
+
+        await RunAsync(vm);
+
+        Assert.False(undo.HasBatch);
     }
 
     [Fact]

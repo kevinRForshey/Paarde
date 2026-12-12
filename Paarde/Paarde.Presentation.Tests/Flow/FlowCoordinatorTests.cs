@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Flow;
+using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
@@ -179,6 +180,28 @@ public class FlowCoordinatorTests
         Assert.Equal("Next: Commit in Git →", footer.PrimaryLabel);
     }
 
+    // specs/ease-of-use R9.4: a primary with a label but no command shows as disabled.
+    [Fact]
+    public void Footer_PrimaryWithoutACommand_IsDisabled()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var footer = new FlowFooterViewModel(coordinator);
+        var vm = new object();
+        var page = new StubPage(FlowStep.Spec) { FlowPrimaryLabel = "Approve the tasks ✓" };
+        _adapters.Pages[vm] = page;
+
+        coordinator.SetActivePage(vm);
+
+        Assert.True(footer.HasPrimary);
+        Assert.False(footer.IsPrimaryEnabled);
+
+        page.FlowPrimaryCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { });
+        page.FlowPrimaryLabel = "Open the design →";
+
+        Assert.True(footer.IsPrimaryEnabled);
+    }
+
     [Fact]
     public void Guide_ShowsStepLabelAndDefaultHeadline_HiddenWithoutAFlowPage()
     {
@@ -319,6 +342,27 @@ public class FlowCoordinatorTests
         Assert.Equal(expected, guide.ShowRunTools);
     }
 
+    // specs/ease-of-use T19 (R5.2): on the Test step the run strip waits for a run configuration.
+    [Fact]
+    public void ShowRunTools_OnTheTestStep_NeedsARunConfiguration()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var provider = new RunConfigurationsProvider(_settings, new FakeProjectTypeDetector(), new FakeRunConfigurationDetector());
+        var runPanel = new RunPanelViewModel(provider, new FakeBuildTestRunner(), new FakePtyProcessManager(), _settings,
+            new FakeWorkingDirectoryContext(), new FakeUiDispatcher());
+        var guide = new FlowGuideViewModel(coordinator, _navigation, runPanel: runPanel);
+        var vm = new object();
+        _adapters.Pages[vm] = new StubPage(FlowStep.Test);
+        coordinator.SetActivePage(vm);
+
+        Assert.False(guide.ShowRunTools);
+
+        runPanel.Configurations.Add(new RunConfiguration("1", "App", "csharp", "/repo", "App.csproj", "dotnet build", "dotnet run", true));
+
+        Assert.True(guide.ShowRunTools);
+    }
+
     // R8.1: where Paarde opens.
     [Theory]
     [InlineData(null, true, FlowStep.Folder)]
@@ -379,6 +423,31 @@ public class FlowCoordinatorTests
         Assert.Equal(1, runs);
     }
 
+    // specs/ease-of-use R8.1: Ctrl+Enter runs the primary only when the page marks it safe.
+    [Fact]
+    public void FooterKeyboardShortcut_OnlyRunsKeyboardSafePrimaries()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var footer = new FlowFooterViewModel(coordinator);
+        var runs = 0;
+        var vm = new object();
+        var page = new StubPage(FlowStep.Implement) { FlowPrimaryLabel = "Apply 1 change", FlowPrimaryCommand = new RelayCommand(() => runs++) };
+        _adapters.Pages[vm] = page;
+        coordinator.SetActivePage(vm);
+
+        footer.RunPrimaryFromKeyboardCommand.Execute(null);
+        Assert.Equal(0, runs);
+        Assert.False(footer.IsPrimaryKeyboardSafe);
+
+        page.FlowPrimaryLabel = "Run agent";
+        page.FlowPrimaryIsKeyboardSafe = true;
+        Assert.True(footer.IsPrimaryKeyboardSafe);
+        Assert.Equal("Ctrl+Enter", footer.PrimaryToolTip);
+        footer.RunPrimaryFromKeyboardCommand.Execute(null);
+        Assert.Equal(1, runs);
+    }
+
     [Fact]
     public void Rail_ListsFiveStepsAndMarksTheCurrentOne()
     {
@@ -395,6 +464,21 @@ public class FlowCoordinatorTests
         Assert.True(rail.Steps[0].IsDone);
         Assert.True(rail.Steps[1].IsCurrent);
         Assert.Equal("repo", rail.ContextText);
+    }
+
+    // specs/ease-of-use R6.3: the project name's tooltip adds this session's agent cost.
+    [Fact]
+    public void Rail_ToolTipAddsTheProjectCost()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var ledger = new AgentCostLedger();
+        var rail = new FlowRailViewModel(coordinator, ledger);
+        Assert.Equal("/repo", rail.ContextToolTip);
+
+        ledger.Add("/repo", null, new LlmRunResult { Success = true, TotalCostUsd = 0.25, InputTokens = 1200, OutputTokens = 300 });
+
+        Assert.Equal("/repo\nThis session: 1 agent run · $0.25 · 1.2k in / 300 out", rail.ContextToolTip);
     }
 
     // specs/sdd-workflow T30 (R9.4): the Spec step's progress shows under Spec on the rail only.
@@ -416,6 +500,43 @@ public class FlowCoordinatorTests
 
         coordinator.SetSpecProgress(null);
         Assert.False(rail.Steps[1].HasSubText);
+    }
+
+    // specs/ease-of-use T8 (R4.1, R4.4): Build waits on the spec. Clickable, muted, with the reason;
+    // Test and Save never wait.
+    [Fact]
+    public void Rail_BuildWaitsOnTheSpec_ButStaysClickable()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var rail = new FlowRailViewModel(coordinator);
+        var build = rail.Steps[(int)FlowStep.Implement];
+
+        coordinator.SetBuildWaitingReason("Approve the design first.");
+
+        Assert.Equal(StepState.Waiting, coordinator.GetStepState(FlowStep.Implement));
+        Assert.Null(coordinator.GetBlockedReason(FlowStep.Implement));
+        Assert.True(build.IsWaiting);
+        Assert.Equal("Build: approve the design first", build.ToolTip);
+        Assert.Equal("◷", build.Marker);
+        Assert.True(build.GoCommand.CanExecute(null));
+        Assert.Equal(StepState.Upcoming, coordinator.GetStepState(FlowStep.Test));
+        Assert.Equal(StepState.Upcoming, coordinator.GetStepState(FlowStep.Git));
+
+        coordinator.SetBuildWaitingReason(null);
+        Assert.False(build.IsWaiting);
+        Assert.Equal("Go to Build", build.ToolTip);
+        Assert.Equal("Go to Build (Alt+3)", build.ToolTipWithShortcut); // specs/ease-of-use R8.4
+    }
+
+    [Fact]
+    public void Rail_WithoutAProject_BuildIsBlockedNotWaiting()
+    {
+        var coordinator = Create();
+
+        coordinator.SetBuildWaitingReason("Choose or start a spec first.");
+
+        Assert.Equal(StepState.Blocked, coordinator.GetStepState(FlowStep.Implement));
     }
 
     // T28 (R9.2): the header's "Why this step?" follows the page's step.
@@ -520,5 +641,17 @@ public class FlowCoordinatorTests
         }
 
         public string? FlowStatus { get; set; }
+
+        private bool? _keyboardSafe;
+
+        public bool FlowPrimaryIsKeyboardSafe
+        {
+            get => _keyboardSafe ?? _navigationOnly;
+            set
+            {
+                _keyboardSafe = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowPrimaryIsKeyboardSafe)));
+            }
+        }
     }
 }

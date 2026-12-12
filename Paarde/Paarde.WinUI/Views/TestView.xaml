@@ -7,6 +7,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:helpers="using:Paarde.WinUI.Helpers"
+    xmlns:models="using:Paarde.Core.Models"
     xmlns:pvm="using:Paarde.Presentation.ViewModels"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
 
@@ -35,7 +36,7 @@
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="pvm:SuggestedChecks">
+                            <DataTemplate x:DataType="models:SuggestedChecks">
                                 <Button Click="OnUseSuggestionClick" Tag="{x:Bind}" ToolTipService.ToolTip="{x:Bind Display}">
                                     <TextBlock>
                                         <Run Text="Use " /><Run Text="{x:Bind Label}" /><Run Text=" commands" />

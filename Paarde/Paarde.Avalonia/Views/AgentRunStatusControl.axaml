@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paarde.Presentation.ViewModels"
+             x:Class="Paarde.Avalonia.Views.AgentRunStatusControl"
+             x:DataType="vm:PromptViewModel">
+
+    <!-- specs/ease-of-use R6.1, R6.2: one agent run at a glance. While it runs: the latest tool call
+         and the elapsed time; afterwards: cost, tokens and duration when the runner reported them.
+         The full output is one click away (Show output). Set Run to the run's PromptViewModel; the
+         panel gets it as its own DataContext, so it never sees the page's view model. -->
+    <StackPanel x:Name="Root" Spacing="6">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding IsRunning}">
+            <TextBlock x:Name="Activity" Text="{Binding LatestActivity}" TextTrimming="CharacterEllipsis"
+                       AutomationProperties.Name="What the agent is doing" />
+            <TextBlock Grid.Column="1" Classes="muted" FontSize="12" VerticalAlignment="Center">
+                <Run Text="{Binding ElapsedTimeDisplay}" />
+                <Run Text="  " />
+                <Run Text="{Binding StreamProgressDisplay}" />
+            </TextBlock>
+        </Grid>
+        <TextBlock x:Name="Usage" Classes="muted" FontSize="12" Text="{Binding UsageSummary}">
+            <TextBlock.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="!IsRunning" />
+                    <Binding Path="UsageSummary" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+                </MultiBinding>
+            </TextBlock.IsVisible>
+        </TextBlock>
+        <ToggleButton x:Name="OutputToggle" Padding="8,2" Content="Show output" />
+        <TextBox x:Name="Output"
+                 Text="{Binding AgentOutputText, Mode=OneWay}"
+                 IsVisible="{Binding #OutputToggle.IsChecked}"
+                 IsReadOnly="True"
+                 TextWrapping="Wrap"
+                 AcceptsReturn="True"
+                 MinHeight="100"
+                 MaxHeight="320"
+                 AutomationProperties.Name="Agent output" />
+    </StackPanel>
+</UserControl>

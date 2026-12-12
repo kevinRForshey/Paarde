@@ -7,7 +7,9 @@
              xmlns:models="using:Paarde.Presentation.Models"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:Paarde.Avalonia.Controls"
+             xmlns:views="using:Paarde.Avalonia.Views"
              xmlns:core="using:Paarde.Core.Models"
+             xmlns:planning="using:Paarde.Presentation.ViewModels.Planning"
              x:Class="Paarde.Avalonia.Views.SpecStepView"
              x:DataType="vm:SpecStepViewModel">
 
@@ -46,6 +48,13 @@
         </Style>
         <!-- Wide (code-behind sets quiz-wide at 1200 px while a quiz is showing): the column grows and
              the card moves to the right of the document, so both stay on screen. -->
+        <!-- specs/ease-of-use R9.3: the spec summary shows in the open list only. -->
+        <Style Selector="TextBlock.picker-summary">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="ComboBoxItem TextBlock.picker-summary">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
         <Style Selector="StackPanel.flow-page.quiz-wide">
             <Setter Property="MaxWidth" Value="1240" />
         </Style>
@@ -61,6 +70,36 @@
             <Setter Property="Grid.Row" Value="0" />
             <Setter Property="Grid.RowSpan" Value="2" />
             <Setter Property="Grid.ColumnSpan" Value="1" />
+        </Style>
+        <!-- specs/ease-of-use R2.1: the planning options, side by side; stacked under 900 px
+             (code-behind sets planning-stacked). -->
+        <Style Selector="Button.planning-option">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Button.planning-option.selected">
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="ItemsControl#PlanningOptions">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="3" />
+                </ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ItemsControl#PlanningOptions.planning-stacked">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="1" />
+                </ItemsPanelTemplate>
+            </Setter>
         </Style>
         <Style Selector="Border.chip.success">
             <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
@@ -87,13 +126,13 @@
                         Message="{Binding ReviewPolicyProblem}"
                         IsOpen="{Binding ReviewPolicyProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-            <!-- New spec (R3.7): the footer's Draft requirements with agent is the main way in; Write it
-                 myself starts from the requirements template, and Quick spec goes straight to tasks. -->
+            <!-- New spec: one way to start (specs/ease-of-use R2). The planning choice picks what the
+                 footer's primary does; writing the requirements yourself is the link under it. -->
             <Border Classes="card" IsVisible="{Binding ShowDescribe}">
                 <StackPanel Spacing="12">
                     <TextBlock Text="What do you want to build?" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock Classes="muted"
-                               Text="Describe it in a few sentences, the way you'd explain it to a colleague. The agent writes the requirements for you to check, then the design, then the tasks. You approve each one before the next." />
+                               Text="Describe it in a few sentences, the way you'd explain it to a colleague, then choose how much planning it needs." />
                     <TextBox Text="{Binding SpecName}"
                              AutomationProperties.Name="Spec name"
                              Watermark="Name (optional), e.g. csv-to-json" />
@@ -103,13 +142,31 @@
                              MinHeight="120"
                              AutomationProperties.Name="Feature description"
                              Watermark="e.g. A command-line tool that converts CSV files to JSON, with an option to pick the columns." />
+                    <TextBlock Text="How much planning?" FontWeight="SemiBold" Margin="0,4,0,0" />
+                    <ItemsControl x:Name="PlanningOptions" ItemsSource="{Binding PlanningOptions}" Margin="0,0,-8,-8">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="planning:PlanningOptionViewModel">
+                                <Button Classes="planning-option" Classes.selected="{Binding IsSelected}"
+                                        Command="{Binding SelectCommand}"
+                                        AutomationProperties.Name="{Binding AccessibleName}"
+                                        ToolTip.Tip="{Binding DisabledReason}">
+                                    <StackPanel Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <Border Classes="chip success" IsVisible="{Binding IsSuggested}">
+                                                <TextBlock Text="Suggested" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Classes="muted" Text="{Binding HelpText}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="Write it myself" Command="{Binding WriteSpecMyselfCommand}"
-                                ToolTip.Tip="Start from the requirements template and write it yourself." />
-                        <Button Content="Quick spec (just tasks)" Command="{Binding DraftSpecCommand}"
-                                ToolTip.Tip="For something small: the agent writes a task list straight away, with no requirements or design." />
-                        <Button Content="Quick prompt" Command="{Binding QuickRun.OpenCommand}" IsVisible="{Binding HasQuickRun}"
-                                ToolTip.Tip="One prompt: the agent plans, builds, tests and fixes, then commits and pushes." />
+                        <HyperlinkButton x:Name="WriteItYourself" Content="or write the requirements yourself"
+                                         Command="{Binding WriteSpecMyselfCommand}" Padding="0"
+                                         ToolTip.Tip="Start from the requirements template and write it yourself." />
                         <Button Content="Cancel" Command="{Binding CancelNewSpecCommand}" IsVisible="{Binding HasSpecs}" />
                     </StackPanel>
                     <TextBlock Text="{Binding DraftError}" TextWrapping="Wrap"
@@ -122,23 +179,11 @@
             <Border Classes="card" IsVisible="{Binding IsDrafting}">
                 <StackPanel Spacing="10">
                     <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="The agent is writing your task list…" FontSize="16" />
-                            <TextBlock Classes="muted" FontSize="12">
-                                <Run Text="{Binding Prompt.ElapsedTimeDisplay}" />
-                                <Run Text="  " />
-                                <Run Text="{Binding Prompt.StreamProgressDisplay}" />
-                            </TextBlock>
-                        </StackPanel>
+                        <TextBlock Text="The agent is writing your task list…" FontSize="16" VerticalAlignment="Center" />
                         <Button Grid.Column="1" Content="Stop" Command="{Binding CancelDraftCommand}" />
                     </Grid>
                     <ProgressBar IsIndeterminate="True" />
-                    <TextBox Text="{Binding Prompt.AgentOutputText, Mode=OneWay}"
-                             IsReadOnly="True"
-                             TextWrapping="Wrap"
-                             MinHeight="160"
-                             MaxHeight="360"
-                             AutomationProperties.Name="Agent output" />
+                    <views:AgentRunStatusControl x:Name="DraftingStatus" Run="{Binding Prompt}" />
                 </StackPanel>
             </Border>
 
@@ -192,18 +237,8 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
-                                <Expander Header="Agent output" IsVisible="{Binding IsRunning}" HorizontalAlignment="Stretch">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Classes="muted" FontSize="12">
-                                            <Run Text="{Binding Agent.ElapsedTimeDisplay}" />
-                                            <Run Text="  " />
-                                            <Run Text="{Binding Agent.StreamProgressDisplay}" />
-                                        </TextBlock>
-                                        <TextBox Text="{Binding Agent.AgentOutputText, Mode=OneWay}"
-                                                 IsReadOnly="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="320"
-                                                 AutomationProperties.Name="Quick run agent output" />
-                                    </StackPanel>
-                                </Expander>
+                                <views:AgentRunStatusControl Run="{Binding Agent}"
+                                                             IsVisible="{Binding Agent, Converter={x:Static ObjectConverters.IsNotNull}}" />
                             </StackPanel>
                         </Border>
                     </DataTemplate>
@@ -212,24 +247,28 @@
 
             <!-- Pick a spec (R1.3): name and a compact phase summary. -->
             <!-- specs/clean-flow-ui R3.1: picker, the phases and + New spec on one row. -->
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding ShowPicker}">
+            <!-- specs/ease-of-use R9.1, R9.3: the picker takes the slack and the phase control sizes to
+                 its content, so all three phases show at 1000 px. -->
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding ShowPicker}">
                 <TextBlock Text="Spec" VerticalAlignment="Center" FontWeight="SemiBold" />
-                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="200" MaxWidth="300"
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="160" MaxWidth="320"
                           ItemsSource="{Binding Specs}"
                           SelectedItem="{Binding SelectedSpec}"
                           AutomationProperties.Name="Spec">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:SpecPickerOption">
-                            <DockPanel>
+                            <DockPanel ToolTip.Tip="{Binding Summary}">
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12" VerticalAlignment="Center"
-                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                <!-- specs/ease-of-use R9.3: the summary shows in the open list only; closed, the
+                                     picker is just the name (the phase tabs beside it show the status). -->
+                                <TextBlock Text="{Binding Summary}" Classes="muted picker-summary" FontSize="12" VerticalAlignment="Center"
+                                           TextWrapping="NoWrap" TextTrimming="WordEllipsis" />
                             </DockPanel>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <!-- A template, so nothing binds through Workspace while it is still null. -->
-                <ContentControl Grid.Column="2" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}" VerticalAlignment="Center">
+                <ContentControl Grid.Column="2" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <ContentControl.ContentTemplate>
                         <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
                             <Border Classes="segmented" HorizontalAlignment="Left">
@@ -260,11 +299,13 @@
                     </ContentControl.ContentTemplate>
                 </ContentControl>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
-                    <Button Content="Quick prompt" Command="{Binding QuickRun.OpenCommand}" IsVisible="{Binding HasQuickRun}"
-                            ToolTip.Tip="One prompt: the agent plans, builds, tests and fixes, then commits and pushes." />
                     <Button Content="+ New spec" Command="{Binding NewSpecCommand}" />
                 </StackPanel>
             </Grid>
+            <!-- specs/ease-of-use R6.3: under the picker rather than in its row, which T1 sized to fit at 1000 px. -->
+            <TextBlock x:Name="SpecCost" Classes="muted" FontSize="12" Margin="0,-8,0,0"
+                       Text="{Binding SpecCostText}"
+                       IsVisible="{Binding SpecCostText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
             <!-- The open spec: the selected phase (its phase bar is in the picker row above). -->
             <!-- A template, so nothing binds through Workspace while it is still null. -->
@@ -382,21 +423,13 @@
                                             <Border Classes="card" IsVisible="{Binding IsBusy}" Padding="14">
                                                 <StackPanel Spacing="8">
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                                        <StackPanel Spacing="2">
-                                                            <TextBlock Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Workspace.DraftingText}" FontWeight="SemiBold" />
-                                                            <TextBlock Classes="muted" FontSize="12">
-                                                                <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.ElapsedTimeDisplay}" />
-                                                                <Run Text="  " />
-                                                                <Run Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.StreamProgressDisplay}" />
-                                                            </TextBlock>
-                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Workspace.DraftingText}"
+                                                                   FontWeight="SemiBold" VerticalAlignment="Center" />
                                                         <Button Grid.Column="1" Content="Stop" VerticalAlignment="Top"
                                                                 Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).CancelDraftCommand}" />
                                                     </Grid>
                                                     <ProgressBar IsIndeterminate="True" />
-                                                    <TextBox Text="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt.AgentOutputText, Mode=OneWay}"
-                                                             IsReadOnly="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="240"
-                                                             AutomationProperties.Name="Agent output" />
+                                                    <views:AgentRunStatusControl Run="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Prompt}" />
                                                 </StackPanel>
                                             </Border>
 
