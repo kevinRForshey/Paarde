@@ -34,3 +34,9 @@ SpecStepView (Avalonia)  ──binds──▶  SpecStepViewModel.QuickRun : Quic
   context the agent needs.
 - **Both front ends** show the same card over the shared view model: Avalonia (`SpecStepView.axaml`)
   and WinUI (`SpecStepView.xaml`, x:Bind through `ViewModel.QuickRun`).
+- **Too big for a quick run** (R7): two checks, both cheap. Before planning, a prompt over the
+  planning suggestion's Task list limit (60 words) goes straight to a full spec, with no agent call.
+  After planning, a plan over `MaxQuickTasks` (6) is saved as an unapproved quick spec and opens on
+  its Tasks phase. The quick plan prompt (`SpecPrompts.QuickRunTasks`) asks for as few tasks as
+  needed and not to squeeze bigger work under the limit. `QuickRunViewModel.HandedOff` replaces
+  `Finished` for these, and `SpecStepViewModel.QuickRun.cs` opens the spec and shows why.

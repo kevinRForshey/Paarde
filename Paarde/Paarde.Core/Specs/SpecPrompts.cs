@@ -52,6 +52,25 @@ public static class SpecPrompts
         {description.Trim()}
         """;
 
+    // specs/quick-run R7.3: the Quick run's plan. Same format, but as few tasks as the change needs;
+    // a plan over maxTasks goes to the Spec step for review, so it mustn't be squeezed under it.
+    public static string QuickRunTasks(string description, string relativePath, int maxTasks) =>
+        $"""
+        Write a short plan for the change described below, as one new Markdown file at {relativePath}.
+        Don't change any other file.
+
+        Format:
+        - Start with "# " and a short name for the change, then one sentence saying what it does.
+        - Then a "## Tasks" section of checklist items written as "- [ ] ...". Use as few items as the
+          change needs; a small change is often one or two. Each item should be something an agent can
+          build and a test can check.
+        - If the change really needs more than {maxTasks} items, list them all. Don't merge unrelated work
+          to keep the list short.
+
+        Change:
+        {description.Trim()}
+        """;
+
     // R4.3: rewrite the current document following a short instruction, keeping what it doesn't ask
     // to change. upstream holds the earlier phases' documents (file name → text).
     public static string Revise(

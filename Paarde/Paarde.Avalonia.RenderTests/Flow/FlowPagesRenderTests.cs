@@ -189,6 +189,22 @@ public class FlowPagesRenderTests(FlowRenderSession session)
         });
         window.Width = 1400;
 
+        // specs/quick-run T10 (R7.1): the quick card's box is empty and editable while a prompt is
+        // being worked on, which shows above the progress. Driven by setting RunPrompt directly.
+        var quick = spec.QuickRun!;
+        await Checkpoint("Spec step, quick card working", () =>
+        {
+            quick.OpenCommand.Execute(null);
+            quick.RunPrompt = "Fix the typo in the --help text";
+        }, () =>
+        {
+            var box = shell.GetVisualDescendants().OfType<TextBox>().SingleOrDefault(t => AutomationProperties.GetName(t) == "Quick prompt");
+            Expect(box is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } && string.IsNullOrEmpty(box.Text), "an empty, enabled Quick prompt box");
+            Expect(shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == quick.RunPrompt), "the Working on line");
+        });
+        quick.ResetCommand.Execute(null);
+        quick.CloseCommand.Execute(null);
+
         await Checkpoint("Build step", () =>
         {
             spec.CancelNewSpecCommand.Execute(null);

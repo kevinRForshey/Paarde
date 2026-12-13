@@ -266,9 +266,67 @@ public class SpecStepViewModelTests : IDisposable
 
         Assert.True(h.Sut.ShowQuickRun);
         Assert.False(h.Sut.ShowDescribe);
-        Assert.Equal("Fix the typo in the --help text", h.Sut.QuickRun!.Prompt);
+        Assert.Equal("Fix the typo in the --help text", h.Sut.QuickRun!.RunPrompt);
+        Assert.Equal(string.Empty, h.Sut.QuickRun.Prompt);
         await h.Sut.QuickRun.Completion;
         Assert.True(h.Sut.QuickRun.IsFinished);
+    }
+
+    // specs/quick-run T9 (R7.2, R7.4): a prompt too long for a quick run becomes a full spec whose
+    // requirements the agent drafts, and the page says why.
+    [Fact]
+    public async Task QuickRun_LongPrompt_OpensAFullSpecDraftingRequirements()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        var description = "Add an import wizard " + string.Join(' ', Enumerable.Repeat("with steps", 35));
+        var folder = Path.GetDirectoryName(SpecScaffold.NewSpecPath(_root, description))!;
+        var relative = Path.GetRelativePath(_root, Path.Combine(folder, "requirements.md")).Replace('\\', '/');
+        AgentWrites(relative, "# Import\n### R1 — Wizard\n- **R1.1** Show the steps.\n");
+        var quick = h.Sut.QuickRun!;
+        quick.OpenCommand.Execute(null);
+        quick.Prompt = description;
+
+        await quick.StartCommand.ExecuteAsync(null);
+        await h.Sut.HandoffCompletion;
+
+        Assert.Equal(QuickRunStage.HandedOff, quick.Stage);
+        Assert.False(h.Sut.ShowQuickRun);
+        Assert.True(File.Exists(Path.Combine(folder, "requirements.md")));
+        Assert.Contains("Add an import wizard", _llm.LastPrompt);
+        Assert.Equal(SpecPhase.Requirements, h.Sut.Workspace!.SelectedPhase.Phase);
+        Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.HasHandoffNote);
+        Assert.Equal(string.Empty, h.Sut.FeatureDescription);
+    }
+
+    // specs/quick-run T9 (R7.3): a plan with more tasks than a quick run builds opens on the Spec
+    // step for review, unapproved, and nothing is built.
+    [Fact]
+    public async Task QuickRun_BigPlan_OpensTheTasksPhaseForReview()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        const string Prompt = "Add an export command";
+        var tasksPath = SpecScaffold.NewSpecPath(_root, Prompt);
+        var plan = "# Export\n\n## Tasks\n\n" + string.Concat(Enumerable.Range(1, QuickRunViewModel.MaxQuickTasks + 1).Select(i => $"- [ ] Step {i}\n"));
+        AgentWrites(Path.GetRelativePath(_root, tasksPath).Replace('\\', '/'), plan);
+        var quick = h.Sut.QuickRun!;
+        quick.OpenCommand.Execute(null);
+        quick.Prompt = Prompt;
+
+        await quick.StartCommand.ExecuteAsync(null);
+        await h.Sut.HandoffCompletion;
+
+        Assert.Equal(QuickRunStage.HandedOff, quick.Stage);
+        Assert.False(h.Sut.ShowQuickRun);
+        Assert.Null(SpecStatusFile.Read(Path.GetDirectoryName(tasksPath)!).GetApproval(SpecPhase.Tasks));
+        Assert.Equal(SpecPhase.Tasks, h.Sut.Workspace!.SelectedPhase.Phase);
+        Assert.StartsWith("Approve", h.Sut.FlowPrimaryLabel);
+        Assert.Contains($"{QuickRunViewModel.MaxQuickTasks + 1} tasks", h.Sut.HandoffNote);
+
+        quick.OpenCommand.Execute(null);
+        Assert.False(h.Sut.HasHandoffNote);
     }
 
     // specs/ease-of-use T12 (R1.4): drafting is off while the agent can't be reached, and says why.

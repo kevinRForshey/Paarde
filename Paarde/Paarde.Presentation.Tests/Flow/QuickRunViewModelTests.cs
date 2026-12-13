@@ -7,6 +7,7 @@ using Paarde.Core.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Planning;
 
 namespace Paarde.Presentation.Tests.Flow;
 
@@ -303,6 +304,98 @@ public class QuickRunViewModelTests : IDisposable
         Assert.Equal(QuickRunStage.Idle, vm.Stage);
         Assert.Empty(vm.Log);
         Assert.Equal(string.Empty, vm.Prompt);
+        Assert.Null(vm.RunPrompt);
+    }
+
+    // specs/quick-run T8 (R7.1): starting moves the prompt out of the box, which stays editable.
+    [Fact]
+    public async Task Start_MovesThePromptOutOfTheBox()
+    {
+        var vm = Create("  Add a --verbose flag  ");
+
+        await RunAsync(vm);
+
+        Assert.Equal(string.Empty, vm.Prompt);
+        Assert.Equal("Add a --verbose flag", vm.RunPrompt);
+        Assert.True(vm.HasRunPrompt);
+        Assert.Contains("Add a --verbose flag", _agent.Calls[0].Prompt);
+    }
+
+    // R7.1: while a run goes on, the next prompt can be typed, but not started.
+    [Fact]
+    public async Task WhileRunning_TheBoxTakesTheNextPrompt()
+    {
+        var gate = new TaskCompletionSource();
+        _agent.Gate = gate.Task;
+        var vm = Create();
+        var run = vm.StartCommand.ExecuteAsync(null);
+
+        vm.Prompt = "Then add a --quiet flag";
+
+        Assert.True(vm.IsRunning);
+        Assert.False(vm.CanChangeOptions);
+        Assert.False(vm.StartCommand.CanExecute(null));
+        gate.SetResult();
+        await run;
+        Assert.Equal("Then add a --quiet flag", vm.Prompt);
+        Assert.True(vm.StartCommand.CanExecute(null));
+    }
+
+    // specs/quick-run T9 (R7.2): a prompt over the task-list limit isn't planned; it's handed off.
+    [Fact]
+    public async Task LongPrompt_IsHandedOffWithoutRunningTheAgent()
+    {
+        var text = string.Join(' ', Enumerable.Repeat("word", PlanningSuggester.TaskListMaxWords + 1));
+        var vm = Create(text);
+        QuickRunHandoff? handoff = null;
+        var finished = false;
+        vm.HandedOff += (_, h) => handoff = h;
+        vm.Finished += (_, _) => finished = true;
+
+        await RunAsync(vm);
+
+        Assert.Empty(_agent.Calls);
+        Assert.Equal(QuickRunStage.HandedOff, vm.Stage);
+        Assert.True(vm.IsFinished);
+        Assert.Equal(text, handoff!.Prompt);
+        Assert.Null(handoff.TasksPath);
+        Assert.Equal(handoff.Reason, vm.Log.Single().Text);
+        Assert.False(finished);
+    }
+
+    // R7.3: a plan over MaxQuickTasks is saved unapproved and handed off; nothing is built.
+    [Fact]
+    public async Task BigPlan_IsSavedUnapproved_AndHandedOff()
+    {
+        _agent.PlanText = "# Tasks\n\n" + string.Concat(Enumerable.Range(1, QuickRunViewModel.MaxQuickTasks + 1).Select(i => $"- [ ] T{i} Step {i}\n"));
+        var vm = Create();
+        QuickRunHandoff? handoff = null;
+        vm.HandedOff += (_, h) => handoff = h;
+
+        await RunAsync(vm);
+
+        Assert.Equal([RunKind.SpecDraft], _agent.Calls.Select(c => c.Kind));
+        Assert.Equal(QuickRunStage.HandedOff, vm.Stage);
+        Assert.NotNull(handoff!.TasksPath);
+        var status = SpecStatusFile.Read(Path.GetDirectoryName(handoff.TasksPath)!);
+        Assert.Equal(SpecKind.Quick, status.Kind);
+        Assert.Null(status.GetApproval(SpecPhase.Tasks));
+        Assert.Equal(QuickRunViewModel.MaxQuickTasks + 1, QuickSpec.OpenTasks(handoff.TasksPath).Count);
+        Assert.Empty(_git.Calls);
+        Assert.Contains(handoff.Reason, vm.Log.Select(l => l.Text));
+    }
+
+    // R7.3: exactly MaxQuickTasks is still a quick run.
+    [Fact]
+    public async Task PlanAtTheLimit_IsBuilt()
+    {
+        _agent.PlanText = "# Tasks\n\n" + string.Concat(Enumerable.Range(1, QuickRunViewModel.MaxQuickTasks).Select(i => $"- [ ] T{i} Step {i}\n"));
+        var vm = Create();
+
+        await RunAsync(vm);
+
+        Assert.Equal(QuickRunStage.Done, vm.Stage);
+        Assert.Equal(QuickRunViewModel.MaxQuickTasks, _agent.Calls.Count(c => c.Kind == RunKind.Build));
     }
 
     // Plans with PlanText, then proposes one file per build or fix run.
@@ -318,7 +411,20 @@ public class QuickRunViewModelTests : IDisposable
 
         public PromptViewModel? Prompt => null;
 
-        public Task<QuickAgentResult> RunAsync(string promptText, string workingDirectory, RunKind kind, string? title, CancellationToken cancellationToken)
+        // When set, every run waits for it, so a test can act while the run is going.
+        public Task? Gate { get; set; }
+
+        public async Task<QuickAgentResult> RunAsync(string promptText, string workingDirectory, RunKind kind, string? title, CancellationToken cancellationToken)
+        {
+            if (Gate is { } gate)
+            {
+                await gate;
+            }
+
+            return await RunCore(promptText, kind);
+        }
+
+        private Task<QuickAgentResult> RunCore(string promptText, RunKind kind)
         {
             Calls.Add((promptText, kind));
             if (Calls.Count == CancelOnCall)

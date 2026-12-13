@@ -125,6 +125,13 @@
             <ui:InfoBar Severity="Warning" IsClosable="False" Title="Project review policy problem"
                         Message="{Binding ReviewPolicyProblem}"
                         IsOpen="{Binding ReviewPolicyProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <!-- specs/quick-run R7.4: why a quick prompt became a spec. -->
+            <ui:InfoBar Severity="Informational" IsClosable="False" Title="Moved to the spec flow"
+                        Message="{Binding HandoffNote}" IsOpen="{Binding HasHandoffNote}">
+                <ui:InfoBar.ActionButton>
+                    <Button Content="Got it" Command="{Binding DismissHandoffNoteCommand}" />
+                </ui:InfoBar.ActionButton>
+            </ui:InfoBar>
 
             <!-- New spec: one way to start (specs/ease-of-use R2). The planning choice picks what the
                  footer's primary does; writing the requirements yourself is the link under it. -->
@@ -199,22 +206,28 @@
                                             Command="{Binding CloseCommand}" />
                                 </Grid>
                                 <TextBlock Classes="muted" TextWrapping="Wrap"
-                                           Text="Say what you want changed. The agent plans a short task list, builds each task, runs your build and test checks and fixes failures (up to 3 times), then commits and pushes. Changes are applied without a review step." />
+                                           Text="Say what you want changed. The agent plans a short task list, builds each task, runs your build and test checks and fixes failures (up to 3 times), then commits and pushes. Changes are applied without a review step. Bigger changes become a spec for you to review first." />
                                 <TextBox Text="{Binding Prompt}"
                                          AcceptsReturn="True"
                                          TextWrapping="Wrap"
                                          MinHeight="100"
-                                         IsEnabled="{Binding CanEditPrompt}"
                                          AutomationProperties.Name="Quick prompt"
                                          Watermark="e.g. Add a --verbose flag that prints each file as it's converted." />
                                 <CheckBox Content="Push when the checks pass" IsChecked="{Binding PushWhenDone}"
-                                          IsEnabled="{Binding CanEditPrompt}" />
+                                          IsEnabled="{Binding CanChangeOptions}" />
                                 <ui:InfoBar Severity="Informational" IsClosable="False" Message="{Binding BlockedReason}"
                                             IsOpen="{Binding BlockedReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Classes="accent" Content="Plan, build, test and push" Command="{Binding StartCommand}" />
                                     <Button Content="Stop" Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}" />
                                     <Button Content="Start over" Command="{Binding ResetCommand}" IsVisible="{Binding IsFinished}" />
+                                </StackPanel>
+
+                                <!-- R7.1: the prompt being worked on; the box above is free for the next one. -->
+                                <StackPanel Spacing="2" IsVisible="{Binding HasRunPrompt}">
+                                    <TextBlock Classes="muted" Text="Working on" />
+                                    <TextBlock Text="{Binding RunPrompt}" TextWrapping="Wrap"
+                                               AutomationProperties.Name="Working on" />
                                 </StackPanel>
 
                                 <StackPanel Spacing="6" IsVisible="{Binding IsRunning}">

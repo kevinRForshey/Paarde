@@ -125,6 +125,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             quickRun.PropertyChanged += (_, e) => OnQuickRunChanged(quickRun, e.PropertyName);
             quickRun.Finished += (_, _) => OnNavigatedTo(this);
+            quickRun.HandedOff += (_, handoff) => OnQuickRunHandedOff(handoff);
         }
 
         _approvalChecks = approvalChecks;
