@@ -35,6 +35,14 @@
             <InfoBar Severity="Warning" IsClosable="False" Title="Project review policy problem"
                      Message="{x:Bind ViewModel.ReviewPolicyProblem, Mode=OneWay}"
                      IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.ReviewPolicyProblem), Mode=OneWay}" />
+            <!-- specs/quick-run R7.4: why a quick prompt became a spec. -->
+            <InfoBar Severity="Informational" IsClosable="False" Title="Moved to the spec flow"
+                     Message="{x:Bind ViewModel.HandoffNote, Mode=OneWay}"
+                     IsOpen="{x:Bind ViewModel.HasHandoffNote, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button Content="Got it" Command="{x:Bind ViewModel.DismissHandoffNoteCommand}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
 
             <!-- Describe a feature: the agent drafts the spec. -->
             <Border Style="{StaticResource FlowCardStyle}"
@@ -101,17 +109,16 @@
                         <Button Grid.Column="1" Content="Back to specs" Command="{x:Bind ViewModel.QuickRun.CloseCommand}" />
                     </Grid>
                     <TextBlock TextWrapping="Wrap" Opacity="0.8"
-                               Text="Say what you want changed. The agent plans a short task list, builds each task, runs your build and test checks and fixes failures (up to 3 times), then commits and pushes. Changes are applied without a review step." />
+                               Text="Say what you want changed. The agent plans a short task list, builds each task, runs your build and test checks and fixes failures (up to 3 times), then commits and pushes. Changes are applied without a review step. Bigger changes become a spec for you to review first." />
                     <TextBox Text="{x:Bind ViewModel.QuickRun.Prompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
                              MinHeight="100"
-                             IsEnabled="{x:Bind ViewModel.QuickRun.CanEditPrompt, Mode=OneWay, FallbackValue=False}"
                              AutomationProperties.Name="Quick prompt"
                              PlaceholderText="e.g. Add a --verbose flag that prints each file as it's converted." />
                     <CheckBox Content="Push when the checks pass"
                               IsChecked="{x:Bind ViewModel.QuickRun.PushWhenDone, Mode=TwoWay, FallbackValue=True}"
-                              IsEnabled="{x:Bind ViewModel.QuickRun.CanEditPrompt, Mode=OneWay, FallbackValue=False}" />
+                              IsEnabled="{x:Bind ViewModel.QuickRun.CanChangeOptions, Mode=OneWay, FallbackValue=False}" />
                     <InfoBar Severity="Informational" IsClosable="False"
                              Message="{x:Bind ViewModel.QuickRun.BlockedReason, Mode=OneWay}"
                              IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.QuickRun.BlockedReason), Mode=OneWay, FallbackValue=False}" />
@@ -124,6 +131,13 @@
                                 Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.QuickRun.IsFinished), Mode=OneWay, FallbackValue=Collapsed}" />
                     </StackPanel>
 
+                    <!-- specs/quick-run R7.1: the prompt being worked on; the box above is free for the next one. -->
+                    <StackPanel Spacing="2"
+                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.QuickRun.HasRunPrompt), Mode=OneWay, FallbackValue=Collapsed}">
+                        <TextBlock Text="Working on" Opacity="0.8" />
+                        <TextBlock Text="{x:Bind ViewModel.QuickRun.RunPrompt, Mode=OneWay}" TextWrapping="Wrap"
+                                   AutomationProperties.Name="Working on" />
+                    </StackPanel>
                     <TextBlock Text="{x:Bind ViewModel.QuickRun.StatusText, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"
                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.QuickRun.StatusText), Mode=OneWay, FallbackValue=Collapsed}" />
                     <ProgressBar IsIndeterminate="True"

@@ -25,3 +25,13 @@ Implements `requirements.md` using `design.md`.
 - [ ] T7 WinUI card on the Spec step (parity with Avalonia). _(R1.1, R1.2)_
       Card and buttons added 2026-12-11 in `Paarde.WinUI/Views/SpecStepView.xaml`. Still to do:
       build `Paarde.Windows.slnx` and run `Paarde.WinUI.UiTests` on Windows, then tick.
+- [x] T8 `RunPrompt` on `QuickRunViewModel`: Start moves the prompt out of the box; the box is always
+      editable; the card shows "Working on". _(R7.1)_
+      Done 2026-12-12: `RunPrompt`/`HasRunPrompt`, `CanChangeOptions` replaces `CanEditPrompt`; tests `Start_MovesThePromptOutOfTheBox`, `WhileRunning_TheBoxTakesTheNextPrompt`.
+- [x] T9 Hand-off: long prompts → full spec (requirements drafted); plans over `MaxQuickTasks` → an
+      unapproved quick spec opened on its Tasks phase. `QuickSpec.Save(…, approved)`,
+      `SpecPrompts.QuickRunTasks`, `QuickRunViewModel.HandedOff`, handled by `SpecStepViewModel`.
+      Tests. _(R7.2–R7.4)_
+      Done 2026-12-12: `QuickRunStage.HandedOff`, `QuickRunHandoff`, `SpecStepViewModel.TakeOverAsync` and `HandoffNote`; 3 QuickRun tests and 2 Spec step tests.
+- [x] T10 Avalonia and WinUI card: "Working on" line, prompt box always enabled. _(R7.1)_
+      Done 2026-12-12: both cards and the hand-off InfoBar; render checkpoint "Spec step, quick card working". WinUI not built here (Linux).

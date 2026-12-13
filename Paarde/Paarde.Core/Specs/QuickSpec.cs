@@ -9,21 +9,29 @@ public static class QuickSpec
 {
     // Writes specs/<name>/tasks.md and a spec.json that marks the spec Quick with its task list
     // approved, so the gate lets it be built (and the Spec step shows it as approved, not draft).
-    public static SpecFolder Save(string tasksPath, string tasksText)
+    // R7.3: unapproved, it's a draft quick spec the user reviews on the Spec step first.
+    public static SpecFolder Save(string tasksPath, string tasksText, bool approved = true)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(tasksPath))!;
         Directory.CreateDirectory(folder);
         File.WriteAllText(tasksPath, tasksText);
 
         var status = new SpecStatus { Kind = SpecKind.Quick };
-        status.SetApproval(SpecPhase.Tasks, new PhaseApproval(DateTimeOffset.Now, SpecContentHash.ComputeFor(SpecPhase.Tasks, tasksText)));
+        if (approved)
+        {
+            status.SetApproval(SpecPhase.Tasks, new PhaseApproval(DateTimeOffset.Now, SpecContentHash.ComputeFor(SpecPhase.Tasks, tasksText)));
+        }
+
         SpecStatusFile.Write(folder, status);
         return SpecFolder.ForFolder(folder, tasksPath: tasksPath);
     }
 
     // The open tasks in tasks.md, in document order, with their IDs.
-    public static IReadOnlyList<BuildTask> OpenTasks(string tasksPath) =>
-        SpecBuildContext.TasksOf(SpecParser.Parse(File.ReadAllText(tasksPath)));
+    public static IReadOnlyList<BuildTask> OpenTasks(string tasksPath) => OpenTasksIn(File.ReadAllText(tasksPath));
+
+    // The open tasks in a task list's text, before it's saved.
+    public static IReadOnlyList<BuildTask> OpenTasksIn(string tasksText) =>
+        SpecBuildContext.TasksOf(SpecParser.Parse(tasksText));
 
     // Ticks the open task with this ID (and its sub-items) and saves tasks.md. False when there's no
     // open task with that ID, so the caller can stop instead of building the same task again.

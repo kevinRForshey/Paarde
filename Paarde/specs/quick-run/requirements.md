@@ -62,3 +62,18 @@ too much.
 - **R6.2** Stop cancels the current agent run or check and ends the run. The log says which files were
   already changed.
 - **R6.3** A failure shows its reason on the card. "Start over" clears a finished run.
+
+### R7 — An empty prompt, and bigger work goes through the spec flow
+
+- **R7.1** The card's prompt box is empty and editable whenever no prompt is waiting in it. Starting
+  a run moves the prompt out of the box into a "Working on" line above the run's progress, so the box
+  is empty again (and can be typed into) while the run goes on and after it ends.
+- **R7.2** A prompt longer than the Task list limit of the planning suggestion (`PlanningSuggester`,
+  over 60 words) is not run unattended. It becomes a new full spec whose requirements the agent
+  drafts, opened on the Spec step for review, as if "Full spec" had been chosen.
+- **R7.3** The quick plan asks for as few tasks as the change needs. When the plan has more than
+  `QuickRunViewModel.MaxQuickTasks` (6) open tasks, nothing is built: the plan is saved as a quick spec
+  whose task list is not approved, and it opens on the Spec step's Tasks phase for review. Approving
+  it and building is then the normal spec-driven flow.
+- **R7.4** Either hand-off says why on the card's log and in the Spec step's help line, and changes
+  no file outside the new spec.

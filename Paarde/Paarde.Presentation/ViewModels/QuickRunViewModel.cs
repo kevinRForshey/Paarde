@@ -12,6 +12,7 @@ using Paarde.Core.Specs;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels.Planning;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -27,10 +28,17 @@ public enum QuickRunStage
     Done,
     Failed,
     Cancelled,
+
+    // R7.2, R7.3: the work was too big for a quick run and went to the spec-driven flow.
+    HandedOff,
 }
 
 // One line of the Quick run's progress list ("✓ Built #2: Add the parser (3 files)").
 public sealed record QuickRunLogEntry(string Glyph, string Text);
+
+// specs/quick-run R7.2, R7.3: a prompt the quick run passed to the spec-driven flow. TasksPath is the
+// unapproved plan it wrote (R7.3), or null when the prompt itself was too long to plan (R7.2).
+public sealed record QuickRunHandoff(string Prompt, string? TasksPath, string Reason);
 
 // specs/quick-run: one prompt in, committed and pushed code out. The agent plans a short task list
 // (a quick spec), builds it one task per run exactly like the Build step, then the configured
@@ -41,6 +49,9 @@ public sealed partial class QuickRunViewModel : ObservableObject
 {
     // R4.3: how many times failing checks go back to the agent before the run stops.
     public const int MaxFixAttempts = 3;
+
+    // R7.3: a plan with more open tasks than this is reviewed on the Spec step instead of built.
+    public const int MaxQuickTasks = 6;
 
     private readonly IFlowCoordinator _coordinator;
     private readonly IQuickRunAgent _agent;
@@ -53,16 +64,23 @@ public sealed partial class QuickRunViewModel : ObservableObject
     private readonly ILogger<QuickRunViewModel> _logger;
     private CancellationTokenSource? _cancellation;
 
+    // R7.1: the box the user types into. Starting a run moves its text to RunPrompt, so the box is
+    // empty (and editable) while the run goes on.
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     private string prompt = string.Empty;
+
+    // The prompt the current or last run is working on ("Working on" on the card).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRunPrompt))]
+    private string? runPrompt;
 
     // R5.4: commit always happens when the checks pass; pushing can be turned off.
     [ObservableProperty]
     private bool pushWhenDone = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRunning), nameof(IsFinished), nameof(CanEditPrompt))]
+    [NotifyPropertyChangedFor(nameof(IsRunning), nameof(IsFinished), nameof(CanChangeOptions))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(CancelCommand))]
     private QuickRunStage stage;
 
@@ -143,9 +161,13 @@ public sealed partial class QuickRunViewModel : ObservableObject
     public bool IsRunning => Stage is QuickRunStage.Planning or QuickRunStage.Building or QuickRunStage.Testing
         or QuickRunStage.Fixing or QuickRunStage.Committing or QuickRunStage.Pushing;
 
-    public bool IsFinished => Stage is QuickRunStage.Done or QuickRunStage.Failed or QuickRunStage.Cancelled;
+    public bool IsFinished => Stage is QuickRunStage.Done or QuickRunStage.Failed or QuickRunStage.Cancelled or QuickRunStage.HandedOff;
 
-    public bool CanEditPrompt => !IsRunning;
+    public bool HasRunPrompt => !string.IsNullOrEmpty(RunPrompt);
+
+    // Options such as "Push when the checks pass" are read when the run starts, so they lock while it
+    // runs. The prompt box doesn't (R7.1).
+    public bool CanChangeOptions => !IsRunning;
 
     public bool HasError => !string.IsNullOrEmpty(ErrorText);
 
@@ -167,6 +189,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
         QuickRunStage.Done => StatusText,
         QuickRunStage.Failed => "The quick run stopped.",
         QuickRunStage.Cancelled => "The quick run was stopped.",
+        QuickRunStage.HandedOff => StatusText,
         _ => "Say what you want changed.",
     };
 
@@ -177,6 +200,10 @@ public sealed partial class QuickRunViewModel : ObservableObject
     // Raised when a run ends, however it ended, so the Spec step can refresh its spec list.
     public event EventHandler? Finished;
 
+    // R7.2, R7.3: raised instead of Finished when the work goes to the spec-driven flow; the Spec
+    // step opens the new spec.
+    public event EventHandler<QuickRunHandoff>? HandedOff;
+
     // The whole run, for tests to await.
     internal Task Completion { get; private set; } = Task.CompletedTask;
 
@@ -185,7 +212,23 @@ public sealed partial class QuickRunViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanStart))]
     private Task StartAsync()
     {
-        Completion = RunAsync();
+        var text = Prompt.Trim();
+        RunPrompt = text;
+        Prompt = string.Empty;
+        Log.Clear();
+        ErrorText = null;
+        TasksPath = null;
+
+        // R7.2: the same limit the planning suggestion uses for a task list; longer prompts get a
+        // full spec instead of an unattended run.
+        if (PlanningSuggester.Suggest(text, justDoItAvailable: false) == PlanningLevel.FullSpec)
+        {
+            HandOff(new QuickRunHandoff(text, null,
+                $"That's more than {PlanningSuggester.TaskListMaxWords} words, so it's planned as a full spec: the agent is drafting its requirements for you to review."));
+            return Task.CompletedTask;
+        }
+
+        Completion = RunAsync(text);
         return Completion;
     }
 
@@ -208,6 +251,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
         }
 
         Prompt = string.Empty;
+        RunPrompt = null;
         Log.Clear();
         ErrorText = null;
         StatusText = string.Empty;
@@ -215,20 +259,18 @@ public sealed partial class QuickRunViewModel : ObservableObject
         Stage = QuickRunStage.Idle;
     }
 
-    private async Task RunAsync()
+    private async Task RunAsync(string text)
     {
         var folder = _coordinator.WorkingDirectoryPath;
         _cancellation = new CancellationTokenSource();
         var token = _cancellation.Token;
         var applied = new HashSet<string>(StringComparer.Ordinal);
         var built = new List<string>();
-        Log.Clear();
-        ErrorText = null;
-        TasksPath = null;
+        QuickRunHandoff? handoff = null;
 
         try
         {
-            var tasksPath = await PlanAsync(folder, token);
+            var tasksPath = await PlanAsync(folder, text, token);
             TasksPath = tasksPath;
             await BuildAllAsync(folder, tasksPath, applied, built, token);
             await TestAndFixAsync(folder, tasksPath, applied, token);
@@ -242,6 +284,10 @@ public sealed partial class QuickRunViewModel : ObservableObject
             Add("■", applied.Count == 0
                 ? "Stopped. No files were changed."
                 : $"Stopped. {applied.Count} file(s) were already changed; they're on the Git step if you want to keep or undo them.");
+        }
+        catch (QuickRunHandoffException ex)
+        {
+            handoff = ex.Handoff;
         }
         catch (QuickRunException ex)
         {
@@ -258,26 +304,44 @@ public sealed partial class QuickRunViewModel : ObservableObject
         {
             _cancellation.Dispose();
             _cancellation = null;
-            Finished?.Invoke(this, EventArgs.Empty);
+            if (handoff is null)
+            {
+                Finished?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        if (handoff is not null)
+        {
+            HandOff(handoff);
         }
     }
 
-    // R2: the agent writes specs/<name>/tasks.md; it's saved as an approved quick spec.
-    private async Task<string> PlanAsync(string folder, CancellationToken token)
+    // R2: the agent writes specs/<name>/tasks.md; it's saved as an approved quick spec. R7.3: a plan
+    // over MaxQuickTasks is saved unapproved and handed to the Spec step instead.
+    private async Task<string> PlanAsync(string folder, string text, CancellationToken token)
     {
         Begin(QuickRunStage.Planning, "Planning the work…");
-        var target = SpecScaffold.NewSpecPath(folder, Prompt);
+        var target = SpecScaffold.NewSpecPath(folder, text);
         var relative = Path.GetRelativePath(folder, target).Replace('\\', '/');
-        var result = await RunAgentAsync(SpecPrompts.QuickTasks(Prompt, relative), folder, RunKind.SpecDraft, "Plan the work", token);
-        var text = SpecDraftRunner.PickDraft(result.Files, folder, target)
+        var result = await RunAgentAsync(SpecPrompts.QuickRunTasks(text, relative, MaxQuickTasks), folder, RunKind.SpecDraft, "Plan the work", token);
+        var plan = SpecDraftRunner.PickDraft(result.Files, folder, target)
             ?? throw new QuickRunException("The agent didn't write a plan. Try rewording the prompt.");
 
-        QuickSpec.Save(target, text);
-        var tasks = QuickSpec.OpenTasks(target);
+        var tasks = QuickSpec.OpenTasksIn(plan);
         if (tasks.Count == 0)
         {
+            QuickSpec.Save(target, plan);
             throw new QuickRunException($"The plan in {relative} has no tasks to build.");
         }
+
+        if (tasks.Count > MaxQuickTasks)
+        {
+            QuickSpec.Save(target, plan, approved: false);
+            throw new QuickRunHandoffException(new QuickRunHandoff(text, target,
+                $"The plan has {tasks.Count} tasks, more than a quick run builds unattended ({MaxQuickTasks}). Review the plan in {relative}, approve it, then build it step by step."));
+        }
+
+        QuickSpec.Save(target, plan);
 
         Add("✓", $"Planned {tasks.Count} task(s) in {relative}.");
         return target;
@@ -525,7 +589,21 @@ public sealed partial class QuickRunViewModel : ObservableObject
 
     private void Add(string glyph, string text) => Log.Add(new QuickRunLogEntry(glyph, text));
 
+    // R7.4: says why on the card's log, then lets the Spec step take over.
+    private void HandOff(QuickRunHandoff handoff)
+    {
+        Add("→", handoff.Reason);
+        Stage = QuickRunStage.HandedOff;
+        StatusText = handoff.TasksPath is null ? "Moved to a full spec." : "Moved to the spec flow for review.";
+        HandedOff?.Invoke(this, handoff);
+    }
+
     partial void OnStageChanged(QuickRunStage value) => OnPropertyChanged(nameof(BlockedReason));
 
     private sealed class QuickRunException(string message) : Exception(message);
+
+    private sealed class QuickRunHandoffException(QuickRunHandoff handoff) : Exception(handoff.Reason)
+    {
+        public QuickRunHandoff Handoff { get; } = handoff;
+    }
 }
