@@ -104,6 +104,12 @@ counts not dropping. Phases A–E are Avalonia. WinUI is the W* follow-ups.
       `IsLocked`. The Tasks card shows the same in-place Markdown editor as the other phases, and the old
       "Edit tasks" button (it went to the ToDo page, whose source view is read-only) is now "Open in task
       editor" under ⋯._
+- [x] T24b Requirement coverage on the Tasks card is one quiet line, not a warning banner listing
+      every uncovered ID; the IDs are behind "Show the gaps", and a task list with no tasks shows no
+      coverage at all. _(R9.7)_
+      _2026-12-14: Done. `SpecPhaseViewModel.CoverageText` is "Tasks cover N of M requirements.";
+      `CoverageDetails` / `ToggleCoverageDetailsCommand` hold the gaps. The approve-with-gaps dialog
+      still lists them (`CoverageSummary`). Avalonia only: WinUI's Tasks card doesn't show coverage._
 
 ## Phase F — Verify
 

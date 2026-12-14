@@ -215,6 +215,9 @@ From reading the code and rendering every flow page headlessly (`PAARDE_RENDER_S
   with the same Edit / Save / Cancel as Requirements and Design. A phase locked behind an
   unapproved earlier phase can still be written or edited by hand. The lock only holds back
   drafting with the agent and approving. The separate task editor stays in the phase's ⋯ menu.
+- **R9.7** Requirement coverage never stands between the user and the spec. The Tasks card shows it
+  as one quiet line, the uncovered IDs one click away, and shows nothing when the list has no tasks
+  yet. Approving tasks with gaps still asks first.
 
 ## Non-functional requirements
 

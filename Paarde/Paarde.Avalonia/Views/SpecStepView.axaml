@@ -506,10 +506,22 @@
                                                 </StackPanel.IsVisible>
                                                 <TextBlock Text="{Binding ProgressText}" FontSize="16"
                                                            IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                                <TextBlock Text="{Binding CoverageText}" Classes="muted"
-                                                           IsVisible="{Binding !HasCoverageGaps}" />
-                                                <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding HasCoverageGaps}"
-                                                            Title="Coverage" Message="{Binding CoverageText}" />
+                                                <!-- specs/ease-of-use R9.7: coverage is a quiet line, the gaps one click away. -->
+                                                <StackPanel Orientation="Horizontal" Spacing="8"
+                                                            IsVisible="{Binding CoverageText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                    <TextBlock Text="{Binding CoverageText}" Classes="muted" VerticalAlignment="Center" />
+                                                    <Button Content="{Binding CoverageToggleText}" Classes="link" VerticalAlignment="Center"
+                                                            Command="{Binding ToggleCoverageDetailsCommand}"
+                                                            IsVisible="{Binding HasCoverageGaps}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding CoverageDetails}" Classes="muted" TextWrapping="Wrap">
+                                                    <TextBlock.IsVisible>
+                                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                            <Binding Path="ShowCoverageDetails" />
+                                                            <Binding Path="HasCoverageGaps" />
+                                                        </MultiBinding>
+                                                    </TextBlock.IsVisible>
+                                                </TextBlock>
                                                 <TextBlock IsVisible="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).IsReworking}"
                                                            TextWrapping="Wrap"
                                                            Text="The highlighted tasks are still open. Edit them so they say what you really want, then build again." />

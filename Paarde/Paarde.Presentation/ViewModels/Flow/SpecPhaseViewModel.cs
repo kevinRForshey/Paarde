@@ -101,8 +101,22 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     [ObservableProperty]
     private string editText = string.Empty;
 
+    // specs/ease-of-use R9.7: one quiet line ("Tasks cover 3 of 8 requirements"); which ones are
+    // missing sits behind a "Show the gaps" expander (CoverageDetails), never a warning banner.
     [ObservableProperty]
     private string? coverageText;
+
+    [ObservableProperty]
+    private string? coverageDetails;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CoverageToggleText))]
+    private bool showCoverageDetails;
+
+    public string CoverageToggleText => ShowCoverageDetails ? "Hide the gaps" : "Show the gaps";
+
+    [RelayCommand]
+    private void ToggleCoverageDetails() => ShowCoverageDetails = !ShowCoverageDetails;
 
     [ObservableProperty]
     private bool hasCoverageGaps;
@@ -304,9 +318,11 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
         UncoveredRequirements.Clear();
         UnknownReferences.Clear();
-        if (report is null || report.RequirementCount == 0 && report.UnknownReferences.Count == 0)
+        // R9.7: a list with no tasks yet has nothing to measure; "0 of 52 covered" only gets in the way.
+        if (report is null || leaves.Count == 0 || report.RequirementCount == 0 && report.UnknownReferences.Count == 0)
         {
             CoverageText = null;
+            CoverageDetails = null;
             HasCoverageGaps = false;
             return;
         }
@@ -322,7 +338,26 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         }
 
         HasCoverageGaps = report.HasGaps;
-        CoverageText = CoverageSummary(report);
+        CoverageText = report.RequirementCount == 0
+            ? null
+            : $"Tasks cover {report.Covered.Count} of {report.RequirementCount} requirements.";
+        CoverageDetails = report.HasGaps ? GapDetails(report) : null;
+    }
+
+    private static string GapDetails(TraceabilityReport report)
+    {
+        var parts = new List<string>();
+        if (report.Uncovered.Count > 0)
+        {
+            parts.Add($"No task yet for: {string.Join(", ", report.Uncovered)}.");
+        }
+
+        if (report.UnknownReferences.Count > 0)
+        {
+            parts.Add($"Tasks refer to requirements that don't exist: {string.Join(", ", report.UnknownReferences.Select(u => u.Reference).Distinct())}.");
+        }
+
+        return string.Join(" ", parts);
     }
 
     internal static string CoverageSummary(TraceabilityReport report)

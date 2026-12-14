@@ -172,7 +172,8 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.True(t2.HasReferences);
         Assert.Equal("R1.2 R9", t2.ReferencesText);
         Assert.True(tasks.HasCoverageGaps);
-        Assert.Equal("2 of 2 requirements covered. Unknown references: R9.", tasks.CoverageText);
+        Assert.Equal("Tasks cover 2 of 2 requirements.", tasks.CoverageText);
+        Assert.Equal("Tasks refer to requirements that don't exist: R9.", tasks.CoverageDetails);
         Assert.Empty(tasks.UncoveredRequirements);
         Assert.Equal(["R9 (in “T2 Add _(R1.2, R9)_”)"], tasks.UnknownReferences);
 
@@ -180,6 +181,19 @@ public class SpecWorkspaceViewModelTests : IDisposable
 
         Assert.True(tasks.Checklist.Single(r => r.Title.StartsWith("T2")).IsHighlighted);
         Assert.True(await ws.ApproveAsync(SpecPhase.Tasks) is false);
+    }
+
+    // specs/ease-of-use R9.7: no tasks yet, so no "0 of N covered" in the way.
+    [Fact]
+    public void TaskListWithoutTasksShowsNoCoverage()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Tasks, "Just a note, no tasks yet.\n");
+        using var ws = Open();
+
+        Assert.Null(ws[SpecPhase.Tasks].CoverageText);
+        Assert.Null(ws[SpecPhase.Tasks].CoverageDetails);
+        Assert.False(ws[SpecPhase.Tasks].HasCoverageGaps);
     }
 
     [Fact]

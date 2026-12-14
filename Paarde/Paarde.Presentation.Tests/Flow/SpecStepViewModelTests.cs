@@ -496,7 +496,7 @@ public class SpecStepViewModelTests : IDisposable
         h.Sut.NextPhaseCommand.Execute(null);
 
         Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
-        Assert.Equal("1 of 2 requirements covered. Not covered: R1.2.", h.Sut.FlowHelp);
+        Assert.Equal("Tasks cover 1 of 2 requirements.", h.Sut.FlowHelp);
 
         _dialog.ConfirmResultQueue.Enqueue(false);
         await ApproveSelectedAsync(h);
