@@ -193,10 +193,9 @@ public partial class PromptViewModel : ObservableRecipient
     // a run finishes and clears it in the same moment the user clicks Cancel.
     private CancellationTokenSource? _runCancellationTokenSource;
 
-    // Cancels independently of _runCancellationTokenSource so RunPromptAsync's catch block
-    // can tell *why* the run stopped - checking which of the two sources actually requested
-    // cancellation - rather than guessing from a single shared token.
-    private CancellationTokenSource? _timeoutCancellationTokenSource;
+    // The run's idle timeout and hard cap, kept apart from _runCancellationTokenSource so
+    // RunPromptAsync's catch block can tell a timeout from a user-initiated cancel.
+    private RunWatchdog? _watchdog;
 
     // Ticks ElapsedTimeDisplay once a second while a run is in progress.
     private IUiTimer? _elapsedTimer;
@@ -478,7 +477,7 @@ public partial class PromptViewModel : ObservableRecipient
         StatusSeverity = NotificationSeverity.Informational;
 
         _runCancellationTokenSource = new CancellationTokenSource();
-        _timeoutCancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
+        var watchdog = _watchdog = new RunWatchdog(TimeSpan.FromSeconds(TimeoutSeconds), _runCancellationTokenSource.Token);
         CancelPromptCommand.NotifyCanExecuteChanged();
 
         _runStopwatch = Stopwatch.StartNew();
@@ -486,9 +485,6 @@ public partial class PromptViewModel : ObservableRecipient
         var runStopwatch = _runStopwatch;
         _elapsedTimer = _uiDispatcher.CreateTimer(TimeSpan.FromSeconds(1), () => ElapsedTimeDisplay = $"{(int)runStopwatch.Elapsed.TotalSeconds}s");
         _elapsedTimer.Start();
-
-        using var linkedCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(
-            _runCancellationTokenSource.Token, _timeoutCancellationTokenSource.Token);
 
         try
         {
@@ -500,6 +496,7 @@ public partial class PromptViewModel : ObservableRecipient
             // responses); the authoritative parse happens once, below, against the complete output.
             void OnTextDelta(string text)
             {
+                watchdog.Progress();
                 if (_output.Append(text))
                 {
                     _uiDispatcher.Post(FlushPendingOutput);
@@ -508,14 +505,20 @@ public partial class PromptViewModel : ObservableRecipient
 
             // Fires once per completed read-only tool call, on the same
             // background thread as OnTextDelta above - same UI-thread marshaling requirement.
-            void OnToolActivity(string description) => _uiDispatcher.Post(() => ToolActivityLog.Add(description));
+            void OnToolActivity(string description)
+            {
+                watchdog.Progress();
+                _uiDispatcher.Post(() => ToolActivityLog.Add(description));
+            }
 
             // Both this attempt and its retry below are the same logical turn, so they
             // resume from the same prior session (if any) rather than the retry starting its own.
-            var resumeSessionId = ContinuePreviousConversation ? _lastSessionId : null;
+            // A spec draft never resumes: it is self-contained, and an earlier Build conversation
+            // would only make it slower.
+            var resumeSessionId = ContinuePreviousConversation && _runKind != RunKind.SpecDraft ? _lastSessionId : null;
 
             IsSignInProblem = false;
-            var result = await _llmRunner.RunPromptAsync(fullPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, linkedCancellationTokenSource.Token);
+            var result = await _llmRunner.RunPromptAsync(fullPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, watchdog.Token);
             StructuredParseResult? parseResult = null;
 
             if (result.Success)
@@ -530,8 +533,9 @@ public partial class PromptViewModel : ObservableRecipient
                 {
                     var retryPrompt = PromptComposer.RetryPrompt(fullPrompt, parseResult.ValidationError);
                     _output.StartRetry();
+                    watchdog.Progress();
 
-                    var retryResult = await _llmRunner.RunPromptAsync(retryPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, linkedCancellationTokenSource.Token);
+                    var retryResult = await _llmRunner.RunPromptAsync(retryPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, watchdog.Token);
 
                     if (retryResult.Success)
                     {
@@ -542,9 +546,13 @@ public partial class PromptViewModel : ObservableRecipient
             }
 
             // Captured regardless of ContinuePreviousConversation, so checking the box
-            // right after this run (to continue it) has a session id ready to resume from.
-            _lastSessionId = result.SessionId ?? _lastSessionId;
-            HasPreviousSession = _lastSessionId is not null;
+            // right after this run (to continue it) has a session id ready to resume from. A spec
+            // draft's session isn't kept: continuing it from the Prompt page would make no sense.
+            if (_runKind != RunKind.SpecDraft)
+            {
+                _lastSessionId = result.SessionId ?? _lastSessionId;
+                HasPreviousSession = _lastSessionId is not null;
+            }
 
             _output.Discard();
             CliOutput = result.Success || string.IsNullOrWhiteSpace(result.ErrorMessage)
@@ -590,12 +598,20 @@ public partial class PromptViewModel : ObservableRecipient
         }
         catch (OperationCanceledException)
         {
-            // Both sources funnel into the same linked token, so the only way to tell a timeout
-            // apart from a user-initiated cancel is which underlying source actually
-            // requested it.
-            StatusMessage = _timeoutCancellationTokenSource.IsCancellationRequested
-                ? string.Format("Prompt_RunTimedOut".Resolve(), TimeoutSeconds)
-                : "Prompt_RunCancelled".Resolve();
+            // The user's cancel and both time limits funnel into the same token, so the
+            // watchdog says which one fired.
+            if (watchdog.TimedOut)
+            {
+                var limitSeconds = watchdog.HitCap ? TimeoutSeconds * RunWatchdog.MaxRunMultiplier : TimeoutSeconds;
+                StatusMessage = string.Format((watchdog.HitCap ? "Prompt_RunHitCap" : "Prompt_RunTimedOut").Resolve(), limitSeconds);
+                _logger.LogWarning("A {Kind} run was stopped after {ElapsedSeconds:0}s: {Reason} ({LimitSeconds}s).",
+                    _runKind, runStopwatch.Elapsed.TotalSeconds, watchdog.HitCap ? "overall limit reached" : "no output from the agent", limitSeconds);
+            }
+            else
+            {
+                StatusMessage = "Prompt_RunCancelled".Resolve();
+            }
+
             StatusSeverity = NotificationSeverity.Warning;
         }
         catch (Exception ex)
@@ -614,8 +630,12 @@ public partial class PromptViewModel : ObservableRecipient
             IsRunning = false;
             _runCancellationTokenSource?.Dispose();
             _runCancellationTokenSource = null;
-            _timeoutCancellationTokenSource?.Dispose();
-            _timeoutCancellationTokenSource = null;
+            _watchdog?.Dispose();
+            _watchdog = null;
+
+            // A launch request's kind applies to the run it launched, not to whatever the user
+            // types and sends next.
+            _runKind = RunKind.Build;
             _elapsedTimer?.Stop();
             _elapsedTimer = null;
             _runStopwatch = null;
@@ -645,8 +665,17 @@ public partial class PromptViewModel : ObservableRecipient
     private void CancelPrompt() => _runCancellationTokenSource?.Cancel();
 
     // The exact string a run sends - shared with the live token estimate.
-    private Task<string> BuildFullPromptAsync() =>
-        _composer.BuildAsync(PromptText, WorkingDirectoryPath, SelectedPreset, SelectedDepth, AttachedPaths);
+    // A spec draft leaves out the Prompt page's preset, depth and attached files (they're for Build
+    // runs and only made drafts slower) and asks for the document without a tutorial walkthrough.
+    private Task<string> BuildFullPromptAsync() => _runKind == RunKind.SpecDraft
+        ? _composer.BuildAsync(PromptText + SpecDraftResponseNote, WorkingDirectoryPath, PromptPreset.General, TutorialDepth.Standard, [])
+        : _composer.BuildAsync(PromptText, WorkingDirectoryPath, SelectedPreset, SelectedDepth, AttachedPaths);
+
+    // Each "steps" snippet repeats part of the document, so a full walkthrough roughly doubles what
+    // the agent has to write. The spec pages only use the document itself.
+    internal const string SpecDraftResponseNote =
+        "\n\nThe app shows only the document from this run, not a tutorial. Keep \"tutorial\" to one or two " +
+        "sentences, leave \"steps\" out, and keep any edit's \"explanation\" to one sentence.";
 
     private bool CanRunPrompt() => !IsRunning && !string.IsNullOrWhiteSpace(PromptText);
 

@@ -298,7 +298,7 @@ public class PromptViewModelTests
         await sut.RunPromptCommand.ExecuteAsync(null);
 
         Assert.False(sut.IsRunning);
-        Assert.Equal("Timed out after 0 second(s). You can increase the timeout on the Settings page.", sut.StatusMessage);
+        Assert.Equal("Stopped: the agent sent nothing for 0 second(s). Raise \"Timeout (seconds)\" in the prompt options to wait longer.", sut.StatusMessage);
         Assert.Equal(NotificationSeverity.Warning, sut.StatusSeverity);
         Assert.True(_llmRunner.LastCancellationToken.IsCancellationRequested);
     }
@@ -1350,5 +1350,67 @@ public class PromptViewModelTests
         await sut.RunPromptCommand.ExecuteAsync(null);
 
         Assert.Equal(["T1"], _promptResultStore.CompletedTasks);
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_AgentKeepsStreamingPastTheTimeout_IsNotStopped()
+    {
+        var sut = CreateSut();
+        sut.PromptText = "Write a long design";
+        sut.TimeoutSeconds = 1;
+        _llmRunner.TextDeltasToEmit = ["a", "b", "c", "d"];
+        _llmRunner.DelayBeforeEachDelta = TimeSpan.FromMilliseconds(450);
+        _llmRunner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "answer", "answer": "done"}""" };
+
+        await sut.RunPromptCommand.ExecuteAsync(null);
+
+        Assert.Equal(NotificationSeverity.Success, sut.StatusSeverity);
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_SpecDraft_LeavesOutPresetDepthAttachmentsAndAsksForNoWalkthrough()
+    {
+        var sut = CreateSut();
+        sut.SelectedPreset = PromptPreset.Feature;
+        sut.SelectedDepth = TutorialDepth.Detailed;
+        var attached = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(attached, "ATTACHED-CONTENT");
+            sut.AttachedPaths.Add(attached);
+            sut.LoadLaunchRequest(new PromptLaunchRequest("Write the design", "/work", AutoRun: false, Kind: RunKind.SpecDraft));
+
+            await sut.RunPromptCommand.ExecuteAsync(null);
+
+            Assert.DoesNotContain(_promptTemplateProvider.GetPresetInstruction(PromptPreset.Feature), _llmRunner.LastPrompt);
+            Assert.DoesNotContain(_promptTemplateProvider.GetDepthInstruction(TutorialDepth.Detailed), _llmRunner.LastPrompt);
+            Assert.DoesNotContain("ATTACHED-CONTENT", _llmRunner.LastPrompt);
+            Assert.Contains(PromptViewModel.SpecDraftResponseNote, _llmRunner.LastPrompt);
+            Assert.Equal(RunKind.SpecDraft, _runSessionStore.LastRecordedKind);
+        }
+        finally
+        {
+            File.Delete(attached);
+        }
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_SpecDraft_NeitherResumesNorReplacesThePreviousSession()
+    {
+        var sut = CreateSut();
+        sut.PromptText = "First turn";
+        _llmRunner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "answer", "answer": "done"}""", SessionId = "session-1" };
+        await sut.RunPromptCommand.ExecuteAsync(null);
+        sut.ContinuePreviousConversation = true;
+
+        _llmRunner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "answer", "answer": "done"}""", SessionId = "draft-session" };
+        sut.LoadLaunchRequest(new PromptLaunchRequest("Write the design", sut.WorkingDirectoryPath, AutoRun: false, Kind: RunKind.SpecDraft));
+        await sut.RunPromptCommand.ExecuteAsync(null);
+        Assert.Null(_llmRunner.LastResumeSessionId);
+
+        sut.PromptText = "Follow-up turn";
+        await sut.RunPromptCommand.ExecuteAsync(null);
+        Assert.Equal("session-1", _llmRunner.LastResumeSessionId);
+        Assert.Equal(RunKind.Build, _runSessionStore.LastRecordedKind);
     }
 }
