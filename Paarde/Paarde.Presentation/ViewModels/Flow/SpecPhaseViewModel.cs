@@ -49,6 +49,9 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     public bool IsDocumentPhase => !IsTasks;
 
+    // R9.6: the Tasks phase's ⋯ menu also opens the checklist editor.
+    public System.Windows.Input.ICommand? OpenTaskEditorCommand => IsTasks ? _workspace.OpenTaskEditor : null;
+
     public ObservableCollection<SpecChecklistRow> Checklist { get; } = [];
 
     public ObservableCollection<string> UncoveredRequirements { get; } = [];
@@ -155,7 +158,9 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     public bool ShowDocument => !IsEditing && !IsMissing && !IsSkipped && !HasProposal;
 
-    public bool CanEdit => !IsEditing && !IsSkipped && !IsLocked && !IsMissing && !HasProposal && !_workspace.IsDrafting;
+    // specs/ease-of-use R9.6: editing by hand isn't held back by the phase lock; the lock is about
+    // drafting with the agent and approving, which build on the earlier phases.
+    public bool CanEdit => !IsEditing && !IsSkipped && !IsMissing && !HasProposal && !_workspace.IsDrafting;
 
     public bool HasProposal => ProposedText is not null;
 
@@ -454,7 +459,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     [RelayCommand]
     private void Edit()
     {
-        if (IsSkipped || IsLocked)
+        if (IsSkipped || IsMissing)
         {
             return;
         }
@@ -489,7 +494,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private void WriteFromTemplate()
     {
         DraftError = null;
-        if (!IsMissing || IsLocked || _workspace.IsDrafting)
+        if (!IsMissing || _workspace.IsDrafting)
         {
             return;
         }

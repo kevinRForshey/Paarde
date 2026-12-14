@@ -123,6 +123,23 @@ public class FlowPagesRenderTests(FlowRenderSession session)
         });
         narrow.Width = 1400;
 
+        // specs/ease-of-use T24a (R9.6): the locked Tasks phase still has Edit, and it opens the
+        // Markdown in place.
+        var tasksPhase = spec.Workspace!.SelectedPhase;
+        await Checkpoint("Spec step, editing locked tasks", () =>
+        {
+            Expect(tasksPhase.IsTasks && tasksPhase.IsLocked, "the Tasks phase, locked");
+            Expect(shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content as string == "Edit"), "an Edit button");
+            Expect(!shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content as string == "Edit tasks"), "no Edit tasks button");
+            tasksPhase.EditCommand.Execute(null);
+        }, () =>
+        {
+            var box = shell.GetVisualDescendants().OfType<TextBox>().SingleOrDefault(t => AutomationProperties.GetName(t) == "Tasks (Markdown)");
+            Expect(box is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, IsReadOnly: false } && box.Text?.Contains("- [") == true,
+                "an editable Tasks (Markdown) box with the task list");
+        });
+        tasksPhase.CancelEditCommand.Execute(null);
+
         // specs/clean-flow-ui T20 (R4.10): with review enforced, the quiz card sits beside the
         // document from 1200 px and above it below that.
         var window = (Window)shell.GetVisualRoot()!;
