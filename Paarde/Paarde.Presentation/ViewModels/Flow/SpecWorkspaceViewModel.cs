@@ -74,6 +74,9 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
 
     public SpecFolder Spec { get; }
 
+    // specs/ease-of-use R9.6: opens the task list in the checklist editor (the Spec step sets it).
+    public System.Windows.Input.ICommand? OpenTaskEditor { get; init; }
+
     public SpecStatus Status { get; private set; } = new();
 
     public GateResult Gate { get; private set; } = null!;

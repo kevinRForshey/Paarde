@@ -250,10 +250,53 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.Equal("# Mine\n", File.ReadAllText(Spec.RequirementsPath));
         Assert.True(changes >= 4);
 
-        ws[SpecPhase.Design].EditCommand.Execute(null);
-        Assert.False(ws[SpecPhase.Design].IsEditing);
-        ws[SpecPhase.Design].WriteFromTemplateCommand.Execute(null);
-        Assert.False(File.Exists(Spec.DesignPath));
+        // specs/ease-of-use R9.6: a locked phase can still be written by hand.
+        var design = ws[SpecPhase.Design];
+        Assert.True(design.IsLocked);
+        design.EditCommand.Execute(null);
+        Assert.False(design.IsEditing);
+        design.WriteFromTemplateCommand.Execute(null);
+        Assert.True(File.Exists(Spec.DesignPath));
+        Assert.True(design.IsEditing);
+    }
+
+    // specs/ease-of-use T24a (R9.6): the task list is edited in place as Markdown, even while it's
+    // locked behind unapproved requirements and design; drafting and approving stay locked.
+    [Fact]
+    public void LockedTasks_CanBeEditedByHand()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Design, Design);
+        Write(SpecPhase.Tasks, Tasks);
+        using var ws = Open();
+        var tasks = ws[SpecPhase.Tasks];
+
+        Assert.True(tasks.IsLocked);
+        Assert.False(tasks.CanApprove);
+        Assert.True(tasks.CanEdit);
+
+        tasks.EditCommand.Execute(null);
+        Assert.True(tasks.IsEditing);
+        Assert.Equal(Tasks, tasks.EditText);
+
+        tasks.EditText = Tasks + "- [ ] T3 Remove _(R1.2)_\n";
+        tasks.SaveEditCommand.Execute(null);
+
+        Assert.False(tasks.IsEditing);
+        Assert.Contains("T3 Remove", File.ReadAllText(Spec.TasksPath));
+        Assert.Contains(tasks.Checklist, r => r.Title.Contains("Remove"));
+        Assert.True(tasks.IsLocked);
+    }
+
+    // R9.6: the ⋯ menu's "Open in task editor" is only on the Tasks phase.
+    [Fact]
+    public void OpenTaskEditor_IsOnlyOnTheTasksPhase()
+    {
+        var command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { });
+        using var ws = new SpecWorkspaceViewModel(Spec, _dialog, _dispatcher, _watcher, () => Now) { OpenTaskEditor = command };
+
+        Assert.Same(command, ws[SpecPhase.Tasks].OpenTaskEditorCommand);
+        Assert.Null(ws[SpecPhase.Requirements].OpenTaskEditorCommand);
     }
 
     [Fact]

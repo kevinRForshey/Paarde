@@ -211,6 +211,10 @@ From reading the code and rendering every flow page headlessly (`PAARDE_RENDER_S
   It is never enabled when clicking it can't approve.
 - **R9.5** The Save step's not-a-repository state has one "Initialize a git repository" action
   (the footer). The page explains what that does and centres nothing in empty space.
+- **R9.6** Every phase, the task list included, can be edited by hand on the Spec step as Markdown,
+  with the same Edit / Save / Cancel as Requirements and Design. A phase locked behind an
+  unapproved earlier phase can still be written or edited by hand. The lock only holds back
+  drafting with the agent and approving. The separate task editor stays in the phase's ⋯ menu.
 
 ## Non-functional requirements
 

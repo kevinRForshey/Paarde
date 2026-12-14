@@ -287,6 +287,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             Drafter = _drafter,
             ApprovalChecks = _approvalChecks,
             ProjectFolder = string.IsNullOrWhiteSpace(project) ? null : project,
+            OpenTaskEditor = EditSpecCommand,
         };
         workspace.Changed += OnWorkspaceChanged;
         Workspace = workspace;

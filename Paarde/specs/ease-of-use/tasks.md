@@ -98,6 +98,13 @@ counts not dropping. Phases A–E are Avalonia. WinUI is the W* follow-ups.
       How Paarde works. _(R8.1–R8.4)_
       _2026-12-12: Done. Window KeyBindings in the Avalonia `ShellView`: Ctrl+Enter → `FlowFooter.RunPrimaryFromKeyboardCommand`; Alt+1…5 → each rail step's `GoCommand`, so blocked steps stay blocked. Ctrl+Shift+P was already window-wide. The footer primary's tooltip adds "Ctrl+Enter" when safe (`PrimaryToolTip`), and rail steps show "(Alt+N)" (`ToolTipWithShortcut`; the accessible name is unchanged). `FlowGuidance.Shortcuts` is listed under How Paarde works. WinUI binds the two tooltips; its key bindings are part of W4._
 
+- [x] T24a Hand-editing tasks on the Spec step: Edit on every phase, not blocked by the phase lock;
+      "Open in task editor" moves to ⋯. Avalonia and WinUI. Tests. _(R9.6)_
+      _2026-12-13: Done. `SpecPhaseViewModel.CanEdit`, `Edit` and `WriteFromTemplate` no longer check
+      `IsLocked`. The Tasks card shows the same in-place Markdown editor as the other phases, and the old
+      "Edit tasks" button (it went to the ToDo page, whose source view is read-only) is now "Open in task
+      editor" under ⋯._
+
 ## Phase F — Verify
 
 - [ ] T25 Repeat T0's run with the same project and script. Compare against the friction log.
