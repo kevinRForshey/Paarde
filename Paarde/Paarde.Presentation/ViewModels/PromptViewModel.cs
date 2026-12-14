@@ -69,8 +69,12 @@ public partial class PromptViewModel : ObservableRecipient
 
     public bool ShowAgentOutput => IsRunning || !string.IsNullOrEmpty(AgentOutputText);
 
-    // Live output buffering and the readable-field search (Prompt/PromptOutputStream).
+    // Live output buffering and the readable transcript (Prompt/PromptOutputStream).
     private readonly PromptOutputStream _output = new();
+
+    // How often that output reaches the page (Prompt/LiveOutputPacer); _outputTimer pushes the rest.
+    private readonly LiveOutputPacer _pacer = new();
+    private IUiTimer? _outputTimer;
 
     // Builds the exact text a run sends (Prompt/PromptComposer).
     private readonly PromptComposer _composer;
@@ -468,6 +472,7 @@ public partial class PromptViewModel : ObservableRecipient
 
         IsRunning = true;
         _output.Reset();
+        _pacer.Reset();
         CliOutput = string.Empty;
         AgentOutputText = string.Empty;
         StreamProgressDisplay = string.Empty;
@@ -485,15 +490,17 @@ public partial class PromptViewModel : ObservableRecipient
         var runStopwatch = _runStopwatch;
         _elapsedTimer = _uiDispatcher.CreateTimer(TimeSpan.FromSeconds(1), () => ElapsedTimeDisplay = $"{(int)runStopwatch.Elapsed.TotalSeconds}s");
         _elapsedTimer.Start();
+        _outputTimer = _uiDispatcher.CreateTimer(LiveOutputPacer.Refresh, () => { if (_pacer.HasUnpushed && IsRunning) { PushLiveOutput(); } });
+        _outputTimer.Start();
 
         try
         {
             var fullPrompt = await BuildFullPromptAsync();
 
             // Fires on a background thread as the CLI streams assistant text. Deltas are coalesced
-            // into one UI post so the live output panel stays responsive under token-level
-            // streaming. No parsing happens per delta (that used to freeze the UI on long
-            // responses); the authoritative parse happens once, below, against the complete output.
+            // into one UI post, and the page is updated at most every LiveOutputPacer.Refresh, so the UI
+            // stays responsive under token-level streaming. The transcript is built incrementally
+            // on this thread; the authoritative parse happens once, below, against the complete output.
             void OnTextDelta(string text)
             {
                 watchdog.Progress();
@@ -508,6 +515,11 @@ public partial class PromptViewModel : ObservableRecipient
             void OnToolActivity(string description)
             {
                 watchdog.Progress();
+                if (_output.AppendActivity(description))
+                {
+                    _uiDispatcher.Post(FlushPendingOutput);
+                }
+
                 _uiDispatcher.Post(() => ToolActivityLog.Add(description));
             }
 
@@ -532,7 +544,7 @@ public partial class PromptViewModel : ObservableRecipient
                 if (parseResult.UsedFallback && parseResult.ValidationError is not null)
                 {
                     var retryPrompt = PromptComposer.RetryPrompt(fullPrompt, parseResult.ValidationError);
-                    _output.StartRetry();
+                    _output.StartRetry("Prompt_LiveOutputRetry".Resolve());
                     watchdog.Progress();
 
                     var retryResult = await _llmRunner.RunPromptAsync(retryPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, watchdog.Token);
@@ -613,6 +625,9 @@ public partial class PromptViewModel : ObservableRecipient
             }
 
             StatusSeverity = NotificationSeverity.Warning;
+
+            // Keep what the agent had said so far on screen, including the last few deltas.
+            AgentOutputText = _output.TranscriptTail(LiveOutputPacer.MaxShownChars);
         }
         catch (Exception ex)
         {
@@ -638,6 +653,8 @@ public partial class PromptViewModel : ObservableRecipient
             _runKind = RunKind.Build;
             _elapsedTimer?.Stop();
             _elapsedTimer = null;
+            _outputTimer?.Stop();
+            _outputTimer = null;
             _runStopwatch = null;
             CancelPromptCommand.NotifyCanExecuteChanged();
         }
@@ -645,20 +662,29 @@ public partial class PromptViewModel : ObservableRecipient
 
     private void FlushPendingOutput()
     {
-        var (chunk, attemptStart) = _output.TakePending();
+        var (chunk, _) = _output.TakePending();
 
         // A flush can land after the run finished and CliOutput was set to the final output.
-        if (chunk.Length == 0 || !IsRunning)
+        if (!IsRunning)
         {
             return;
         }
 
-        CliOutput += chunk;
-        StreamProgressDisplay = string.Format("Prompt_StreamProgress".Resolve(), CliOutput.Length);
-        if (_output.ReadableText(CliOutput, attemptStart) is { } readable)
+        if (_pacer.Add(chunk))
         {
-            AgentOutputText = readable;
+            PushLiveOutput();
         }
+    }
+
+    private void PushLiveOutput()
+    {
+        if (_pacer.TakeForPush() is { } raw)
+        {
+            CliOutput = raw;
+            StreamProgressDisplay = string.Format("Prompt_StreamProgress".Resolve(), raw.Length);
+        }
+
+        AgentOutputText = _output.TranscriptTail(LiveOutputPacer.MaxShownChars);
     }
 
     [RelayCommand(CanExecute = nameof(CanCancelPrompt))]

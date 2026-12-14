@@ -22,7 +22,7 @@ public sealed class PromptOutputStreamTests
     {
         _sut.Append("first");
         _sut.TakePending();
-        _sut.StartRetry();
+        _sut.StartRetry("again");
         _sut.Append("second");
 
         Assert.Equal(("second", 5), _sut.TakePending());
@@ -36,27 +36,30 @@ public sealed class PromptOutputStreamTests
         Assert.Equal((string.Empty, 0), _sut.TakePending());
 
         _sut.Append("abc");
-        _sut.StartRetry();
+        _sut.StartRetry("again");
         _sut.Reset();
         Assert.True(_sut.Append("y"));
         Assert.Equal(("y", 0), _sut.TakePending());
     }
 
     [Fact]
-    public void ReadableText_IsNullUntilTheFieldArrives_ThenGrowsWithIt()
+    public void Transcript_PutsAToolCallBetweenTheTextAroundIt_AndAsksForAFlush()
     {
-        Assert.Null(_sut.ReadableText("{\"tuto", 0));
-        Assert.Equal("Hel", _sut.ReadableText("{\"tutorial\": \"Hel", 0));
-        Assert.Equal("Hello\nworld", _sut.ReadableText("{\"tutorial\": \"Hello\\nworld\"}", 0));
+        Assert.True(_sut.Append("Looking."));
+        _sut.TakePending();
+
+        Assert.True(_sut.AppendActivity("Read Foo.cs"));
+        Assert.False(_sut.Append("Found it."));
+
+        Assert.Equal("Looking.\n› Read Foo.cs\nFound it.", _sut.TranscriptTail(1000));
     }
 
     [Fact]
-    public void ReadableText_ForARetry_SearchesOnlyTheRetrysOutput()
+    public void Reset_ClearsTheTranscript()
     {
-        const string First = "{\"answer\": \"one\"}";
-        Assert.Equal("one", _sut.ReadableText(First, 0));
+        _sut.Append("old run");
+        _sut.Reset();
 
-        Assert.Null(_sut.ReadableText(First + "{\"answ", First.Length));
-        Assert.Equal("two", _sut.ReadableText(First + "{\"answer\": \"two\"}", First.Length));
+        Assert.Equal(string.Empty, _sut.TranscriptTail(1000));
     }
 }

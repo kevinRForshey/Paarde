@@ -962,6 +962,40 @@ public class PromptViewModelTests
     }
 
     [Fact]
+    public async Task RunPromptAsync_WhileRunning_ShowsWhatTheAgentSaysItsToolCallsAndTheFileItIsWriting()
+    {
+        var dispatcher = new FakeUiDispatcher();
+        var sut = new PromptViewModel(_llmRunner, _localSettingsService, _folderPickerService, _filePickerService, _promptResultStore, _promptTemplateProvider, _runSessionStore, _codebaseIndexService, _workingDirectoryContext, dispatcher);
+        sut.PromptText = "Draft the requirements";
+        _llmRunner.CompleteImmediately = false;
+        _llmRunner.TextDeltasToEmit = new[]
+        {
+            "Checking the existing specs.",
+            "{\"responseType\":\"development\",\"tutorial\":\"Drafts it.\",\"files\":[{\"path\":\"specs/a/requirements.md\",",
+            "\"content\":\"# Requirements\\n\\n- R1 Add",
+        };
+        _llmRunner.ToolActivitiesToEmit = new[] { "Read specs/a/design.md" };
+
+        var run = sut.RunPromptCommand.ExecuteAsync(null);
+        for (var i = 0; i < 500 && (_llmRunner.CallCount == 0 || dispatcher.PendingCount < 2); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        dispatcher.RunPending();
+
+        Assert.StartsWith("Checking the existing specs.\n\nDrafts it.\n\n── specs/a/requirements.md ──\n# Requirements\n\n- R1 Add", sut.AgentOutputText);
+        Assert.EndsWith("› Read specs/a/design.md\n", sut.AgentOutputText);
+        Assert.DoesNotContain("responseType", sut.AgentOutputText);
+
+        sut.CancelPromptCommand.Execute(null);
+        await run;
+
+        // A stopped run keeps what the agent had said so far.
+        Assert.StartsWith("Checking the existing specs.", sut.AgentOutputText);
+    }
+
+    [Fact]
     public async Task RunPromptAsync_Finished_AgentOutputShowsParsedTutorialNotJson()
     {
         var sut = CreateSut();

@@ -73,14 +73,14 @@ public class FakeLlmRunner : ILlmRunner
             onTextDelta?.Invoke(delta);
         }
 
-        if (!CompleteImmediately)
-        {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-        }
-
         foreach (var activity in ToolActivitiesToEmit)
         {
             onToolActivity?.Invoke(activity);
+        }
+
+        if (!CompleteImmediately)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
         }
 
         return ResultsToReturnInOrder is { Count: > 0 } queue ? queue.Dequeue() : ResultToReturn;
