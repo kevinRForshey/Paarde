@@ -27,7 +27,7 @@ public sealed partial class MainToolbar : UserControl
     public MainToolbarViewModel ViewModel { get; }
 
     // The band's buttons and stepper; MainWindow keeps these out of the title bar's drag region.
-    public IEnumerable<FrameworkElement> InteractiveRegions => [ToolbarStart, ToolbarCentre, ToolbarEnd];
+    public FrameworkElement[] InteractiveRegions => [ToolbarStart, ToolbarCentre, ToolbarEnd];
 
     // Room for the system's minimize/maximize/close buttons over the band's right end (R1.1).
     public double CaptionInset
