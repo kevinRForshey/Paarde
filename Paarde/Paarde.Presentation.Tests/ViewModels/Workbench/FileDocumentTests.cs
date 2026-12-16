@@ -145,12 +145,28 @@ public class FileDocumentTests : IDisposable
         Assert.DoesNotContain(_documents.Documents, d => d is ToolPageDocument);
     }
 
+    // WinUI: no shell docks tool windows, so the page still opens.
     [Fact]
     public void OpeningExplorerWithoutAFile_OpensThePage()
     {
         _documents.OpenToolPage(typeof(ExplorerViewModel));
 
         Assert.Equal("Explorer", _documents.Selected.Title);
+    }
+
+    // T22 (R2.2): where the shell docks tool windows, it's the Project tool window instead.
+    [Fact]
+    public void OpeningExplorerWithoutAFile_AsksForTheProjectWindow_WhenTheShellListens()
+    {
+        var requested = new List<string>();
+        _documents.ToolWindowRequested += requested.Add;
+
+        _documents.OpenToolPage(typeof(ExplorerViewModel));
+        _documents.OpenToolPage(typeof(ExplorerViewModel), _program);
+
+        Assert.Equal([ToolWindowCatalog.Project], requested);
+        Assert.DoesNotContain(_documents.Documents, d => d is ToolPageDocument);
+        Assert.Equal("Program.cs", _documents.Selected.Title);
     }
 
     // R6.3: a review's "View in diff" opens the file as a tab, whether or not Explorer is open.

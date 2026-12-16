@@ -115,7 +115,6 @@ public partial class App : Application
             // Views
             services.AddTransient<SettingsView>();
             services.AddTransient<HistoryView>();
-            services.AddTransient<ExplorerView>();
             services.AddTransient<TerminalView>();
             services.AddTransient<SpecTodoView>();
             services.AddTransient<PromptView>();

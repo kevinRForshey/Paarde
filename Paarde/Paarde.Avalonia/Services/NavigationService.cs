@@ -92,7 +92,7 @@ public class NavigationService : IFrameNavigationService
 
     public bool NavigateTo(string pageKey, object? parameter = null, bool clearNavigation = false)
     {
-        var pageType = _pageService.GetPageType(pageKey);
+        // Before the page lookup: a tool page can have no page here (T22 retired Explorer's).
         if (Documents is not null
             && typeof(WorkbenchDocumentsViewModel).Assembly.GetType(pageKey) is { } viewModelType
             && WorkbenchDocumentsViewModel.IsToolPage(viewModelType))
@@ -101,7 +101,7 @@ public class NavigationService : IFrameNavigationService
             return true;
         }
 
-        return NavigateToPageType(pageType, parameter, clearNavigation);
+        return NavigateToPageType(_pageService.GetPageType(pageKey), parameter, clearNavigation);
     }
 
     private bool NavigateToPageType(Type pageType, object? parameter, bool clearNavigation)
