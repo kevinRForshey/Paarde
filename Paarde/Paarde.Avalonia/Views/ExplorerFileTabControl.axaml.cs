@@ -4,7 +4,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
+using Avalonia.Threading;
 
 using Microsoft.Extensions.Logging;
 
@@ -15,6 +15,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.Views;
 
@@ -43,6 +44,11 @@ public partial class ExplorerFileTabControl : UserControl
 
     private readonly IActiveEditorContext _activeEditorContext;
 
+    // specs/passenger-style-shell T21: the open files this tab is one of. Go to Definition, Find
+    // References and the outline jump through it, wherever the tab is shown (a centre tab in the
+    // shell, or WinUI's Explorer page).
+    private readonly OpenFilesViewModel _files = App.GetService<OpenFilesViewModel>();
+
     public ExplorerFileTabControl()
     {
         InitializeComponent();
@@ -58,6 +64,11 @@ public partial class ExplorerFileTabControl : UserControl
         // "apply once this control is attached to the visual tree" shape
         // TutorialDetailControl.ApplyPendingStepTarget already needs for its own cross-file jumps.
         Loaded += (_, _) => ApplyPendingCaretTarget();
+
+        // T21: a jump to a file whose tab is already open (but hidden behind another tab) changes
+        // no text, so the caret is applied when the tab becomes the selected file instead.
+        Loaded += (_, _) => _files.PropertyChanged += OnFilesPropertyChanged;
+        Unloaded += (_, _) => _files.PropertyChanged -= OnFilesPropertyChanged;
 
         // Mirrors TutorialDetailControl.ApplyPendingStepTarget's
         // jump-to-target feature, adapted from an ItemsControl row index (DiffsDetailControl's
@@ -88,29 +99,27 @@ public partial class ExplorerFileTabControl : UserControl
         // same-file case, where Editor.Text never changes and TextChanged never fires.
         Editor.TextChanged += (_, _) => ApplyPendingCaretTarget();
 
-        // GoToDefinition/FindReferences still need the page-level ExplorerViewModel
-        // (cross-file navigation can open or activate a different tab), so they're forwarded up
-        // via the same ancestor lookup TutorialDetailControl already uses to reach
-        // TutorialViewModel.
+        // GoToDefinition/FindReferences go through the open files, since a cross-file jump opens or
+        // selects a different tab.
         Editor.GoToDefinitionRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
-            if (DataContext is not OpenFileTabViewModel tab || this.FindAncestorOfType<ExplorerView>()?.ViewModel is not { } explorerViewModel)
+            if (DataContext is not OpenFileTabViewModel tab)
             {
                 return;
             }
 
-            await explorerViewModel.GoToDefinitionAsync(tab.FilePath, e.Position);
+            await _files.GoToDefinitionAsync(tab.FilePath, e.Position);
             ApplyPendingCaretTarget();
         }, "ExplorerFileTabControl.GoToDefinitionRequested");
 
         Editor.FindReferencesRequested += (_, e) => UiTask.Run(_logger, async () =>
         {
-            if (DataContext is not OpenFileTabViewModel tab || this.FindAncestorOfType<ExplorerView>()?.ViewModel is not { } explorerViewModel)
+            if (DataContext is not OpenFileTabViewModel tab)
             {
                 return;
             }
 
-            var locations = await explorerViewModel.FindReferencesAsync(tab.FilePath, e.Position);
+            var locations = await _files.FindReferencesAsync(tab.FilePath, e.Position);
             ShowReferencesFlyout(locations);
         }, "ExplorerFileTabControl.FindReferencesRequested");
 
@@ -230,12 +239,12 @@ public partial class ExplorerFileTabControl : UserControl
         FlyoutBase.ShowAttachedFlyout(Editor);
     }
 
-    // Same ancestor lookup GoToDefinitionRequested/
-    // FindReferencesRequested above already use to reach ExplorerViewModel - AssistantPanel lives
-    // there, not on OpenFileTabViewModel, since every tab shares the one docked panel.
+    // The review is in the Agent panel, which (until T22 puts it on the right strip) is on the
+    // Explorer page: the panel shows the review and the page comes forward.
     private void OnOpenInReviewButtonClick(object? sender, RoutedEventArgs e)
     {
-        this.FindAncestorOfType<ExplorerView>()?.ViewModel?.AssistantPanel.ShowReview();
+        App.GetService<AssistantPanelViewModel>().ShowReview();
+        App.GetService<WorkbenchDocumentsViewModel>().OpenToolPage(typeof(ExplorerViewModel));
     }
 
     private void OnReferenceSelected(object? sender, SelectionChangedEventArgs e)
@@ -245,11 +254,8 @@ public partial class ExplorerFileTabControl : UserControl
             return;
         }
 
-        if (this.FindAncestorOfType<ExplorerView>()?.ViewModel is { } explorerViewModel)
-        {
-            explorerViewModel.NavigateToLocation(item.Location);
-            ApplyPendingCaretTarget();
-        }
+        _files.NavigateToLocation(item.Location);
+        ApplyPendingCaretTarget();
 
         FlyoutBase.GetAttachedFlyout(Editor)?.Hide();
         ReferencesListBox.SelectedItem = null;
@@ -266,9 +272,9 @@ public partial class ExplorerFileTabControl : UserControl
             return;
         }
 
-        if (DataContext is OpenFileTabViewModel tab && this.FindAncestorOfType<ExplorerView>()?.ViewModel is { } explorerViewModel)
+        if (DataContext is OpenFileTabViewModel tab)
         {
-            explorerViewModel.NavigateToLocation(new LspLocation(tab.FilePath, symbol.SelectionRange.Start));
+            _files.NavigateToLocation(new LspLocation(tab.FilePath, symbol.SelectionRange.Start));
             ApplyPendingCaretTarget();
         }
 
@@ -280,16 +286,26 @@ public partial class ExplorerFileTabControl : UserControl
     // to that symbol's own selection range.
     private void OnBreadcrumbSegmentClicked(object? sender, LspDocumentSymbol symbol)
     {
-        if (DataContext is OpenFileTabViewModel tab && this.FindAncestorOfType<ExplorerView>()?.ViewModel is { } explorerViewModel)
+        if (DataContext is OpenFileTabViewModel tab)
         {
-            explorerViewModel.NavigateToLocation(new LspLocation(tab.FilePath, symbol.SelectionRange.Start));
+            _files.NavigateToLocation(new LspLocation(tab.FilePath, symbol.SelectionRange.Start));
             ApplyPendingCaretTarget();
         }
     }
 
+    private void OnFilesPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OpenFilesViewModel.SelectedTab))
+        {
+            Dispatcher.UIThread.Post(ApplyPendingCaretTarget);
+        }
+    }
+
+    // Every open file's editor hears the same events; the caret target belongs to the selected file.
     private void ApplyPendingCaretTarget()
     {
-        if (this.FindAncestorOfType<ExplorerView>()?.ViewModel.TakePendingCaretTarget() is not { } position || Editor.Document is null)
+        if (Editor.Document is null || !ReferenceEquals(_files.SelectedTab, DataContext)
+            || _files.TakePendingCaretTarget() is not { } position)
         {
             return;
         }

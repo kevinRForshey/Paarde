@@ -139,7 +139,7 @@ public partial class TutorialStepViewModel : ObservableObject
     // navigate to. Disabled when the step's Location didn't resolve to any DiffHunk (e.g. the
     // snippet turned out identical to what was already there) - there's nothing to focus in that case.
     [RelayCommand(CanExecute = nameof(CanViewInDiff))]
-    private void ViewInDiff() => _owner.RequestFileFocus(_file, Hunk.MatchedDiffHunks[0]);
+    private void ViewInDiff() => _owner.OpenFileLink(_file, Hunk.MatchedDiffHunks[0]);
 
     private bool CanViewInDiff() => Hunk.MatchedDiffHunks.Count > 0;
 

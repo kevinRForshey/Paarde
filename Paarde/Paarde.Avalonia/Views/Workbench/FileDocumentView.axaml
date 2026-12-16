@@ -1,0 +1,24 @@
+<!-- specs/passenger-style-shell T21 (R6.3, R6.4): an open file as a centre tab - where it is
+     (project › folders › file) over the file's editor, the same control the Explorer page used. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             xmlns:views="using:Paarde.Avalonia.Views"
+             x:Class="Paarde.Avalonia.Views.Workbench.FileDocumentView"
+             x:DataType="wb:FileDocument">
+    <DockPanel Background="{DynamicResource CentreBackgroundBrush}">
+        <Border DockPanel.Dock="Top"
+                Padding="12,4"
+                BorderBrush="{DynamicResource SeparatorBrush}"
+                BorderThickness="0,0,0,1">
+            <TextBlock Name="FileBreadcrumbText"
+                       Text="{Binding Breadcrumb}"
+                       ToolTip.Tip="{Binding Tab.FilePath}"
+                       FontSize="12"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource ChromeSecondaryForegroundBrush}"
+                       AutomationProperties.Name="{Binding Breadcrumb, StringFormat='File location: {0}'}" />
+        </Border>
+        <views:ExplorerFileTabControl Name="FileEditor" DataContext="{Binding Tab}" />
+    </DockPanel>
+</UserControl>

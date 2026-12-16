@@ -390,7 +390,7 @@ public sealed partial class CodeReviewViewModel : ObservableObject, IReviewGateS
     {
         var hunk = file.DiffHunks.FirstOrDefault(h =>
             question.StartLine <= h.ProposedStartLine + Math.Max(h.ProposedLineCount, 1) - 1 && question.EndLine >= h.ProposedStartLine);
-        _tutorial.RequestFileFocus(file, hunk);
+        _tutorial.OpenFileLink(file, hunk);
     }
 
     private void SyncItems(List<ReviewItemViewModel> rows)

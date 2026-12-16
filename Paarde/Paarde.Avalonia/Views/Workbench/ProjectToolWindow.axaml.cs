@@ -56,5 +56,5 @@ public partial class ProjectToolWindow : UserControl
     }
 
     private static void OpenFile(FileTreeNodeViewModel node) =>
-        App.GetService<WorkbenchDocumentsViewModel>().OpenToolPage(typeof(ExplorerViewModel), node.FullPath);
+        App.GetService<WorkbenchDocumentsViewModel>().OpenFile(node.FullPath);
 }

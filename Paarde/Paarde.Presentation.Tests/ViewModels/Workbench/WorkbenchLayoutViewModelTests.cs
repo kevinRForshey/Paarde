@@ -189,6 +189,10 @@ public class WorkbenchLayoutViewModelTests
 
         public void OpenToolPage(Type pageViewModel, object? parameter = null) => Opened.Add(pageViewModel);
 
+        public void OpenFile(string filePath, Paarde.Core.Models.LspPosition? position = null)
+        {
+        }
+
         public void SelectStep()
         {
         }

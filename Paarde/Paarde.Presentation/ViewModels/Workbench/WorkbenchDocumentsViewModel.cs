@@ -5,6 +5,9 @@ using CommunityToolkit.Mvvm.Input;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Icons;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Paarde.Presentation.ViewModels.Workbench;
 
 public sealed record ToolPageOpenedEventArgs(ToolPageDocument Document, object? Parameter);
@@ -15,13 +18,23 @@ public sealed record ToolPageOpenedEventArgs(ToolPageDocument Document, object? 
 public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWorkbenchDocuments
 {
     private readonly IFlowCoordinator _coordinator;
+    private readonly ILogger<WorkbenchDocumentsViewModel> _logger;
 
-    public WorkbenchDocumentsViewModel(IFlowCoordinator coordinator)
+    // files is the open files (T21); without it, files open on the Explorer page as before.
+    public WorkbenchDocumentsViewModel(IFlowCoordinator coordinator, OpenFilesViewModel? files = null, ILogger<WorkbenchDocumentsViewModel>? logger = null)
     {
         _coordinator = coordinator;
+        _logger = logger ?? NullLogger<WorkbenchDocumentsViewModel>.Instance;
         Step = new StepDocument(coordinator);
         Documents.Add(Step);
         selected = Step;
+        _recent.Add(Step);
+
+        Files = files;
+        if (files is not null)
+        {
+            AttachFiles(files);
+        }
     }
 
     public StepDocument Step { get; }
@@ -51,6 +64,11 @@ public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWor
 
     public void OpenToolPage(Type pageViewModel, object? parameter = null)
     {
+        if (TryOpenFileFor(pageViewModel, parameter))
+        {
+            return;
+        }
+
         var existing = Documents.OfType<ToolPageDocument>().FirstOrDefault(d => d.PageViewModel == pageViewModel);
         if (existing is null)
         {
@@ -80,7 +98,10 @@ public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWor
         if (value is null)
         {
             Selected = Step;
+            return;
         }
+
+        OnSelectedForFiles(value);
     }
 
     [RelayCommand]
@@ -88,6 +109,12 @@ public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWor
     {
         if (document is null || !document.CanClose)
         {
+            return;
+        }
+
+        if (document is FileDocument file && Files is not null)
+        {
+            CloseFile(file);
             return;
         }
 

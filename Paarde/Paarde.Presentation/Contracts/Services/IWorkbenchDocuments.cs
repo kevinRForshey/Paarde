@@ -10,6 +10,10 @@ public interface IWorkbenchDocuments
     // takes the file to open).
     void OpenToolPage(Type pageViewModel, object? parameter = null);
 
+    // Opens a file as a tab, or selects its tab, with the caret at position when given
+    // (specs/passenger-style-shell T21, R6.3).
+    void OpenFile(string filePath, Paarde.Core.Models.LspPosition? position = null);
+
     // Selects the pinned step tab.
     void SelectStep();
 }

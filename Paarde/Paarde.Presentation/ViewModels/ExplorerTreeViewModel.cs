@@ -124,7 +124,13 @@ public partial class ExplorerTreeViewModel : ObservableObject
     }
 
     // A prompt run's files are resolved against the folder the tree shows.
-    public string ResolveFullPath(string relativePath) => Path.GetFullPath(Path.Combine(WorkingDirectoryPath, relativePath));
+    public string ResolveFullPath(string relativePath) => Path.GetFullPath(Path.Combine(ProjectFolder, relativePath));
+
+    // The open project's folder, even before the tree has loaded: files open as centre tabs from
+    // Quick Open or a review without the tree ever being shown (specs/passenger-style-shell T21).
+    public string ProjectFolder => !string.IsNullOrWhiteSpace(WorkingDirectoryPath)
+        ? WorkingDirectoryPath
+        : _workingDirectoryContext?.CurrentPath ?? string.Empty;
 
     // Selects the node for a file (a cross-file jump), if it's in the loaded tree.
     public void Reveal(string fullPath)

@@ -35,7 +35,7 @@
     </UserControl.DataTemplates>
 
     <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource ChromeBackgroundBrush}">
-        <workbench:MainToolbar Grid.Row="0" Name="Toolbar" DataContext="{Binding Toolbar}" />
+        <workbench:MainToolbar Grid.Row="0" Name="Toolbar" />
 
         <Grid Grid.Row="1" Name="WorkbenchGrid" ColumnDefinitions="Auto,280,Auto,*,Auto,340,Auto">
             <!-- R2.1: left strip - left windows on top, bottom-panel windows underneath. -->
@@ -54,7 +54,7 @@
                           DragCompleted="OnSplitterDragCompleted" />
 
             <Grid Grid.Column="3" Name="CentreGrid" RowDefinitions="*,Auto,240">
-                <workbench:DocumentHost Grid.Row="0" Name="CentreHost" DataContext="{Binding Documents}" />
+                <workbench:DocumentHost Grid.Row="0" Name="CentreHost" />
                 <GridSplitter Grid.Row="1" Name="BottomSplitter" Classes="workbench" Height="1"
                               ResizeDirection="Rows" IsVisible="{Binding Layout.IsBottomOpen}"
                               DragCompleted="OnSplitterDragCompleted" />
@@ -155,6 +155,31 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </StackPanel>
+            </Border>
+        </Popup>
+
+        <!-- specs/passenger-style-shell T21: Ctrl+Tab lists the centre tabs by recent use; releasing
+             Ctrl selects the highlighted one (ShellView.axaml.cs). -->
+        <Popup Name="TabSwitcherPopup"
+               Grid.Row="1"
+               PlacementTarget="CentreHost"
+               Placement="Center"
+               DataContext="{Binding Documents}"
+               IsOpen="{Binding IsSwitcherOpen, Mode=OneWay}">
+            <Border Classes="popup-chrome" MinWidth="260">
+                <ListBox Name="TabSwitcherList"
+                         ItemsSource="{Binding SwitcherItems}"
+                         SelectedItem="{Binding SwitcherHighlighted, Mode=OneWay}"
+                         AutomationProperties.Name="Switch tab">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="wb:WorkbenchDocument">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="4,2">
+                                <TextBlock Classes="glyph small" Text="{Binding Glyph}" />
+                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </Border>
         </Popup>
     </Grid>
