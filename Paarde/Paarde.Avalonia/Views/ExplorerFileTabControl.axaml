@@ -6,6 +6,7 @@
              xmlns:controls="using:Paarde.Avalonia.Controls"
              xmlns:helpers="using:Paarde.Avalonia.Helpers"
              xmlns:models="using:Paarde.Core.Models"
+             xmlns:corevm="using:Paarde.Core.ViewModels"
              xmlns:views="using:Paarde.Avalonia.Views"
              x:Class="Paarde.Avalonia.Views.ExplorerFileTabControl"
              x:DataType="vm:OpenFileTabViewModel"
@@ -83,8 +84,10 @@
                 IsVisible="{Binding PendingChange, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <ui:SymbolIcon Symbol="Edit" VerticalAlignment="Center" />
+                <!-- Scoped to PendingChange: a null DataContext logs nothing, a null step in a path does. -->
                 <TextBlock VerticalAlignment="Center"
-                           Text="{Binding PendingChange.FilePath, StringFormat='Proposed change for {0}'}" />
+                           DataContext="{Binding PendingChange}" x:DataType="corevm:ProposedFileChangeViewModel"
+                           Text="{Binding FilePath, StringFormat='Proposed change for {0}'}" />
                 <Button Name="OpenInReviewButton"
                         Content="Open in Review"
                         Click="OnOpenInReviewButtonClick"
@@ -108,7 +111,7 @@
         <Grid Name="OutlinePanelGrid" Grid.Row="4" ColumnDefinitions="Auto,Auto,*">
             <TreeView Name="OutlineTreeView"
                       Grid.Column="0"
-                      ItemsSource="{Binding DocumentSymbols.Children}"
+                      ItemsSource="{Binding OutlineSymbols}"
                       SelectionChanged="OnOutlineSymbolSelected">
                 <TreeView.ItemTemplate>
                     <TreeDataTemplate DataType="models:LspDocumentSymbol" ItemsSource="{Binding Children}">
@@ -137,8 +140,8 @@
                                       Diagnostics="{Binding Diagnostics}"
                                       DocumentSymbols="{Binding DocumentSymbols}"
                                       HoverSuggestion="{Binding HoverSuggestion}"
-                                      DiffLines="{Binding PendingChange.DiffLines}"
-                                      DiffHunks="{Binding PendingChange.DiffHunks}"
+                                      DiffLines="{Binding PendingDiffLines}"
+                                      DiffHunks="{Binding PendingDiffHunks}"
                                       IsReadOnly="False"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto">

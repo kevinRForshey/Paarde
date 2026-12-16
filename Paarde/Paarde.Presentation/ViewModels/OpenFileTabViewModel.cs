@@ -71,7 +71,12 @@ public partial class OpenFileTabViewModel : ObservableObject
     private IReadOnlyList<LspCompletionItem>? completionItems;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutlineSymbols))]
     private LspDocumentSymbol? documentSymbols;
+
+    // The outline panel's rows: never null, so the view's binding has no null step to log while the
+    // language server hasn't answered (specs/passenger-style-shell T20's render walk).
+    public IReadOnlyList<LspDocumentSymbol> OutlineSymbols => DocumentSymbols?.Children ?? [];
 
     [ObservableProperty]
     private LspHover? hoverSuggestion;
@@ -153,13 +158,29 @@ public partial class OpenFileTabViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(EffectiveContent));
+        OnPropertyChanged(nameof(PendingDiffLines));
+        OnPropertyChanged(nameof(PendingDiffHunks));
     }
+
+    // The editor's diff gutter, null when there's no proposal. Bound instead of PendingChange.DiffLines,
+    // whose null step is logged as a binding error (specs/passenger-style-shell T20's render walk).
+    public IReadOnlyList<DiffLine>? PendingDiffLines => PendingChange?.DiffLines;
+
+    public IReadOnlyList<DiffHunk>? PendingDiffHunks => PendingChange?.DiffHunks;
 
     private void OnPendingChangePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ProposedFileChangeViewModel.EditedContent))
+        switch (e.PropertyName)
         {
-            OnPropertyChanged(nameof(EffectiveContent));
+            case nameof(ProposedFileChangeViewModel.EditedContent):
+                OnPropertyChanged(nameof(EffectiveContent));
+                break;
+            case nameof(ProposedFileChangeViewModel.DiffLines):
+                OnPropertyChanged(nameof(PendingDiffLines));
+                break;
+            case nameof(ProposedFileChangeViewModel.DiffHunks):
+                OnPropertyChanged(nameof(PendingDiffHunks));
+                break;
         }
     }
 

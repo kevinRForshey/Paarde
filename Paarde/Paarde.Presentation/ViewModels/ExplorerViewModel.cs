@@ -21,29 +21,20 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Paarde.Presentation.ViewModels;
 
-// Project explorer - a gitignore-aware file-tree view of the working directory last
-// picked on the Prompt page (same persisted setting, via WorkingDirectorySettingsKeys, rather
-// than IPromptResultStore.WorkingDirectoryPath - the tree should be browsable as soon as a folder
-// is picked, not only after a prompt has actually been run).
+// Project explorer - the open files of the working directory as tabs, beside the file tree.
+// specs/passenger-style-shell T20: the tree itself is ExplorerTreeViewModel (Tree), shared with the
+// Project tool window; this page opens the files it selects.
 public partial class ExplorerViewModel : ObservableObject, INavigationAware, IConfirmNavigationAway
 {
-    private readonly ILocalSettingsService _localSettingsService;
     private readonly IPromptResultStore _promptResultStore;
     private readonly ILlmRunner _llmRunner;
     private readonly IFileChangeApplyService _fileChangeApplyService;
     private readonly IDialogService _dialogService;
     private readonly ILanguageServerSessionManager _languageServerSessionManager;
-    private readonly IFolderPickerService _folderPickerService;
-    private readonly IFlowCoordinator? _flowCoordinator;
-
-    // specs/sdd-workflow R8.4: with no project open, the empty state offers "Open a project"
-    // (the flow's Project step) instead of pointing at a page that no longer exists.
-    [ObservableProperty]
-    private bool hasNoProject;
-
-    [RelayCommand]
-    private void OpenProject() => _flowCoordinator?.GoTo(FlowStep.Folder);
     private readonly ILogger<ExplorerViewModel> _logger;
+
+    // The folder, its file tree and the tree's selection (T20).
+    public ExplorerTreeViewModel Tree { get; }
 
     // The docked Assistant panel - Review (TutorialViewModel) needs to see this
     // view model's SelectedTab and to push newly-proposed files into it as tabs, which is why
@@ -57,20 +48,7 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
     // the new tab's Content binding runs.
     private LspPosition? _pendingCaretTarget;
 
-    [ObservableProperty]
-    private string workingDirectoryPath = string.Empty;
-
-    [ObservableProperty]
-    private FileTreeNodeViewModel? root;
-
-    [ObservableProperty]
-    private string statusMessage = string.Empty;
-
-    [ObservableProperty]
-    private NotificationSeverity statusSeverity = NotificationSeverity.Informational;
-
-    [ObservableProperty]
-    private FileTreeNodeViewModel? selectedNode;
+    private string WorkingDirectoryPath => Tree.WorkingDirectoryPath;
 
     // Every file opened from the tree this visit, each with its own content/
     // dirty/overview/diagnostics state (OpenFileTabViewModel) - replaces the single
@@ -135,18 +113,20 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         AssistantPanelViewModel assistantPanel,
         IUiDispatcher uiDispatcher,
         ILogger<ExplorerViewModel>? logger = null,
-        IFlowCoordinator? flowCoordinator = null)
+        IFlowCoordinator? flowCoordinator = null,
+        ExplorerTreeViewModel? tree = null)
     {
         _uiDispatcher = uiDispatcher;
         _promptResultStore = promptResultStore;
-        _localSettingsService = localSettingsService;
         _llmRunner = llmRunner;
         _fileChangeApplyService = fileChangeApplyService;
         _dialogService = dialogService;
         _languageServerSessionManager = languageServerSessionManager;
-        _folderPickerService = folderPickerService;
-        _flowCoordinator = flowCoordinator;
         _logger = logger ?? NullLogger<ExplorerViewModel>.Instance;
+
+        // DI passes the shared singleton; a test without one gets its own tree.
+        Tree = tree ?? new ExplorerTreeViewModel(localSettingsService, promptResultStore, folderPickerService, flowCoordinator: flowCoordinator);
+        Tree.FileSelected += OnTreeFileSelected;
 
         AssistantPanel = assistantPanel;
         AssistantPanel.Review.AttachExplorer(this);
@@ -169,15 +149,7 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
     // every open tab keeps its own content, switching the tree selection can no longer discard
     // anything - the T10.2.5 discard-confirmation this used to need is gone; closing a dirty tab
     // (CloseSelectedTabCommand below) is the one place that still needs to ask.
-    partial void OnSelectedNodeChanged(FileTreeNodeViewModel? value)
-    {
-        if (value is null || value.IsDirectory)
-        {
-            return;
-        }
-
-        OpenOrActivateTab(value.FullPath);
-    }
+    private void OnTreeFileSelected(string filePath) => OpenOrActivateTab(filePath);
 
     // Grew a second, optional parameter so a file newly proposed by a
     // prompt run (OnPromptResultFilesChanged) or re-focused from Review (OnReviewFileFocusRequested)
@@ -245,9 +217,7 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         }
     }
 
-    // Factored out of RefreshTree's touchedFullPaths computation so both it and
-    // the two handlers above share the same relative-path-against-WorkingDirectoryPath join.
-    private string ResolveFullPath(string relativePath) => Path.GetFullPath(Path.Combine(WorkingDirectoryPath, relativePath));
+    private string ResolveFullPath(string relativePath) => Tree.ResolveFullPath(relativePath);
 
     // Close-selects-neighbor, same shape as TutorialViewModel.CloseSelectedTab -
     // confirms first if the tab being closed has unsaved edits, since closing (unlike switching
@@ -396,8 +366,7 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
     {
         try
         {
-            WorkingDirectoryPath = await _localSettingsService.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory) ?? string.Empty;
-            RefreshTree();
+            await Tree.LoadAsync();
 
             // Lifecycle tied to Explorer's working directory -
             // StartAllAsync itself detects which configured languages are relevant here (project
@@ -432,7 +401,18 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
     // unhooked here or it accumulates one stale handler per visit to this page. The server process
     // itself keeps running (teardown is app-exit only, per the approved scope) - only the event
     // subscription is page-navigation-scoped.
-    public void OnNavigatedFrom() => _languageServerSessionManager.DiagnosticsPublished -= OnDiagnosticsPublished;
+    // The shared tree (T20) is a singleton too, so its selection event is unhooked the same way.
+    // Called when the Explorer tab closes (the view model isn't reused after): every shared source
+    // is let go, or the closed page would go on opening tabs for new results and choosing the
+    // review's file (specs/passenger-style-shell T20).
+    public void OnNavigatedFrom()
+    {
+        _languageServerSessionManager.DiagnosticsPublished -= OnDiagnosticsPublished;
+        Tree.FileSelected -= OnTreeFileSelected;
+        _promptResultStore.Files.CollectionChanged -= OnPromptResultFilesChanged;
+        AssistantPanel.Review.FileFocusRequested -= OnReviewFileFocusRequested;
+        AssistantPanel.Review.DetachExplorer(this);
+    }
 
     // Fires on the server's notification-read background thread - marshaled to
     // the UI thread before touching Diagnostics, same caveat ILlmRunner's onTextDelta callbacks
@@ -498,10 +478,7 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         // Keeps the tree's highlighted node in sync with the tab a cross-file jump just
         // activated - OpenOrActivateTab above already did the actual opening, so this is purely
         // cosmetic and safe to skip if the target isn't in the currently-loaded tree.
-        if (Root is not null && FileTreeNodeViewModel.FindByPath(Root, location.FilePath) is { } node)
-        {
-            SelectedNode = node;
-        }
+        Tree.Reveal(location.FilePath);
     }
 
     public LspPosition? TakePendingCaretTarget()
@@ -509,71 +486,5 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         var target = _pendingCaretTarget;
         _pendingCaretTarget = null;
         return target;
-    }
-
-    [RelayCommand]
-    private void RefreshTree()
-    {
-        // Rebuilding Root below creates an entirely new node tree, so any previously selected node
-        // would otherwise be left pointing at a stale, now-orphaned instance.
-        SelectedNode = null;
-        HasNoProject = string.IsNullOrWhiteSpace(WorkingDirectoryPath);
-
-        if (HasNoProject)
-        {
-            Root = null;
-            StatusMessage = "Explorer_NoWorkingDirectory".Resolve();
-            StatusSeverity = NotificationSeverity.Warning;
-            return;
-        }
-
-        if (!Directory.Exists(WorkingDirectoryPath))
-        {
-            Root = null;
-            StatusMessage = string.Format("Explorer_WorkingDirectoryNotFound".Resolve(), WorkingDirectoryPath);
-            StatusSeverity = NotificationSeverity.Error;
-            return;
-        }
-
-        try
-        {
-            var touchedFullPaths = _promptResultStore.Files
-                .Select(file => ResolveFullPath(file.FilePath))
-                .ToHashSet(StringComparer.Ordinal);
-
-            Root = FileTreeNodeViewModel.FromEntry(FileTreeBuilder.Build(WorkingDirectoryPath), touchedFullPaths);
-            StatusMessage = string.Empty;
-            StatusSeverity = NotificationSeverity.Informational;
-        }
-        catch (IOException ex)
-        {
-            _logger.LogWarning(ex, "Failed to read the working directory {WorkingDirectory} while building the Explorer tree.", WorkingDirectoryPath);
-            Root = null;
-            StatusMessage = string.Format("Explorer_LoadFailed".Resolve(), ex.Message);
-            StatusSeverity = NotificationSeverity.Error;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _logger.LogWarning(ex, "Failed to read the working directory {WorkingDirectory} while building the Explorer tree.", WorkingDirectoryPath);
-            Root = null;
-            StatusMessage = string.Format("Explorer_LoadFailed".Resolve(), ex.Message);
-            StatusSeverity = NotificationSeverity.Error;
-        }
-    }
-
-    // Lets the user pick a working directory from the Explorer page itself,
-    // rather than only ever inheriting whichever one Compose/Prompt last saved.
-    [RelayCommand]
-    private async Task OpenFolderAsync()
-    {
-        var path = await _folderPickerService.PickFolderAsync();
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        await _localSettingsService.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, path);
-        WorkingDirectoryPath = path;
-        RefreshTree();
     }
 }

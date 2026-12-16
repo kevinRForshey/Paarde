@@ -47,21 +47,21 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{x:Bind ViewModel.WorkingDirectoryPath, Mode=OneWay}"
-                       ToolTipService.ToolTip="{x:Bind ViewModel.WorkingDirectoryPath, Mode=OneWay}"
+            <TextBlock Text="{x:Bind ViewModel.Tree.WorkingDirectoryPath, Mode=OneWay}"
+                       ToolTipService.ToolTip="{x:Bind ViewModel.Tree.WorkingDirectoryPath, Mode=OneWay}"
                        MaxWidth="600"
                        FontWeight="Bold"
                        TextTrimming="CharacterEllipsis"
                        VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button AutomationProperties.Name="Refresh" Command="{x:Bind ViewModel.RefreshTreeCommand}">
+                <Button AutomationProperties.Name="Refresh" Command="{x:Bind ViewModel.Tree.RefreshTreeCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <SymbolIcon Symbol="Refresh" />
                         <TextBlock Text="Refresh" />
                     </StackPanel>
                 </Button>
                 <!-- Epic 25, T12 (R10). -->
-                <Button AutomationProperties.Name="Open folder..." Command="{x:Bind ViewModel.OpenFolderCommand}">
+                <Button AutomationProperties.Name="Open folder..." Command="{x:Bind ViewModel.Tree.OpenFolderCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <SymbolIcon Symbol="OpenLocal" />
                         <TextBlock Text="Open folder..." />
@@ -86,15 +86,15 @@
 
         <InfoBar Grid.Row="1"
                  Margin="8,0,8,8"
-                 Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                 Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(ViewModel.StatusSeverity), Mode=OneWay}"
+                 Message="{x:Bind ViewModel.Tree.StatusMessage, Mode=OneWay}"
+                 Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(ViewModel.Tree.StatusSeverity), Mode=OneWay}"
                  IsClosable="False"
-                 IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.StatusMessage), Mode=OneWay}">
+                 IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.Tree.StatusMessage), Mode=OneWay}">
             <!-- specs/sdd-workflow R8.4: no project open -> one click to the flow's Project step. -->
             <InfoBar.ActionButton>
                 <Button Content="Open a project"
-                        Command="{x:Bind ViewModel.OpenProjectCommand}"
-                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasNoProject), Mode=OneWay}" />
+                        Command="{x:Bind ViewModel.Tree.OpenProjectCommand}"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Tree.HasNoProject), Mode=OneWay}" />
             </InfoBar.ActionButton>
         </InfoBar>
 
@@ -112,7 +112,7 @@
             <TreeView x:Name="FileTree"
                       Grid.Column="0"
                       SelectionMode="Single"
-                      ItemsSource="{x:Bind ViewModel.Root.Children, Mode=OneWay}"
+                      ItemsSource="{x:Bind ViewModel.Tree.Root.Children, Mode=OneWay}"
                       ItemInvoked="OnFileTreeItemInvoked">
                 <TreeView.ItemTemplate>
                     <DataTemplate x:DataType="pvm:FileTreeNodeViewModel">

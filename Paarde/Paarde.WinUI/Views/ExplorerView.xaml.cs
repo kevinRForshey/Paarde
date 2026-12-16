@@ -141,8 +141,8 @@ public sealed partial class ExplorerView : Page
             return;
         }
 
-        ViewModel.SelectedNode = null;
-        ViewModel.SelectedNode = node;
+        ViewModel.Tree.SelectedNode = null;
+        ViewModel.Tree.SelectedNode = node;
     }
 
     // The "x" only asks: select the tab, then take CloseSelectedTabCommand's path, which confirms

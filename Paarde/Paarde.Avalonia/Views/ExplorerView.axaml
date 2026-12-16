@@ -10,14 +10,14 @@
     <Grid RowDefinitions="Auto,Auto,*">
         <!-- The path trims at MaxWidth so a deep working directory can't push the buttons away. -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="8">
-            <TextBlock Text="{Binding WorkingDirectoryPath}"
-                       ToolTip.Tip="{Binding WorkingDirectoryPath}"
+            <TextBlock Text="{Binding Tree.WorkingDirectoryPath}"
+                       ToolTip.Tip="{Binding Tree.WorkingDirectoryPath}"
                        MaxWidth="600"
                        FontWeight="Bold"
                        TextTrimming="CharacterEllipsis"
                        VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Command="{Binding RefreshTreeCommand}">
+                <Button Command="{Binding Tree.RefreshTreeCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ui:SymbolIcon Symbol="Refresh" FontSize="14" />
                         <TextBlock Text="Refresh" />
@@ -25,7 +25,7 @@
                 </Button>
                 <!-- Epic 25, T12 (R10): lets the user pick a working directory from Explorer itself,
                      rather than only ever inheriting whichever one Compose/Prompt last saved. -->
-                <Button Command="{Binding OpenFolderCommand}">
+                <Button Command="{Binding Tree.OpenFolderCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ui:SymbolIcon Symbol="OpenFolder" FontSize="14" />
                         <TextBlock Text="Open folder..." />
@@ -54,16 +54,16 @@
 
         <ui:InfoBar Grid.Row="1"
                     Margin="8,0,8,8"
-                    Message="{Binding StatusMessage}"
-                    Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
+                    Message="{Binding Tree.StatusMessage}"
+                    Severity="{Binding Tree.StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
                     IsClosable="False"
-                    IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
+                    IsOpen="{Binding Tree.StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
             <!-- specs/sdd-workflow R8.4: no project open -> one click to the flow's Project step. -->
             <ui:InfoBar.ActionButton>
                 <Button Name="OpenProjectButton"
                         Content="Open a project"
-                        Command="{Binding OpenProjectCommand}"
-                        IsVisible="{Binding HasNoProject}" />
+                        Command="{Binding Tree.OpenProjectCommand}"
+                        IsVisible="{Binding Tree.HasNoProject}" />
             </ui:InfoBar.ActionButton>
         </ui:InfoBar>
 
@@ -86,8 +86,8 @@
             </Grid.ColumnDefinitions>
 
             <TreeView Grid.Column="0"
-                      ItemsSource="{Binding Root.Children}"
-                      SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+                      ItemsSource="{Binding Tree.Nodes}"
+                      SelectedItem="{Binding Tree.SelectedNode, Mode=TwoWay}">
                 <TreeView.ItemTemplate>
                     <TreeDataTemplate DataType="vm:FileTreeNodeViewModel" ItemsSource="{Binding Children}">
                         <StackPanel Orientation="Horizontal" Spacing="6">

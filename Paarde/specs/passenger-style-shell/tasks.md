@@ -127,8 +127,16 @@ Prerequisite: usability-improvement T1 (`FlowNames`) is committed first. It's st
 
 ## Phase E — Explorer split (can follow later)
 
-- [ ] T20 Extract `ExplorerTreeViewModel`; the Project tool window shows the tree.
+- [x] T20 Extract `ExplorerTreeViewModel`; the Project tool window shows the tree.
       _(R2.2, R6.3)_
+      Done 2026-12-16: `ExplorerTreeViewModel` (a singleton) holds the folder, tree, selection and
+      status. The Explorer page and `Views/Workbench/ProjectToolWindow` share it, and the page keeps
+      its own tree pane until T22. A file chosen in the Project window opens in the Explorer tab.
+      The tree follows the open project (`IWorkingDirectoryContext`), and its Open folder now opens
+      the project for the whole app. Closing the Explorer tab now lets go of the review and the
+      result store (`TutorialViewModel.DetachExplorer`): before this, a closed page went on opening
+      tabs for new results. The render walk opens the Project window and a file from it. WinUI only
+      had its bindings repointed (`ViewModel.Tree.*`).
 - [ ] T21 `FileDocument`: files open as centre tabs next to the step tab, with Quick Open, Go to
       Symbol and review links routed to it. _(R6.3, R6.4)_
 - [ ] T22 Assistant and (optionally) Structure on the right strip; retire the Explorer page.

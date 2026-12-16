@@ -20,6 +20,9 @@
         <DataTemplate DataType="wb:FlowTreeViewModel">
             <workbench:FlowToolWindow />
         </DataTemplate>
+        <DataTemplate DataType="pvm:ExplorerTreeViewModel">
+            <workbench:ProjectToolWindow />
+        </DataTemplate>
         <DataTemplate DataType="pvm:SpecTodoViewModel">
             <workbench:SpecFilesToolWindow />
         </DataTemplate>

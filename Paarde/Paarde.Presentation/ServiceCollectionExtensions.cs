@@ -181,6 +181,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AssistantPanelViewModel>();
         services.AddSingleton<TutorialViewModel>();
         services.AddTransient<HistoryViewModel>();
+        services.AddSingleton<ExplorerTreeViewModel>();
         services.AddTransient<ExplorerViewModel>();
         services.AddSingleton<PromptViewModel>();
 

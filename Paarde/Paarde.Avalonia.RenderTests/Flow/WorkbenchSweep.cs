@@ -1,10 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using Paarde.Avalonia.Views;
 using Paarde.Avalonia.Views.Workbench;
 using Paarde.Core.Flow;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
+using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
 using Paarde.Presentation.ViewModels.Workbench;
 
@@ -49,6 +51,32 @@ public partial class FlowPagesRenderTests
 
         await themes.SetThemeAsync(themeBefore);
         coordinator.GoTo(FlowStep.Spec);
+
+        // T20: the Project tool window shows the project's files, and a file chosen there opens in
+        // the Explorer tab.
+        var tree = App.GetService<ExplorerTreeViewModel>();
+        await Checkpoint("Shell, Project tool window", () => layout.Open(ToolWindowCatalog.Project), () =>
+        {
+            var window = shell.GetVisualDescendants().OfType<ProjectToolWindow>().FirstOrDefault(v => v.IsEffectivelyVisible);
+            Expect(window is not null, "the Project tool window");
+            Expect(window?.FindDescendant<TextBlock>("ProjectNameText")?.Text == Path.GetFileName(session.ProjectFolder), "the project's folder name");
+            Expect(window?.GetVisualDescendants().OfType<TreeViewItem>().Any(i => i.IsEffectivelyVisible) == true, "the project's files");
+            ExpectShellFits(window!.FindAncestorOfType<Window>()!);
+        });
+
+        var file = tree.Root!.Children.First(n => !n.IsDirectory);
+        await Checkpoint("Shell, file opened from Project", () =>
+            shell.ViewModel.Documents.OpenToolPage(typeof(ExplorerViewModel), file.FullPath), () =>
+        {
+            Expect(shell.ViewModel.Documents.Selected.Title == "Explorer", $"the Explorer tab, got {shell.ViewModel.Documents.Selected.Title}");
+            Expect(shell.GetVisualDescendants().OfType<ExplorerView>().Any(v => v.IsEffectivelyVisible && v.ViewModel.SelectedTab?.FilePath == file.FullPath),
+                $"{file.Name} open in Explorer");
+        });
+
+        // The Explorer tab is closed again, so the walks that follow start without it.
+        shell.ViewModel.Documents.CloseCommand.Execute(shell.ViewModel.Documents.Selected);
+        shell.ViewModel.Documents.SelectStep();
+        layout.Open(ToolWindowCatalog.Flow);
 
         // R1.6: the toolbar sheds the run configuration, then names, as the window narrows.
         foreach (var (width, density) in new[] { (1400.0, ToolbarDensity.Full), (1200.0, ToolbarDensity.Compact), (1000.0, ToolbarDensity.Minimal) })
