@@ -84,9 +84,9 @@ public partial class OpenFileTabViewModel : ObservableObject
     [ObservableProperty]
     private ProposedFileChangeViewModel? pendingChange;
 
-    // ExplorerViewModel is the one that owns PrimaryGroupTabs/
+    // OpenFilesViewModel is the one that owns PrimaryGroupTabs/
     // SecondaryGroupTabs and actually repositions this tab within whichever group it's in -
-    // this just raises the event, same "tab raises, ExplorerViewModel reacts" split
+    // this just raises the event, same "tab raises, OpenFilesViewModel reacts" split
     // ScrollToHunkRequested below already establishes.
     [ObservableProperty]
     private bool isPinned;
@@ -109,7 +109,12 @@ public partial class OpenFileTabViewModel : ObservableObject
     [ObservableProperty]
     private int tabGroup;
 
-    partial void OnTabGroupChanged(int value) => OnPropertyChanged(nameof(CanSplitRight));
+    partial void OnTabGroupChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanSplitRight));
+        RequestSplitRightCommand.NotifyCanExecuteChanged();
+        RequestMoveLeftCommand.NotifyCanExecuteChanged();
+    }
 
     public bool CanSplitRight => TabGroup == 0;
 
@@ -117,6 +122,14 @@ public partial class OpenFileTabViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(CanSplitRight))]
     private void RequestSplitRight() => SplitRightRequested?.Invoke();
+
+    // specs/passenger-style-shell T21 follow-up: the Avalonia centre's split has a way back.
+    public event Action? MoveLeftRequested;
+
+    private bool CanMoveLeft() => TabGroup == 1;
+
+    [RelayCommand(CanExecute = nameof(CanMoveLeft))]
+    private void RequestMoveLeft() => MoveLeftRequested?.Invoke();
 
     // Raised by TutorialStepViewModel's "View in Diff" action (via TutorialViewModel.FileFocusRequested)
     // once ExplorerViewModel has already opened/focused this tab - ExplorerFileTabControl.axaml.cs

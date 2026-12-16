@@ -461,8 +461,9 @@ public class ExplorerViewModelTests : IDisposable
         Assert.Same(tabC, sut.SelectedTab);
     }
 
-    // A prompt run adding to IPromptResultStore.Files opens/activates a tab for
-    // each new file, carrying its proposed change along as PendingChange.
+    // A prompt run adding to IPromptResultStore.Files opens a tab for each new file, carrying its
+    // proposed change along as PendingChange. It opens in the background (T22 follow-up): the
+    // selected tab, which the review follows, stays the user's.
     [Fact]
     public async Task PromptResultStoreFilesChanged_NewFileAdded_OpensTabWithPendingChange()
     {
@@ -474,8 +475,22 @@ public class ExplorerViewModelTests : IDisposable
         _promptResultStore.SetResult("tutorial", [change], _workingDirectory);
 
         var tab = Assert.Single(sut.OpenTabs);
-        Assert.Same(tab, sut.SelectedTab);
+        Assert.Null(sut.SelectedTab);
         Assert.Same(change, tab.PendingChange);
+    }
+
+    // T22 follow-up: the open files keep doing this after the Explorer page closes.
+    [Fact]
+    public async Task PromptResultStoreFilesChanged_AfterThePageCloses_StillOpensTheTab()
+    {
+        await SetSavedWorkingDirectoryAsync(_workingDirectory);
+        var sut = CreateSut();
+        sut.OnNavigatedTo(null!);
+        sut.OnNavigatedFrom();
+
+        _promptResultStore.SetResult("tutorial", [new ProposedFileChangeViewModel("a.txt", "proposed", "original")], _workingDirectory);
+
+        Assert.Single(sut.Files.OpenTabs);
     }
 
     // An already-open tab keeps whichever PendingChange it already had rather than

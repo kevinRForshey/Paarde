@@ -79,7 +79,7 @@ public sealed class ToolPageDocument : WorkbenchDocument
 // specs/passenger-style-shell T21 (R6.3): an open file as a centre tab. The tab's editor state
 // (content, unsaved edits, proposed change, diagnostics) is the OpenFileTabViewModel's; the dot for
 // unsaved edits follows it.
-public sealed class FileDocument : WorkbenchDocument
+public sealed partial class FileDocument : WorkbenchDocument
 {
     public FileDocument(OpenFileTabViewModel tab, string? projectFolder)
     {
@@ -87,6 +87,8 @@ public sealed class FileDocument : WorkbenchDocument
         Title = tab.FileName;
         Glyph = NavIcons.Specs;
         IsDirty = tab.IsDirty;
+        IsPinned = tab.IsPinned;
+        IsInSplit = tab.TabGroup == 1;
         PathSegments = SegmentsFor(tab.FilePath, projectFolder);
         tab.PropertyChanged += OnTabPropertyChanged;
     }
@@ -94,6 +96,15 @@ public sealed class FileDocument : WorkbenchDocument
     public OpenFileTabViewModel Tab { get; }
 
     public override string Id => "file:" + Tab.FilePath;
+
+    // T21 follow-up: pinned tabs sit first in their group; a split tab is in the right-hand group.
+    // Both mirror the tab (OpenFilesViewModel moves it between PrimaryGroupTabs/SecondaryGroupTabs),
+    // and WorkbenchDocumentsViewModel moves this document to match.
+    [ObservableProperty]
+    private bool isPinned;
+
+    [ObservableProperty]
+    private bool isInSplit;
 
     // R6.4: where the file is, for the breadcrumb under the tabs: the project, its folders, the file.
     public IReadOnlyList<string> PathSegments { get; }
@@ -105,9 +116,17 @@ public sealed class FileDocument : WorkbenchDocument
 
     private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(OpenFileTabViewModel.IsDirty))
+        switch (e.PropertyName)
         {
-            IsDirty = Tab.IsDirty;
+            case nameof(OpenFileTabViewModel.IsDirty):
+                IsDirty = Tab.IsDirty;
+                break;
+            case nameof(OpenFileTabViewModel.IsPinned):
+                IsPinned = Tab.IsPinned;
+                break;
+            case nameof(OpenFileTabViewModel.TabGroup):
+                IsInSplit = Tab.TabGroup == 1;
+                break;
         }
     }
 

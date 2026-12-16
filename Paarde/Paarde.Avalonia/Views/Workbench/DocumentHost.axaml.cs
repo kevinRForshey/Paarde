@@ -46,31 +46,61 @@ public partial class DocumentHost : UserControl
         _documents.ToolPageOpened += OnToolPageOpened;
         _documents.DocumentClosed += OnDocumentClosed;
         _documents.PropertyChanged += OnDocumentsPropertyChanged;
+        ShowSplit();
         ShowSelected();
     }
 
     private void OnDocumentsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(WorkbenchDocumentsViewModel.Selected))
+        switch (e.PropertyName)
         {
-            ShowSelected();
+            case nameof(WorkbenchDocumentsViewModel.Selected):
+            case nameof(WorkbenchDocumentsViewModel.SplitSelected):
+                ShowSelected();
+                break;
+            case nameof(WorkbenchDocumentsViewModel.HasSplit):
+                ShowSplit();
+                ShowSelected();
+                break;
         }
     }
 
     private void ShowSelected()
     {
-        // T21: a file tab's view is made the first time the tab is shown.
-        if (_documents?.Selected is FileDocument file && !_views.ContainsKey(file))
+        if (_documents is null)
         {
-            var view = new FileDocumentView { DataContext = file };
-            _views[file] = view;
-            ContentPanel.Children.Add(view);
+            return;
         }
 
+        // T21: a file tab's view is made the first time the tab is shown, in either group.
+        foreach (var shown in new[] { _documents.Selected, _documents.SplitSelected })
+        {
+            if (shown is FileDocument file && !_views.ContainsKey(file))
+            {
+                _views[file] = new FileDocumentView { DataContext = file };
+            }
+        }
+
+        // A view moves with its tab between the groups' panels (T21 follow-up: split right).
         foreach (var (document, view) in _views)
         {
-            view.IsVisible = ReferenceEquals(document, _documents?.Selected);
+            var inSplit = _documents.SplitDocuments.Contains(document);
+            var panel = inSplit ? SplitContentPanel : ContentPanel;
+            if (!ReferenceEquals(view.Parent, panel))
+            {
+                (view.Parent as Panel)?.Children.Remove(view);
+                panel.Children.Add(view);
+            }
+
+            view.IsVisible = ReferenceEquals(document, inSplit ? _documents.SplitSelected : _documents.Selected);
         }
+    }
+
+    // The right group takes half the centre while it has a tab, and none otherwise.
+    private void ShowSplit()
+    {
+        var column = GroupsGrid.ColumnDefinitions[2];
+        column.Width = _documents?.HasSplit == true ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
     }
 
     // The page's view is built the way the frame builds one (its view type from the page service,
@@ -100,7 +130,7 @@ public partial class DocumentHost : UserControl
             return;
         }
 
-        ContentPanel.Children.Remove(view);
+        (view.Parent as Panel)?.Children.Remove(view);
         if (PageViewModel(view) is INavigationAware aware)
         {
             aware.OnNavigatedFrom();

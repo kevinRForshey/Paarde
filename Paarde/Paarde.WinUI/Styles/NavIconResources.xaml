@@ -39,4 +39,5 @@
     <x:String x:Key="NavIcon.ChevronRight">&#xE5CC;</x:String>
     <x:String x:Key="NavIcon.ExpandMore">&#xE5CF;</x:String>
     <x:String x:Key="NavIcon.Close">&#xE5CD;</x:String>
+    <x:String x:Key="NavIcon.Pin">&#xF10D;</x:String>
 </ResourceDictionary>

@@ -37,14 +37,14 @@ public class TutorialViewModelTests
         return new ExplorerViewModel(localSettingsService, promptResultStore, llmRunner, new FakeFileChangeApplyService(), new FakeDialogService(), new FakeLanguageServerSessionManager(), new FakeFolderPickerService(), assistantPanel, new FakeUiDispatcher());
     }
 
-    // Selected now reads ExplorerViewModel.SelectedTab?.PendingChange rather than its
-    // own settable property - a real ExplorerViewModel (rather than a fake) stands in for it, with
+    // Selected reads OpenFilesViewModel.SelectedTab?.PendingChange rather than its
+    // own settable property - a real ExplorerViewModel's open files (rather than a fake) stand in for it, with
     // SelectedTab assigned directly instead of going through OpenOrActivateTab/a real file tree, so
     // these tests don't need to touch disk.
     private static void Select(TutorialViewModel sut, ProposedFileChangeViewModel? file)
     {
         var explorer = CreateStandaloneExplorer();
-        sut.AttachExplorer(explorer);
+        sut.AttachOpenFiles(explorer.Files);
 
         if (file is not null)
         {
@@ -95,7 +95,7 @@ public class TutorialViewModelTests
         var sut = CreateSut();
 
         // Unlike the old auto-select-the-first-file behavior, there's no selection at all
-        // until Explorer (via AttachExplorer) says otherwise - HasFilesButNoneSelected is true for
+        // until the open files (via AttachOpenFiles) say otherwise - HasFilesButNoneSelected is true for
         // every file-selecting view model that hasn't attached/selected yet, not just a brief moment.
         Assert.False(sut.HasNoFiles);
         Assert.True(sut.HasFilesButNoneSelected);
@@ -121,7 +121,7 @@ public class TutorialViewModelTests
         _promptResultStore.SetResult("tutorial", [file], "/tmp");
         var sut = CreateSut();
         var explorer = CreateStandaloneExplorer();
-        sut.AttachExplorer(explorer);
+        sut.AttachOpenFiles(explorer.Files);
         explorer.SelectedTab = new OpenFileTabViewModel(file.FilePath, string.Empty, "/tmp", new FakeFileChangeApplyService(), new FakeLlmRunner(), new FakeLanguageServerSessionManager()) { PendingChange = file };
 
         explorer.SelectedTab = null;

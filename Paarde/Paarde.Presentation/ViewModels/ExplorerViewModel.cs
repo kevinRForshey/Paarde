@@ -69,13 +69,10 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         // DI passes the shared singletons; a test without them gets its own.
         Tree = tree ?? new ExplorerTreeViewModel(localSettingsService, promptResultStore, folderPickerService, flowCoordinator: flowCoordinator);
         AssistantPanel = assistantPanel;
-        Files = files ?? new OpenFilesViewModel(llmRunner, fileChangeApplyService, dialogService, languageServerSessionManager, uiDispatcher, Tree, assistantPanel.Review);
+        Files = files ?? new OpenFilesViewModel(llmRunner, fileChangeApplyService, dialogService, languageServerSessionManager, uiDispatcher, Tree, assistantPanel.Review, results: promptResultStore);
 
         Tree.FileSelected += OnTreeFileSelected;
         Files.PropertyChanged += OnFilesPropertyChanged;
-        AssistantPanel.Review.AttachExplorer(this);
-        _promptResultStore.Files.CollectionChanged += OnPromptResultFilesChanged;
-        AssistantPanel.Review.FileFocusRequested += OnReviewFileFocusRequested;
     }
 
     // Forwarders to Files (T21), for WinUI's Explorer page and the tests written against this page.
@@ -138,32 +135,6 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
     // A file chosen in the tree opens (or comes forward) as its own tab.
     private void OnTreeFileSelected(string filePath) => Files.Open(filePath);
 
-    // While the page is open, a prompt run's new files open with their proposed changes. They don't
-    // come forward, so the page the user is on stays in front.
-    private void OnPromptResultFilesChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        if (e.NewItems is null)
-        {
-            return;
-        }
-
-        foreach (ProposedFileChangeViewModel change in e.NewItems)
-        {
-            Files.Open(Files.ResolveFullPath(change.FilePath), change, show: false);
-        }
-    }
-
-    // The review's file list picks a file: its tab is selected (not brought forward, since the user
-    // is on the review), scrolled to the hunk when there is one.
-    private void OnReviewFileFocusRequested(ProposedFileChangeViewModel change, DiffHunk? hunk)
-    {
-        var tab = Files.Open(Files.ResolveFullPath(change.FilePath), change, show: false);
-        if (hunk is not null)
-        {
-            tab.RequestScrollTo(hunk);
-        }
-    }
-
     // Async void because INavigationAware.OnNavigatedTo returns void; a corrupt settings file is
     // logged rather than thrown out of the navigation.
     public async void OnNavigatedTo(object parameter)
@@ -196,15 +167,12 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         }
     }
 
-    // Called when the Explorer tab closes (the view model isn't reused after). The page lets go of
-    // every shared source, or it would go on opening tabs for new results and choosing the review's
-    // file (T20). The open files stay open: they're centre tabs of their own (T21).
+    // Called when the Explorer tab closes (the view model isn't reused after): the page lets go of
+    // the shared tree and files (T20). The open files stay open, and they, not this page, open a
+    // run's files and pick the review's file (T22 follow-ups).
     public void OnNavigatedFrom()
     {
         Tree.FileSelected -= OnTreeFileSelected;
         Files.PropertyChanged -= OnFilesPropertyChanged;
-        _promptResultStore.Files.CollectionChanged -= OnPromptResultFilesChanged;
-        AssistantPanel.Review.FileFocusRequested -= OnReviewFileFocusRequested;
-        AssistantPanel.Review.DetachExplorer(this);
     }
 }

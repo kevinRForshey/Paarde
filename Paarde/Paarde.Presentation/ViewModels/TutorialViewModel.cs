@@ -222,8 +222,8 @@ public partial class TutorialViewModel : ObservableRecipient
         ExportTutorialAsHtmlCommand.NotifyCanExecuteChanged();
     }
 
-    // Selecting a file from the master list asks Explorer to focus it, which updates Selected
-    // through AttachExplorer's subscription. With no Explorer, Selected falls back to this item.
+    // Selecting a file from the master list opens its tab (OpenFilesViewModel), which updates
+    // Selected through AttachOpenFiles' subscription. With no open files, Selected falls back to it.
     partial void OnSelectedFileListItemChanged(ProposedFileChangeViewModel? value)
     {
         if (value is not null)

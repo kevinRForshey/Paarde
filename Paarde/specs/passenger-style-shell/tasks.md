@@ -151,6 +151,12 @@ Prerequisite: usability-improvement T1 (`FlowNames`) is committed first. It's st
       knows its project. Tests: `FileDocumentTests`; the render walk opens and closes a file tab.
       Follow-up: pin and split right for centre tabs are deferred (the old Explorer tab strip had
       them; `OpenFilesViewModel` keeps the groups for WinUI).
+      Follow-up done 2026-12-16: a file tab's context menu pins it (it moves first, after the step
+      tab, and shows a pin in place of its close button), splits it right, or moves it back
+      (`OpenFileTabViewModel.RequestMoveLeftCommand`). `WorkbenchDocumentsViewModel.SplitDocuments`/
+      `SplitSelected` follow `OpenFilesViewModel`'s groups (`.Groups.cs`); `DocumentHost` shows the
+      right group only while it has a tab. Tests: `FileDocumentGroupsTests`; the render walk pins and
+      splits a file.
 - [x] T22 Assistant and (optionally) Structure on the right strip; retire the Explorer page.
       _(R2.2)_
       Done 2026-12-16: the Agent panel was already the right strip's Agent tool window; the
@@ -160,6 +166,10 @@ Prerequisite: usability-improvement T1 (`FlowNames`) is committed first. It's st
       is "Go to Project". WinUI has no listener, so it still opens its Explorer page until T23.
       Not carried over from the page (follow-ups): the review following the selected file tab
       (`TutorialViewModel.AttachExplorer`), and a run's new files opening as tabs by themselves.
+      Follow-ups done 2026-12-16: `OpenFilesViewModel` (a singleton) now opens a run's files in the
+      background and picks the review's file, and `TutorialViewModel.AttachOpenFiles` replaces
+      `AttachExplorer`, so both work with no Explorer page. The review ignores a selected tab whose
+      change isn't part of the current result.
       Structure on the right strip is left out (optional).
 
 ## Follow-up — WinUI (checked on Windows)
