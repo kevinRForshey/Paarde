@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Input;
 
@@ -7,27 +6,29 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media.Animation;
 
-using VirtualKey = Windows.System.VirtualKey;
+using Windows.System;
 
-using Paarde.Core.Flow;
-using Paarde.Presentation.Contracts.Services;
-using Paarde.Presentation.Icons;
-using Paarde.Presentation.Models;
-using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
-using Paarde.WinUI.Helpers;
+using Paarde.Presentation.ViewModels.Workbench;
 using Paarde.WinUI.ViewModels;
+using Paarde.WinUI.Views.Workbench;
 
 namespace Paarde.WinUI.Views;
 
 public sealed partial class ShellView : UserControl
 {
-    // PalettePopupBorderStyle's Width in ShellView.xaml.
+    // PalettePopupBorderStyle's Width in ShellView.xaml, and the tab switcher's.
     private const double PalettePopupWidth = 480;
+    private const double SwitcherPopupWidth = 280;
 
-    private readonly ObservableCollection<ProblemRow> _problemRows = [];
+    // WorkbenchGrid's and CentreGrid's sized definitions (see ShellView.xaml).
+    private const int LeftColumn = 1;
+    private const int RightColumn = 5;
+    private const int BottomRow = 2;
+
+    // One view per side-window content view model, kept so a window reopens as it was (design §5).
+    private readonly Dictionary<object, FrameworkElement> _toolWindowViews = [];
 
     public ShellViewModel ViewModel
     {
@@ -39,77 +40,263 @@ public sealed partial class ShellView : UserControl
         ViewModel = App.GetService<ShellViewModel>();
         InitializeComponent();
 
-        ViewModel.NavigationService.Frame = NavigationFrame;
-        ViewModel.NavigationViewService.Initialize(NavigationViewControl);
+        // R6.2: the step tab hosts the flow's frame; pages outside the flow open as tabs.
+        StatusBarView.ViewModel = ViewModel;
+        CentreHost.Shell = ViewModel;
+        CentreHost.Documents = ViewModel.Documents;
+        ViewModel.NavigationService.Frame = CentreHost.StepView.Frame;
+        ViewModel.NavigationService.Documents = ViewModel.Documents;
 
-        // specs/terminal-emulation T6 / ide-workbench-shell R1.3: the dock's terminals stay
-        // ignorant of IPtyProcessManager; the view models expose thin passthroughs.
-        OutputTerminal.InputReceived += ViewModel.RunPanelViewModel.WriteInput;
-        OutputTerminal.Resized += ViewModel.RunPanelViewModel.Resize;
-        DockTerminal.InputReceived += ViewModel.WorkbenchDockViewModel.TerminalViewModel.WriteInput;
-        DockTerminal.Resized += ViewModel.WorkbenchDockViewModel.TerminalViewModel.Resize;
+        // T22 (R2.2): "Explorer" without a file is the Project tool window; the page is retired.
+        ViewModel.Documents.ToolWindowRequested += ViewModel.Layout.Open;
 
-        // A run grabs keyboard focus for its output terminal, the way a real terminal does.
-        ViewModel.RunPanelViewModel.PropertyChanged += OnRunPanelViewModelPropertyChanged;
+        // R2.1: the strips list the catalog's windows; the sides show the open one.
+        LeftStrip.TopItems = ViewModel.Layout.LeftTop;
+        LeftStrip.BottomItems = ViewModel.Layout.LeftBottom;
+        RightStrip.TopItems = ViewModel.Layout.RightStrip;
+        ShowSide(LeftFrame, ViewModel.Layout.Left);
+        ShowSide(RightFrame, ViewModel.Layout.Right);
 
-        // Selector bar <-> ActiveTabKey, both ways.
-        ShowDockTab(ViewModel.WorkbenchDockViewModel.ActiveTabKey);
-        ViewModel.WorkbenchDockViewModel.PropertyChanged += OnWorkbenchDockViewModelPropertyChanged;
+        // R3.2: the sides and the bottom panel take their saved sizes, and a splitter drag saves.
+        ViewModel.Layout.PropertyChanged += OnLayoutPropertyChanged;
+        ApplyLayoutSizes();
+        SizeChanged += (_, e) => ViewModel.Layout.WindowHeight = e.NewSize.Height;
+        foreach (var splitter in new UIElement[] { LeftSplitter, RightSplitter, BottomSplitter })
+        {
+            // handledEventsToo: the splitter handles its own manipulation.
+            splitter.AddHandler(ManipulationCompletedEvent, new ManipulationCompletedEventHandler(OnSplitterDragCompleted), true);
+        }
 
-        // DiagnosticsAggregator.Diagnostics is a per-file dictionary; the Problems list needs
-        // one flat row per diagnostic.
-        ProblemsList.ItemsSource = _problemRows;
-        RefreshProblemRows();
-        ViewModel.WorkbenchDockViewModel.DiagnosticsAggregator.Changed += OnDiagnosticsAggregatorChanged;
+        // R3.1: Esc in a tool window hands the keyboard back to the centre.
+        LeftFrame.EscapePressed += OnToolWindowEscapePressed;
+        RightFrame.EscapePressed += OnToolWindowEscapePressed;
+        Bottom.EscapePressed += OnToolWindowEscapePressed;
 
-        // Centre each popup and move keyboard focus into its query box the
-        // moment it opens - nothing else in the popup would take it.
+        // Centre each popup and move keyboard focus into its query box the moment it opens -
+        // nothing else in the popup would take it.
         ViewModel.QuickOpenViewModel.PropertyChanged += (_, e) =>
             OnPalettePopupPropertyChanged(e, ViewModel.QuickOpenViewModel.IsOpen, QuickOpenPopup, QuickOpenQueryBox);
         ViewModel.CommandPaletteViewModel.PropertyChanged += (_, e) =>
             OnPalettePopupPropertyChanged(e, ViewModel.CommandPaletteViewModel.IsOpen, CommandPalettePopup, CommandPaletteQueryBox);
         ViewModel.SymbolQuickPickViewModel.PropertyChanged += (_, e) =>
             OnPalettePopupPropertyChanged(e, ViewModel.SymbolQuickPickViewModel.IsOpen, SymbolQuickPickPopup, SymbolQuickPickQueryBox);
+        ViewModel.Documents.PropertyChanged += OnDocumentsPropertyChanged;
 
-        NavigationViewControl.Loaded += OnNavigationViewLoaded;
-        ViewModel.FlowFooter.PropertyChanged += (_, e) =>
+        AddShellShortcuts();
+
+        // T21: Ctrl+Tab switches centre tabs. PreviewKeyDown, because the editor, trees and tab
+        // strip all take Tab themselves; releasing Ctrl commits (handledEventsToo, as the focused
+        // control may have handled the key-up).
+        PreviewKeyDown += OnShellPreviewKeyDown;
+        AddHandler(KeyUpEvent, new KeyEventHandler(OnShellKeyUp), true);
+    }
+
+    // The toolbar, for MainWindow's title bar regions (R1.1).
+    public MainToolbar ToolbarView => Toolbar;
+
+    private void OnShellPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Tab || !IsDown(VirtualKey.Control))
         {
-            if (e.PropertyName == nameof(ViewModel.FlowFooter.PrimaryPulse) && ViewModel.FlowFooter.PrimaryPulse)
-            {
-                PulseFlowPrimary();
-            }
+            return;
+        }
+
+        var documents = ViewModel.Documents;
+        if (documents.IsSwitcherOpen)
+        {
+            documents.AdvanceSwitcher();
+        }
+        else
+        {
+            documents.OpenSwitcher();
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnShellKeyUp(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is VirtualKey.Control or VirtualKey.LeftControl or VirtualKey.RightControl
+            && ViewModel.Documents.IsSwitcherOpen)
+        {
+            ViewModel.Documents.CommitSwitcher();
+            CentreHost.FocusSelectedTab();
+        }
+    }
+
+    private static bool IsDown(VirtualKey key) =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    private void OnDocumentsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WorkbenchDocumentsViewModel.IsSwitcherOpen) && ViewModel.Documents.IsSwitcherOpen)
+        {
+            TabSwitcherPopup.HorizontalOffset = Math.Max(0, (ActualWidth - SwitcherPopupWidth) / 2);
+            TabSwitcherPopup.VerticalOffset = 48;
+        }
+    }
+
+    private void OnLayoutPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(WorkbenchLayoutViewModel.Left):
+                ShowSide(LeftFrame, ViewModel.Layout.Left);
+                break;
+            case nameof(WorkbenchLayoutViewModel.Right):
+                ShowSide(RightFrame, ViewModel.Layout.Right);
+                break;
+            case nameof(WorkbenchLayoutViewModel.LeftWidth):
+            case nameof(WorkbenchLayoutViewModel.RightWidth):
+            case nameof(WorkbenchLayoutViewModel.BottomHeight):
+            case nameof(WorkbenchLayoutViewModel.IsLeftOpen):
+            case nameof(WorkbenchLayoutViewModel.IsRightOpen):
+            case nameof(WorkbenchLayoutViewModel.IsBottomOpen):
+                ApplyLayoutSizes();
+                break;
+        }
+    }
+
+    private void ShowSide(ToolWindowFrame frame, ToolWindowViewModel? window)
+    {
+        frame.Header = window?.Title;
+        frame.HideCommand = window?.ToggleCommand;
+        frame.Body = window?.Content is { } content ? ViewFor(content) : null;
+    }
+
+    // What each side window's content view model shows as (Avalonia: ShellView's DataTemplates).
+    private FrameworkElement? ViewFor(object content)
+    {
+        if (_toolWindowViews.TryGetValue(content, out var view))
+        {
+            return view;
+        }
+
+        view = content switch
+        {
+            FlowTreeViewModel => new FlowToolWindow(),
+            ExplorerTreeViewModel => new ProjectToolWindow(),
+            SpecTodoViewModel => new SpecFilesToolWindow(),
+            GitViewModel => new GitView(),
+            AssistantPanelViewModel assistant => new AssistantPanelControl { ViewModel = assistant },
+            _ => null,
         };
+
+        if (view is not null)
+        {
+            _toolWindowViews[content] = view;
+        }
+
+        return view;
     }
 
-    // NavigationView.SelectedItem is the raw NavigationViewItem; the header shows that item's label.
-    // Instance (not static) because x:Bind's generated code calls it through the page instance.
-    public object? GetHeader(object? selected) => (selected as NavigationViewItem)?.Content;
-
-    // Avalonia's binding used StringFormat='{}{0} dirty', which x:Bind doesn't have.
-    public string FormatDirtyCount(int count) => $"{count} dirty";
-
-    // The status bar hides on the guided flow's pages except while the app is busy, so the spinner
-    // still shows there.
-    public Visibility StatusBarVisibility(bool flowGuideVisible, bool busy) =>
-        flowGuideVisible && !busy ? Visibility.Collapsed : Visibility.Visible;
-
-    private void OnQuickOpenAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    // A closed side takes no room; an open one gets its saved size.
+    private void ApplyLayoutSizes()
     {
-        ViewModel.QuickOpenViewModel.OpenCommand.Execute(null);
-        args.Handled = true;
+        var layout = ViewModel.Layout;
+        WorkbenchGrid.ColumnDefinitions[LeftColumn].Width = new GridLength(layout.IsLeftOpen ? layout.LeftWidth : 0);
+        WorkbenchGrid.ColumnDefinitions[RightColumn].Width = new GridLength(layout.IsRightOpen ? layout.RightWidth : 0);
+        CentreGrid.RowDefinitions[BottomRow].Height = new GridLength(layout.IsBottomOpen ? layout.BottomHeight : 0);
     }
 
-    private void OnCommandPaletteAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    // The layout clamps what the splitter set (R3.2) and saves it; ApplyLayoutSizes then shows
+    // the clamped size.
+    private void OnSplitterDragCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
     {
-        ViewModel.CommandPaletteViewModel.OpenCommand.Execute(null);
-        args.Handled = true;
+        var layout = ViewModel.Layout;
+        if (sender == LeftSplitter)
+        {
+            layout.LeftWidth = WorkbenchGrid.ColumnDefinitions[LeftColumn].ActualWidth;
+        }
+        else if (sender == RightSplitter)
+        {
+            layout.RightWidth = WorkbenchGrid.ColumnDefinitions[RightColumn].ActualWidth;
+        }
+        else if (sender == BottomSplitter)
+        {
+            layout.BottomHeight = CentreGrid.RowDefinitions[BottomRow].ActualHeight;
+        }
+
+        ApplyLayoutSizes();
     }
 
-    private void OnSymbolQuickPickAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    private void OnToolWindowEscapePressed(object? sender, EventArgs e) => CentreHost.FocusSelectedTab();
+
+    // R5.8 (T16): every shell-wide gesture comes from ShellShortcuts. Accelerators on the shell's
+    // root have global scope and see a key after the focused control, so a box that handles
+    // Ctrl+Enter itself wins.
+    private void AddShellShortcuts()
     {
-        ViewModel.SymbolQuickPickViewModel.OpenCommand.Execute(null);
-        args.Handled = true;
+        foreach (var shortcut in ShellShortcuts.All)
+        {
+            if (CommandFor(shortcut.CommandId) is not { } command)
+            {
+                continue;
+            }
+
+            var accelerator = new KeyboardAccelerator
+            {
+                Key = ToVirtualKey(shortcut.Key),
+                Modifiers = ToModifiers(shortcut.Modifiers),
+            };
+            accelerator.Invoked += (_, args) =>
+            {
+                if (command.CanExecute(null))
+                {
+                    command.Execute(null);
+                }
+
+                args.Handled = true;
+            };
+            KeyboardAccelerators.Add(accelerator);
+        }
     }
+
+    private ICommand? CommandFor(string commandId)
+    {
+        switch (commandId)
+        {
+            case ShellShortcuts.QuickOpen:
+                return ViewModel.QuickOpenViewModel.OpenCommand;
+            case ShellShortcuts.CommandPalette:
+                return ViewModel.CommandPaletteViewModel.OpenCommand;
+            case ShellShortcuts.GoToSymbol:
+                return ViewModel.SymbolQuickPickViewModel.OpenCommand;
+
+            // Epic 35 R2.4: Next only fires a primary that just navigates, never one that applies,
+            // commits or pushes.
+            case ShellShortcuts.NextStep:
+                return ViewModel.FlowFooter.NextStepCommand;
+            case ShellShortcuts.PreviousStep:
+                return ViewModel.FlowFooter.PreviousStepCommand;
+
+            // specs/ease-of-use R8.1: only when the page marks its primary keyboard-safe.
+            case ShellShortcuts.RunPrimary:
+                return ViewModel.FlowFooter.RunPrimaryFromKeyboardCommand;
+        }
+
+        // Alt+1…5 go through the step's own command, so a blocked step stays blocked as for a click.
+        for (var number = 1; number <= ViewModel.FlowRail.Steps.Count; number++)
+        {
+            if (commandId == ShellShortcuts.Step(number))
+            {
+                return ViewModel.FlowRail.Steps[number - 1].GoCommand;
+            }
+        }
+
+        return ViewModel.Layout.Windows.FirstOrDefault(w => ShellShortcuts.ToolWindow(w.Id) == commandId)?.ToggleCommand;
+    }
+
+    // ShellShortcuts names keys as Avalonia does: D0-D9 for the digit row.
+    private static VirtualKey ToVirtualKey(string key) =>
+        key.Length == 2 && key[0] == 'D' && char.IsDigit(key[1])
+            ? VirtualKey.Number0 + (key[1] - '0')
+            : Enum.Parse<VirtualKey>(key);
+
+    private static VirtualKeyModifiers ToModifiers(ShellModifiers modifiers) =>
+        (modifiers.HasFlag(ShellModifiers.Control) ? VirtualKeyModifiers.Control : VirtualKeyModifiers.None)
+        | (modifiers.HasFlag(ShellModifiers.Shift) ? VirtualKeyModifiers.Shift : VirtualKeyModifiers.None)
+        | (modifiers.HasFlag(ShellModifiers.Alt) ? VirtualKeyModifiers.Menu : VirtualKeyModifiers.None);
 
     private void OnPalettePopupPropertyChanged(PropertyChangedEventArgs e, bool isOpen, Popup popup, TextBox queryBox)
     {
@@ -195,122 +382,4 @@ public sealed partial class ShellView : UserControl
         listView.ScrollIntoView(listView.SelectedItem);
     }
 
-    private void OnRunPanelViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(RunPanelViewModel.IsRunning) && ViewModel.RunPanelViewModel.IsRunning)
-        {
-            // Low priority so the dock's expand/tab switch (raised in the same call stack) has been
-            // laid out before focus moves - Avalonia defers to DispatcherPriority.Loaded for the
-            // same reason.
-            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => OutputTerminal.Focus(FocusState.Programmatic));
-        }
-    }
-
-    private void OnWorkbenchDockViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(WorkbenchDockViewModel.ActiveTabKey))
-        {
-            ShowDockTab(ViewModel.WorkbenchDockViewModel.ActiveTabKey);
-        }
-    }
-
-    private void OnDockSelectorBarSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
-    {
-        if (sender.SelectedItem?.Tag is string key)
-        {
-            ViewModel.WorkbenchDockViewModel.ActiveTabKey = key;
-            ShowDockTab(key);
-        }
-    }
-
-    private void ShowDockTab(string key)
-    {
-        var item = DockSelectorBar.Items.FirstOrDefault(i => (string)i.Tag == key) ?? DockSelectorBar.Items[1];
-        if (!ReferenceEquals(DockSelectorBar.SelectedItem, item))
-        {
-            DockSelectorBar.SelectedItem = item;
-        }
-
-        var activeKey = (string)item.Tag;
-        BuildTerminal.Visibility = activeKey == "Build" ? Visibility.Visible : Visibility.Collapsed;
-        OutputTerminal.Visibility = activeKey == "Run" ? Visibility.Visible : Visibility.Collapsed;
-        ProblemsList.Visibility = activeKey == "Problems" ? Visibility.Visible : Visibility.Collapsed;
-        DockTerminalPane.Visibility = activeKey == "Terminal" ? Visibility.Visible : Visibility.Collapsed;
-
-        // Clicking the Terminal tab should let the user type straight into it.
-        if (activeKey == "Terminal")
-        {
-            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => DockTerminal.Focus(FocusState.Programmatic));
-        }
-    }
-
-    // Enter in the dock's command box runs the command, same as TerminalView's own command box.
-    private void OnDockCommandTextBoxKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        var terminalViewModel = ViewModel.WorkbenchDockViewModel.TerminalViewModel;
-        if (e.Key == VirtualKey.Enter && terminalViewModel.RunCommandCommand.CanExecute(null))
-        {
-            terminalViewModel.RunCommandCommand.Execute(null);
-            e.Handled = true;
-        }
-    }
-
-    // Changed fires off the UI thread.
-    private void OnDiagnosticsAggregatorChanged() => DispatcherQueue.TryEnqueue(RefreshProblemRows);
-
-    private void RefreshProblemRows()
-    {
-        _problemRows.Clear();
-
-        foreach (var (filePath, diagnostics) in ViewModel.WorkbenchDockViewModel.DiagnosticsAggregator.Diagnostics)
-        {
-            foreach (var diagnostic in diagnostics)
-            {
-                _problemRows.Add(new ProblemRow(filePath, diagnostic.Start, diagnostic.Severity, diagnostic.Message));
-            }
-        }
-    }
-
-    private void OnNextFlowStepAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        ViewModel.FlowFooter.NextStepCommand.Execute(null);
-        args.Handled = true;
-    }
-
-    private void OnPreviousFlowStepAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        ViewModel.FlowFooter.PreviousStepCommand.Execute(null);
-        args.Handled = true;
-    }
-
-    // specs/spec-working-set R2.1: NavigationView builds the Settings item from its template, so
-    // its icon is replaced once the control has loaded.
-    private void OnNavigationViewLoaded(object sender, RoutedEventArgs e)
-    {
-        if (NavigationViewControl.SettingsItem is NavigationViewItem settingsItem)
-        {
-            settingsItem.Icon = NavIconFactory.Create(NavIcons.Settings);
-        }
-    }
-
-    // No auto-advance: when a step's work is done its big button turns into "Continue →" and grows
-    // and shrinks a few times to draw the eye (Avalonia: the Button.flow-primary.pulse style).
-    private void PulseFlowPrimary()
-    {
-        var storyboard = new Storyboard { RepeatBehavior = new RepeatBehavior(4), AutoReverse = true };
-        foreach (var property in new[] { "ScaleX", "ScaleY" })
-        {
-            var animation = new DoubleAnimation
-            {
-                To = 1.06,
-                Duration = TimeSpan.FromMilliseconds(450),
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-            };
-            Storyboard.SetTarget(animation, FlowPrimaryScale);
-            Storyboard.SetTargetProperty(animation, property);
-            storyboard.Children.Add(animation);
-        }
-
-        storyboard.Begin();
-    }
 }

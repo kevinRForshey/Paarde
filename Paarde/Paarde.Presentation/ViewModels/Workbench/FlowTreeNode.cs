@@ -34,6 +34,25 @@ public enum FlowShape
     Changed,
 }
 
+// R5.2: each Flow tree row's state as a shape, so it reads without colour (the tooltip says it in
+// words). Plain Unicode shapes rather than Material Symbols: the bundled subset doesn't carry them.
+// Both front ends show these.
+public static class FlowShapes
+{
+    public static string Glyph(FlowShape shape) => shape switch
+    {
+        FlowShape.Current => "◉",
+        FlowShape.Done or FlowShape.Approved or FlowShape.Checked or FlowShape.Passed => "✓",
+        FlowShape.Waiting => "◌",
+        FlowShape.Blocked => "⊘",
+        FlowShape.Draft => "◐",
+        FlowShape.Running => "▶",
+        FlowShape.Failed => "✗",
+        FlowShape.Changed => "●",
+        _ => "○",
+    };
+}
+
 // What a source says one row should look like; FlowTreeViewModel turns it into a FlowTreeNode,
 // reusing the node with the same key so expansion and selection survive a rebuild.
 public sealed record FlowTreeItem(

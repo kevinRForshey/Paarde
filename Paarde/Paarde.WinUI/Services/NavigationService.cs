@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Navigation;
 
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
+using Paarde.Presentation.ViewModels.Workbench;
 using Paarde.WinUI.Contracts.Services;
 using Paarde.WinUI.Helpers;
 
@@ -89,8 +90,22 @@ public class NavigationService : IFrameNavigationService
         return navigated;
     }
 
-    public bool NavigateTo(string pageKey, object? parameter = null, bool clearNavigation = false) =>
-        NavigateToPageType(_pageService.GetPageType(pageKey), parameter, clearNavigation);
+    public IWorkbenchDocuments? Documents { get; set; }
+
+    public bool NavigateTo(string pageKey, object? parameter = null, bool clearNavigation = false)
+    {
+        // Before the page lookup, as in Paarde.Avalonia: a tool page can have no page (T22 retired
+        // Explorer's in favour of the Project tool window).
+        if (Documents is not null
+            && typeof(WorkbenchDocumentsViewModel).Assembly.GetType(pageKey) is { } viewModelType
+            && WorkbenchDocumentsViewModel.IsToolPage(viewModelType))
+        {
+            Documents.OpenToolPage(viewModelType, parameter);
+            return true;
+        }
+
+        return NavigateToPageType(_pageService.GetPageType(pageKey), parameter, clearNavigation);
+    }
 
     private bool NavigateToPageType(Type pageType, object? parameter, bool clearNavigation)
     {

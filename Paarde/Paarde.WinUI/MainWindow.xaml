@@ -4,21 +4,15 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <!-- specs/passenger-style-shell R1.1, T23: no separate title bar. AppWindow.TitleBar extends
+         the content into it and the shell's toolbar band is the title bar (MainWindow.xaml.cs). -->
     <Grid x:Name="RootGrid">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
         <!-- Solid page background, hidden while a Mica/Acrylic backdrop is in use (see
              ApplyTransparency) so the backdrop shows through. A ThemeResource here, rather than a
              brush set from code, keeps it following theme switches. -->
         <Border x:Name="SolidBackground"
-                Grid.RowSpan="2"
                 Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
 
-        <TitleBar x:Name="AppTitleBar" Grid.Row="0" />
-
-        <ContentPresenter x:Name="ShellHost" Grid.Row="1" />
+        <ContentPresenter x:Name="ShellHost" />
     </Grid>
 </Window>

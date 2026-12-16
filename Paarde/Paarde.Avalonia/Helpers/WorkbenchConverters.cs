@@ -25,27 +25,13 @@ public sealed class ProjectBadgeBrushConverter : IValueConverter
         throw new NotSupportedException();
 }
 
-// R5.2: each Flow tree row's state as a shape, so it reads without colour (the tooltip says it in
-// words). Plain Unicode shapes rather than Material Symbols: the bundled subset doesn't carry them.
+// R5.2: each Flow tree row's state as a shape (FlowShapes.Glyph, shared with WinUI).
 public sealed class FlowShapeGlyphConverter : IValueConverter
 {
     public static FlowShapeGlyphConverter Instance { get; } = new();
 
-    public static string GlyphFor(FlowShape shape) => shape switch
-    {
-        FlowShape.Current => "◉",
-        FlowShape.Done or FlowShape.Approved or FlowShape.Checked or FlowShape.Passed => "✓",
-        FlowShape.Waiting => "◌",
-        FlowShape.Blocked => "⊘",
-        FlowShape.Draft => "◐",
-        FlowShape.Running => "▶",
-        FlowShape.Failed => "✗",
-        FlowShape.Changed => "●",
-        _ => "○",
-    };
-
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is FlowShape shape ? GlyphFor(shape) : string.Empty;
+        value is FlowShape shape ? FlowShapes.Glyph(shape) : string.Empty;
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

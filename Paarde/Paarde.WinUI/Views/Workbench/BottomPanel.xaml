@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/passenger-style-shell R4, T23: the bottom panel - Terminal, Build, Run and Problems as
+     tabs of one tool window. All four contents stay alive so output and the terminal's session
+     survive switching tabs (R4.2). -->
+<UserControl
+    x:Class="Paarde.WinUI.Views.Workbench.BottomPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+    xmlns:pvm="using:Paarde.Presentation.ViewModels"
+    xmlns:controls="using:Paarde.WinUI.Controls"
+    xmlns:workbench="using:Paarde.WinUI.Views.Workbench"
+    xmlns:helpers="using:Paarde.WinUI.Helpers">
+    <workbench:ToolWindowFrame x:Name="Frame">
+        <workbench:ToolWindowFrame.HeaderContent>
+            <ListView x:Name="TabsList"
+                      Margin="-12,0,0,0"
+                      SelectionMode="Single"
+                      ScrollViewer.HorizontalScrollMode="Enabled"
+                      ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                      ScrollViewer.VerticalScrollMode="Disabled"
+                      ItemsSource="{x:Bind Layout.LeftBottom}"
+                      SelectedItem="{x:Bind Layout.Bottom, Mode=OneWay}"
+                      SelectionChanged="OnTabSelectionChanged"
+                      AutomationProperties.Name="Bottom panel tabs">
+                <ListView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ListView.ItemsPanel>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="MinWidth" Value="0" />
+                        <Setter Property="MinHeight" Value="0" />
+                        <Setter Property="Padding" Value="10,4" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="wb:ToolWindowViewModel">
+                        <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
+                            <FontIcon Style="{StaticResource SmallGlyphIconStyle}" Glyph="{x:Bind Glyph}" />
+                            <TextBlock Text="{x:Bind Title}" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind BadgeText, Mode=OneWay}" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource ChromeSecondaryForegroundBrush}"
+                                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(HasBadge), Mode=OneWay}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </workbench:ToolWindowFrame.HeaderContent>
+        <workbench:ToolWindowFrame.OptionsMenu>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuFlyoutItem x:Name="ClearMenuItem" Text="Clear" Click="OnClearClick" />
+            </MenuFlyout>
+        </workbench:ToolWindowFrame.OptionsMenu>
+        <workbench:ToolWindowFrame.Body>
+            <Grid Margin="8,0,8,4">
+                <controls:TerminalControl x:Name="BuildTerminal" Visibility="Collapsed"
+                                          Buffer="{x:Bind Dock.RunPanelViewModel.BuildOutputBuffer}" />
+                <controls:TerminalControl x:Name="OutputTerminal" Visibility="Collapsed"
+                                          Buffer="{x:Bind Dock.RunPanelViewModel.RunOutputBuffer}" />
+                <ListView x:Name="ProblemsList"
+                          Visibility="Collapsed"
+                          SelectionMode="None"
+                          AutomationProperties.Name="Problems"
+                          ItemContainerStyle="{StaticResource PlainListViewItemStyle}">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="pvm:ProblemRow">
+                            <TextBlock Text="{x:Bind Summary}" ToolTipService.ToolTip="{x:Bind FilePath}" FontFamily="{StaticResource MonospaceFontFamily}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Grid x:Name="TerminalPane" Visibility="Collapsed" RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Text="{x:Bind Dock.TerminalViewModel.CommandText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 PlaceholderText="Type a command to run in the current working directory..."
+                                 FontFamily="{StaticResource MonospaceFontFamily}"
+                                 AutomationProperties.Name="Terminal command"
+                                 KeyDown="OnDockCommandTextBoxKeyDown" />
+                        <Button Grid.Column="1" AutomationProperties.Name="Run"
+                                Command="{x:Bind Dock.TerminalViewModel.RunCommandCommand}" Style="{StaticResource AccentButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <SymbolIcon Symbol="Play" />
+                                <TextBlock Text="Run" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" AutomationProperties.Name="Cancel"
+                                Command="{x:Bind Dock.TerminalViewModel.CancelCommandCommand}"
+                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(Dock.TerminalViewModel.IsRunning), Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <SymbolIcon Symbol="Stop" />
+                                <TextBlock Text="Cancel" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <controls:TerminalControl x:Name="DockTerminal" Grid.Row="1"
+                                              Buffer="{x:Bind Dock.TerminalViewModel.OutputBuffer}" />
+                    <InfoBar Grid.Row="2"
+                             Message="{x:Bind Dock.TerminalViewModel.StatusMessage, Mode=OneWay}"
+                             Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(Dock.TerminalViewModel.StatusSeverity), Mode=OneWay}"
+                             IsClosable="False"
+                             IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(Dock.TerminalViewModel.StatusMessage), Mode=OneWay}" />
+                </Grid>
+            </Grid>
+        </workbench:ToolWindowFrame.Body>
+    </workbench:ToolWindowFrame>
+</UserControl>

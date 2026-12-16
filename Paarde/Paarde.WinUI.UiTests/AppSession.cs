@@ -87,52 +87,110 @@ public class AppSession : IDisposable
 
     public bool HasExited => _application.HasExited;
 
-    // The app starts on a flow step with the nav pane hidden (specs/sdd-workflow R8.1); the flow
-    // header's Explorer link leaves the flow for the tools pages, which brings the pane back.
-    public void OpenTools()
+    // specs/passenger-style-shell T24: there's no NavigationView any more. Each old page is
+    // reached the way a user reaches it in the workbench: a strip button opens its tool window
+    // (Project, Spec files, Terminal), and History and Settings open as centre tabs.
+    public void NavigateTo(string pageName)
     {
         if (HasExited)
         {
             throw new InvalidOperationException("Paarde.WinUI has exited (crashed?), so an earlier test left nothing to drive.");
         }
 
-        if (FindNavItem("History") != null)
+        switch (pageName)
+        {
+            case "Explorer":
+                OpenToolWindow("Project");
+                break;
+            case "ToDo":
+                OpenSpecTaskEditor();
+                break;
+            case "Terminal":
+                OpenToolWindow("Terminal");
+                break;
+            case "History":
+                ToggleStripButton("History");
+                WaitForSelectedTab("History");
+                break;
+            case "Settings":
+                WaitFor(() => FindButton("Settings"), "the toolbar's Settings button").Patterns.Invoke.Pattern.Invoke();
+                WaitForSelectedTab("Settings");
+                break;
+            default:
+                throw new ArgumentException($"No way to reach \"{pageName}\" in the workbench.", nameof(pageName));
+        }
+
+        // Let the page finish its Loaded work (settings reads, tree building) before it's inspected.
+        Thread.Sleep(750);
+    }
+
+    public AutomationElement? FindButton(string name) =>
+        Window.FindFirstDescendant(By.ByControlType(ControlType.Button).And(By.ByName(name)));
+
+    // A strip button's name is the tool window's title, then ", <badge>" when it has one.
+    public AutomationElement? FindStripButton(string title) =>
+        Window.FindAllDescendants(By.ByControlType(ControlType.Button))
+            .FirstOrDefault(b => b.Patterns.Toggle.IsSupported
+                && b.Properties.Name.ValueOrDefault is { } name
+                && (name == title || name.StartsWith(title + ", ", StringComparison.Ordinal)));
+
+    public static bool IsOn(AutomationElement toggle) =>
+        toggle.Patterns.Toggle.Pattern.ToggleState.Value == ToggleState.On;
+
+    public void ToggleStripButton(string title) =>
+        WaitFor(() => FindStripButton(title), $"the \"{title}\" strip button").Patterns.Toggle.Pattern.Toggle();
+
+    // Opens a tool window unless it's open already (a strip button toggles, R2.3).
+    public void OpenToolWindow(string title)
+    {
+        var button = WaitFor(() => FindStripButton(title), $"the \"{title}\" strip button");
+        if (!IsOn(button))
+        {
+            button.Patterns.Toggle.Pattern.Toggle();
+        }
+
+        WaitFor(() => FindStripButton(title) is { } b && IsOn(b) ? b : null, $"the \"{title}\" tool window to open");
+    }
+
+    public void CloseToolWindow(string title)
+    {
+        var button = WaitFor(() => FindStripButton(title), $"the \"{title}\" strip button");
+        if (IsOn(button))
+        {
+            button.Patterns.Toggle.Pattern.Toggle();
+        }
+
+        WaitFor(() => FindStripButton(title) is { } b && !IsOn(b) ? b : null, $"the \"{title}\" tool window to close");
+    }
+
+    public AutomationElement? FindTab(string name) =>
+        Window.FindFirstDescendant(By.ByControlType(ControlType.TabItem).And(By.ByName(name)));
+
+    public AutomationElement WaitForSelectedTab(string name) =>
+        WaitFor(
+            () => FindTab(name) is { } tab && tab.Patterns.SelectionItem.Pattern.IsSelected.Value ? tab : null,
+            () => $"the \"{name}\" tab to be selected; tabs: "
+                + string.Join(", ", Window.FindAllDescendants(By.ByControlType(ControlType.TabItem)).Select(t => $"\"{t.Properties.Name.ValueOrDefault}\"")));
+
+    // R5.3: a spec file chosen in the Spec files tool window opens the task editor in the step tab.
+    // Choosing is a click (ItemInvoked); selecting a row only follows the editor.
+    private void OpenSpecTaskEditor()
+    {
+        if (Window.FindFirstDescendant(By.ByAutomationId("ItemsTree")) != null)
         {
             return;
         }
 
-        var explorerLink = WaitFor(FindExplorerLink, "the flow header's Explorer link");
-        explorerLink.Patterns.Invoke.Pattern.Invoke();
-        WaitFor(() => FindNavItem("History"), "the nav pane to appear after leaving the flow");
-    }
-
-    public AutomationElement? FindExplorerLink() =>
-        Window.FindFirstDescendant(By.ByControlType(ControlType.Hyperlink).And(By.ByName("Explorer")))
-        ?? Window.FindFirstDescendant(By.ByControlType(ControlType.Button).And(By.ByName("Explorer")));
-
-    public AutomationElement? FindNavItem(string name) =>
-        Window.FindFirstDescendant(By.ByControlType(ControlType.ListItem).And(By.ByName(name)));
-
-    // Selects a NavigationView item the way a click does (Invoke raises ItemInvoked, which is what
-    // NavigationViewService navigates on) and waits until the shell marks it selected.
-    public void NavigateTo(string pageName)
-    {
-        OpenTools();
-        var item = WaitFor(() => FindNavItem(pageName), $"navigation item \"{pageName}\"");
-
-        if (item.Patterns.Invoke.IsSupported)
-        {
-            item.Patterns.Invoke.Pattern.Invoke();
-        }
-        else
-        {
-            item.Patterns.SelectionItem.Pattern.Select();
-        }
-
-        WaitFor(() => item.Patterns.SelectionItem.Pattern.IsSelected.Value ? item : null, $"\"{pageName}\" to become the selected page");
-
-        // Let the page finish its Loaded work (settings reads, tree building) before it's inspected.
-        Thread.Sleep(750);
+        OpenToolWindow("Spec files");
+        var tree = WaitFor(
+            () => Window.FindFirstDescendant(By.ByControlType(ControlType.Tree).And(By.ByName("Spec files"))),
+            "the Spec files tool window's tree");
+        var todo = WaitFor(
+            () => tree.FindFirstDescendant(By.ByControlType(ControlType.TreeItem).And(By.ByName("TODO.md"))),
+            "TODO.md in the Spec files tool window");
+        BringToFront();
+        todo.Click();
+        WaitFor(() => Window.FindFirstDescendant(By.ByAutomationId("ItemsTree")), "the task editor after choosing TODO.md");
     }
 
     // Keyboard input goes to whatever window is in front, so never send it unless that's this app.

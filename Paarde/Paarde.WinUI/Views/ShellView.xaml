@@ -1,28 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- specs/passenger-style-shell (R9.3, T23): the workbench, as in Paarde.Avalonia's ShellView. The
+     toolbar (drawn in the title bar), the tool window strips and sides, the centre tabs over the
+     bottom panel, and the status bar. Sizes and open windows come from WorkbenchLayoutViewModel;
+     columns and rows follow it in code-behind, because GridSplitter writes pixel sizes straight
+     onto the definitions. -->
 <UserControl
     x:Class="Paarde.WinUI.Views.ShellView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Paarde.WinUI.Controls"
     xmlns:helpers="using:Paarde.WinUI.Helpers"
     xmlns:models="using:Paarde.Core.Models"
     xmlns:pvm="using:Paarde.Presentation.ViewModels"
-    xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
-    xmlns:pcontracts="using:Paarde.Presentation.Contracts.ViewModels"
+    xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+    xmlns:workbench="using:Paarde.WinUI.Views.Workbench"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     KeyboardAcceleratorPlacementMode="Hidden">
 
-    <!-- Epic 24, R3.1: Ctrl+P/Ctrl+Shift+P/Ctrl+Shift+O work wherever focus is - Avalonia attaches
-         them to the Window's KeyBindings; here, accelerators on the shell's root have global scope.
-         Hidden placement stops the shell from showing them as a tooltip. -->
-    <UserControl.KeyboardAccelerators>
-        <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="OnQuickOpenAcceleratorInvoked" />
-        <KeyboardAccelerator Key="P" Modifiers="Control,Shift" Invoked="OnCommandPaletteAcceleratorInvoked" />
-        <KeyboardAccelerator Key="O" Modifiers="Control,Shift" Invoked="OnSymbolQuickPickAcceleratorInvoked" />
-        <!-- Epic 35: step through the guided flow from anywhere. -->
-        <KeyboardAccelerator Key="Right" Modifiers="Control,Menu" Invoked="OnNextFlowStepAcceleratorInvoked" />
-        <KeyboardAccelerator Key="Left" Modifiers="Control,Menu" Invoked="OnPreviousFlowStepAcceleratorInvoked" />
-    </UserControl.KeyboardAccelerators>
+    <!-- R5.8: every shell-wide gesture comes from ShellShortcuts; code-behind adds them to this
+         root, where accelerators have global scope. Hidden placement stops the shell from showing
+         them as a tooltip. -->
 
     <UserControl.Resources>
         <!-- The palette popups: App.xaml's shared popup chrome plus a fixed width (Avalonia's
@@ -32,276 +28,62 @@
         </Style>
     </UserControl.Resources>
 
-    <!-- Epic 20 (specs/build-and-run F20.3): the NavigationView is row 1 of a 4-row grid so the
-         Build/Run/Stop toolbar (row 0), the output dock (row 2) and the status bar (row 3) are
-         visible on every page. -->
-    <Grid>
+    <Grid Background="{ThemeResource ChromeBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="8" ColumnSpacing="8"
-              Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.FlowGuide.IsVisible), Mode=OneWay}">
+        <workbench:MainToolbar Grid.Row="0" x:Name="Toolbar" />
+
+        <Grid Grid.Row="1" x:Name="WorkbenchGrid">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="280" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="340" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <!-- specs/sdd-workflow R8.3: "← Back to <step>" from any tools page. (The full single
-                 shell - Tools menu, toolbar visibility - is follow-up W3.) -->
-            <Button Grid.Column="0"
-                    Style="{StaticResource AccentButtonStyle}"
-                    Command="{x:Bind ViewModel.FlowGuide.BackToFlowCommand}"
-                    Content="{x:Bind ViewModel.FlowGuide.BackToFlowLabel, Mode=OneWay}"
-                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowGuide.ShowBackToFlow), Mode=OneWay}"
-                    ToolTipService.ToolTip="Return to the step you were on: Project, Spec, Build, Test, Save" />
-            <ComboBox Grid.Column="1"
-                      AutomationProperties.Name="Run configuration"
-                      ItemsSource="{x:Bind ViewModel.RunPanelViewModel.Configurations}"
-                      SelectedItem="{x:Bind ViewModel.RunPanelViewModel.SelectedConfiguration, Mode=TwoWay}"
-                      PlaceholderText="No run configuration found - add one on the Settings page"
-                      HorizontalAlignment="Stretch">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="models:RunConfiguration">
-                        <TextBlock Text="{x:Bind Name}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <Button AutomationProperties.Name="Build" Grid.Column="2" Command="{x:Bind ViewModel.RunPanelViewModel.BuildCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE943;" FontSize="16" />
-                    <TextBlock Text="Build" />
-                </StackPanel>
-            </Button>
-            <Button AutomationProperties.Name="Run" Grid.Column="3" Command="{x:Bind ViewModel.RunPanelViewModel.RunCommand}" Style="{StaticResource AccentButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <SymbolIcon Symbol="Play" />
-                    <TextBlock Text="Run" />
-                </StackPanel>
-            </Button>
-            <Button AutomationProperties.Name="Stop" Grid.Column="4" Command="{x:Bind ViewModel.RunPanelViewModel.StopCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <SymbolIcon Symbol="Stop" />
-                    <TextBlock Text="Stop" />
-                </StackPanel>
-            </Button>
-            <InfoBar Grid.Column="5"
-                     Margin="4,0,0,0"
-                     VerticalAlignment="Center"
-                     Message="{x:Bind ViewModel.RunPanelViewModel.StatusMessage, Mode=OneWay}"
-                     Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(ViewModel.RunPanelViewModel.StatusSeverity), Mode=OneWay}"
-                     IsClosable="False"
-                     IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.RunPanelViewModel.StatusMessage), Mode=OneWay}" />
-        </Grid>
 
-        <!-- UX pass: compact icon-rail pane instead of a labeled sidebar, same as Paarde.Avalonia - the
-             current page's name is still shown via the Header binding, and the hamburger toggle still
-             expands the pane temporarily to show labels. -->
-        <NavigationView x:Name="NavigationViewControl"
-                        Grid.Row="1"
-                        IsBackButtonVisible="Visible"
-                        IsBackEnabled="{x:Bind ViewModel.IsBackEnabled, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.Selected, Mode=OneWay}"
-                        IsSettingsVisible="True"
-                        PaneDisplayMode="LeftCompact"
-                        IsPaneVisible="{x:Bind ViewModel.FlowGuide.IsNotInFlow, Mode=OneWay}"
-                        AlwaysShowHeader="{x:Bind ViewModel.FlowGuide.IsNotInFlow, Mode=OneWay}"
-                        Header="{x:Bind GetHeader(ViewModel.Selected), Mode=OneWay}">
-            <NavigationView.MenuItems>
-                <!-- specs/spec-working-set R1/R2: Material Symbols glyphs (Styles/NavIconResources.xaml).
-                     Flow/Wizard mode swaps ToDo/Test/Git for one "Guided flow" item at the top
-                     (ShellView.xaml.cs). Specs goes before ToDo once its page exists (T13). -->
-                <NavigationViewItem Content="Explorer" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.ExplorerViewModel">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="{StaticResource NavIcon.Explorer}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <!-- specs/spec-todo T19 -->
-                <NavigationViewItem Content="ToDo" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.SpecTodoViewModel">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="{StaticResource NavIcon.ToDo}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <!-- Epic 35: the flow's Test and Git steps (Flow/Wizard mode swaps ToDo/Test/Git for
-                     one "Guided flow" item - ShellView.xaml.cs). -->
-                <NavigationViewItem Content="Test" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.TestViewModel">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="{StaticResource NavIcon.Test}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Save" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.GitViewModel">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="{StaticResource NavIcon.Git}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Terminal" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.TerminalViewModel">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="{StaticResource NavIcon.Terminal}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="History" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.HistoryViewModel">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="{StaticResource NavIcon.History}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-            </NavigationView.MenuItems>
-            <!-- Epic 35: the guided flow wraps the page - step rail and guidance band above, Back /
-                 Next footer below. All three hide themselves on tools pages (IsVisible). -->
-            <Grid>
+            <!-- R2.1: left strip - left windows on top, bottom-panel windows underneath. -->
+            <Border Grid.Column="0" BorderBrush="{ThemeResource SeparatorBrush}" BorderThickness="0,0,1,0">
+                <workbench:ToolStrip x:Name="LeftStrip" />
+            </Border>
+
+            <workbench:ToolWindowFrame Grid.Column="1" x:Name="LeftFrame"
+                                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Layout.IsLeftOpen), Mode=OneWay}" />
+            <toolkit:GridSplitter Grid.Column="2" x:Name="LeftSplitter" Width="4" ResizeDirection="Columns"
+                                  Background="{ThemeResource SeparatorBrush}"
+                                  Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Layout.IsLeftOpen), Mode=OneWay}" />
+
+            <Grid Grid.Column="3" x:Name="CentreGrid">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="240" />
                 </Grid.RowDefinitions>
-
-                <!-- Step rail -->
-                <Border Grid.Row="0"
-                        Padding="12,8"
-                        BorderThickness="0,0,0,1"
-                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowRail.IsVisible), Mode=OneWay}">
-                    <StackPanel Spacing="6">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ItemsControl Grid.Column="0" ItemsSource="{x:Bind ViewModel.FlowRail.Steps}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="flow:FlowRailStepViewModel">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Button Command="{x:Bind GoCommand}"
-                                                    Background="Transparent"
-                                                    BorderThickness="0"
-                                                    Padding="6,4"
-                                                    Opacity="{x:Bind helpers:BindingFunctions.StepOpacity(IsCurrent, IsDone), Mode=OneWay}"
-                                                    ToolTipService.ToolTip="{x:Bind ToolTipWithShortcut, Mode=OneWay}"
-                                                    AutomationProperties.Name="{x:Bind ToolTip, Mode=OneWay}">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <Border Width="24" Height="24" CornerRadius="12" BorderThickness="1"
-                                                            Background="{x:Bind helpers:BindingFunctions.StepMarkerBackground(IsCurrent, IsDone), Mode=OneWay}"
-                                                            BorderBrush="{x:Bind helpers:BindingFunctions.StepMarkerBorder(IsCurrent, IsDone), Mode=OneWay}">
-                                                        <TextBlock Text="{x:Bind Marker, Mode=OneWay}"
-                                                                   FontSize="12"
-                                                                   FontWeight="SemiBold"
-                                                                   HorizontalAlignment="Center"
-                                                                   VerticalAlignment="Center"
-                                                                   Foreground="{x:Bind helpers:BindingFunctions.StepMarkerForeground(IsCurrent, IsDone), Mode=OneWay}" />
-                                                    </Border>
-                                                    <TextBlock Text="{x:Bind Title}"
-                                                               VerticalAlignment="Center"
-                                                               FontWeight="{x:Bind helpers:BindingFunctions.SemiBoldIf(IsCurrent), Mode=OneWay}" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Border Width="28" Height="1" Margin="2,0" VerticalAlignment="Center"
-                                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                                    Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(IsLast)}" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                <Border Padding="10,3" CornerRadius="12"
-                                        BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
-                                        BorderThickness="1"
-                                        ToolTipService.ToolTip="The flow looped back: test found something to fix, so this is another round."
-                                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowRail.ShowLoop), Mode=OneWay}">
-                                    <TextBlock Text="{x:Bind ViewModel.FlowRail.LoopText, Mode=OneWay}" FontSize="12" />
-                                </Border>
-                                <TextBlock Text="{x:Bind ViewModel.FlowRail.ContextText, Mode=OneWay}"
-                                           ToolTipService.ToolTip="{x:Bind ViewModel.FlowRail.ContextToolTip, Mode=OneWay}"
-                                           Opacity="0.7"
-                                           FontSize="12"
-                                           MaxWidth="360"
-                                           TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- The page header: "Step 2 of 5 · Spec", one big sentence saying what to do now, and
-                     one help line. -->
-                <Border Grid.Row="1"
-                        Padding="24,14"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderThickness="0,0,0,1"
-                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowGuide.IsVisible), Mode=OneWay}">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{x:Bind ViewModel.FlowGuide.StepLabel, Mode=OneWay}" FontSize="12" Opacity="0.7" />
-                            <TextBlock Text="{x:Bind ViewModel.FlowGuide.Headline, Mode=OneWay}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock Text="{x:Bind ViewModel.FlowGuide.HelpText, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.8"
-                                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowGuide.HasHelpText), Mode=OneWay}" />
-                        </StackPanel>
-                        <HyperlinkButton Grid.Column="1"
-                                         VerticalAlignment="Top"
-                                         Content="Explorer"
-                                         Command="{x:Bind ViewModel.FlowGuide.OpenToolCommand}"
-                                         CommandParameter="Paarde.Presentation.ViewModels.ExplorerViewModel"
-                                         ToolTipService.ToolTip="Open the tools (Explorer, Terminal, History). Back to the flow is one click from there." />
-                    </Grid>
-                </Border>
-
-                <Frame x:Name="NavigationFrame" Grid.Row="2" />
-
-                <!-- Footer: Back, status, and the one primary action for this step. -->
-                <Border Grid.Row="3"
-                        Padding="12,8"
-                        BorderThickness="0,1,0,0"
-                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowFooter.IsVisible), Mode=OneWay}">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0"
-                                Content="{x:Bind ViewModel.FlowFooter.BackLabel, Mode=OneWay}"
-                                Command="{x:Bind ViewModel.FlowFooter.BackCommand, Mode=OneWay}"
-                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowFooter.HasBack), Mode=OneWay}"
-                                ToolTipService.ToolTip="Previous step (Ctrl+Alt+Left)" />
-                        <!-- No auto-advance: when a step's work is done this turns into "Continue →" and
-                             pulses a few times (PulseFlowPrimary in code-behind). -->
-                        <Button x:Name="FlowPrimaryButton"
-                                Grid.Column="2"
-                                MinWidth="200"
-                                Padding="20,10"
-                                FontSize="16"
-                                FontWeight="SemiBold"
-                                RenderTransformOrigin="0.5,0.5"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Content="{x:Bind ViewModel.FlowFooter.PrimaryLabel, Mode=OneWay}"
-                                Command="{x:Bind ViewModel.FlowFooter.PrimaryCommand, Mode=OneWay}"
-                                IsEnabled="{x:Bind ViewModel.FlowFooter.IsPrimaryEnabled, Mode=OneWay}"
-                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowFooter.HasPrimary), Mode=OneWay}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.FlowFooter.PrimaryToolTip, Mode=OneWay}">
-                            <Button.RenderTransform>
-                                <ScaleTransform x:Name="FlowPrimaryScale" ScaleX="1" ScaleY="1" />
-                            </Button.RenderTransform>
-                        </Button>
-                    </Grid>
-                </Border>
+                <workbench:DocumentHost Grid.Row="0" x:Name="CentreHost" />
+                <toolkit:GridSplitter Grid.Row="1" x:Name="BottomSplitter" Height="4" ResizeDirection="Rows"
+                                      Background="{ThemeResource SeparatorBrush}"
+                                      Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Layout.IsBottomOpen), Mode=OneWay}" />
+                <workbench:BottomPanel Grid.Row="2" x:Name="Bottom"
+                                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Layout.IsBottomOpen), Mode=OneWay}" />
             </Grid>
-        </NavigationView>
+
+            <toolkit:GridSplitter Grid.Column="4" x:Name="RightSplitter" Width="4" ResizeDirection="Columns"
+                                  Background="{ThemeResource SeparatorBrush}"
+                                  Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Layout.IsRightOpen), Mode=OneWay}" />
+            <workbench:ToolWindowFrame Grid.Column="5" x:Name="RightFrame"
+                                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.Layout.IsRightOpen), Mode=OneWay}" />
+            <Border Grid.Column="6" BorderBrush="{ThemeResource SeparatorBrush}" BorderThickness="1,0,0,0">
+                <workbench:ToolStrip x:Name="RightStrip" />
+            </Border>
+        </Grid>
+
+        <workbench:StatusBar Grid.Row="2" x:Name="StatusBarView" />
 
         <!-- Epic 24, R1/R3: Quick Open. WinUI's Popup has no Center placement, so each popup sits
              at row 1's top-left and code-behind centres it horizontally on open (near the top, like
@@ -383,137 +165,27 @@
             </Border>
         </Popup>
 
-        <!-- specs/ide-workbench-shell R1: the four-tab dock (Build, Run, Problems, Terminal) inside
-             one Expander, whose IsExpanded covers the whole dock. WinUI has no TabControl, so a
-             SelectorBar picks which of the four panes is visible; the selection <-> ActiveTabKey
-             sync, InputReceived/Resized and focus are wired in code-behind, same as Avalonia's.
-             MaxHeight caps how much of the window the expanded dock can claim. -->
-        <Expander Grid.Row="2"
-                  Margin="8,0,8,8"
-                  Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.FlowGuide.IsVisible), Mode=OneWay}"
-                  Header="Output"
-                  HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Stretch"
-                  IsExpanded="{x:Bind ViewModel.WorkbenchDockViewModel.IsExpanded, Mode=TwoWay}">
-            <Grid MaxHeight="320" RowSpacing="4">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <SelectorBar x:Name="DockSelectorBar" Grid.Row="0" SelectionChanged="OnDockSelectorBarSelectionChanged">
-                    <SelectorBarItem Text="Build" Tag="Build" />
-                    <SelectorBarItem Text="Run" Tag="Run" />
-                    <SelectorBarItem Text="Problems" Tag="Problems" />
-                    <SelectorBarItem Text="Terminal" Tag="Terminal" />
-                </SelectorBar>
-
-                <controls:TerminalControl x:Name="BuildTerminal"
-                                          Grid.Row="1"
-                                          Visibility="Collapsed"
-                                          Buffer="{x:Bind ViewModel.RunPanelViewModel.BuildOutputBuffer}" />
-                <controls:TerminalControl x:Name="OutputTerminal"
-                                          Grid.Row="1"
-                                          Visibility="Collapsed"
-                                          Buffer="{x:Bind ViewModel.RunPanelViewModel.RunOutputBuffer}" />
-                <ListView x:Name="ProblemsList"
-                          Grid.Row="1"
-                          Visibility="Collapsed"
-                          SelectionMode="None"
-                          ItemContainerStyle="{StaticResource PlainListViewItemStyle}">
+        <!-- specs/passenger-style-shell T21: Ctrl+Tab lists the centre tabs by recent use; releasing
+             Ctrl selects the highlighted one (ShellView.xaml.cs). -->
+        <Popup x:Name="TabSwitcherPopup"
+               Grid.Row="1"
+               IsOpen="{x:Bind ViewModel.Documents.IsSwitcherOpen, Mode=OneWay}">
+            <Border Style="{StaticResource PopupChromeBorderStyle}" Width="280">
+                <ListView x:Name="TabSwitcherList"
+                          ItemsSource="{x:Bind ViewModel.Documents.SwitcherItems}"
+                          SelectedItem="{x:Bind ViewModel.Documents.SwitcherHighlighted, Mode=OneWay}"
+                          IsTabStop="False"
+                          AutomationProperties.Name="Switch tab">
                     <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="pvm:ProblemRow">
-                            <TextBlock Text="{x:Bind Summary}" ToolTipService.ToolTip="{x:Bind FilePath}" FontFamily="{StaticResource MonospaceFontFamily}" />
+                        <DataTemplate x:DataType="wb:WorkbenchDocument">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                <FontIcon Style="{StaticResource SmallGlyphIconStyle}" Glyph="{x:Bind Glyph, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind Title, Mode=OneWay}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-
-                <!-- Same content as TerminalView, bound to the shared
-                     WorkbenchDockViewModel.TerminalViewModel instance. -->
-                <Grid x:Name="DockTerminalPane" Grid.Row="1" Visibility="Collapsed" RowSpacing="8">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0" ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox Grid.Column="0"
-                                 Text="{x:Bind ViewModel.WorkbenchDockViewModel.TerminalViewModel.CommandText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 PlaceholderText="Type a command to run in the current working directory..."
-                                 FontFamily="{StaticResource MonospaceFontFamily}"
-                                 KeyDown="OnDockCommandTextBoxKeyDown" />
-                        <Button AutomationProperties.Name="Run" Grid.Column="1" Command="{x:Bind ViewModel.WorkbenchDockViewModel.TerminalViewModel.RunCommandCommand}" Style="{StaticResource AccentButtonStyle}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <SymbolIcon Symbol="Play" />
-                                <TextBlock Text="Run" />
-                            </StackPanel>
-                        </Button>
-                        <Button AutomationProperties.Name="Cancel" Grid.Column="2" Command="{x:Bind ViewModel.WorkbenchDockViewModel.TerminalViewModel.CancelCommandCommand}"
-                                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.WorkbenchDockViewModel.TerminalViewModel.IsRunning), Mode=OneWay}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <SymbolIcon Symbol="Stop" />
-                                <TextBlock Text="Cancel" />
-                            </StackPanel>
-                        </Button>
-                        <Button AutomationProperties.Name="Clear" Grid.Column="3" Command="{x:Bind ViewModel.WorkbenchDockViewModel.TerminalViewModel.ClearOutputCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE894;" FontSize="16" />
-                                <TextBlock Text="Clear" />
-                            </StackPanel>
-                        </Button>
-                    </Grid>
-                    <controls:TerminalControl x:Name="DockTerminal"
-                                              Grid.Row="1"
-                                              Buffer="{x:Bind ViewModel.WorkbenchDockViewModel.TerminalViewModel.OutputBuffer}" />
-                    <InfoBar Grid.Row="2"
-                             Message="{x:Bind ViewModel.WorkbenchDockViewModel.TerminalViewModel.StatusMessage, Mode=OneWay}"
-                             Severity="{x:Bind helpers:BindingFunctions.ToInfoBarSeverity(ViewModel.WorkbenchDockViewModel.TerminalViewModel.StatusSeverity), Mode=OneWay}"
-                             IsClosable="False"
-                             IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.WorkbenchDockViewModel.TerminalViewModel.StatusMessage), Mode=OneWay}" />
-                </Grid>
-            </Grid>
-        </Expander>
-
-        <!-- specs/ide-workbench-shell, R3: a thin status bar below everything else - git branch/dirty
-             count, the active run configuration, per-language LSP state, and (only when a code editor
-             has focus) the caret's line:column. The guided flow hides those facts, but the spinner
-             (IBackgroundActivity: Claude thinking, git, checks) shows on every page, as in Avalonia's
-             StatusBar, so a long wait never looks like nothing is happening. -->
-        <Border Grid.Row="3"
-                Visibility="{x:Bind StatusBarVisibility(ViewModel.FlowGuide.IsVisible, ViewModel.StatusBarViewModel.Activity.IsBusy), Mode=OneWay}"
-                Padding="8,4"
-                BorderThickness="0,1,0,0"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="16">
-                <StackPanel x:Name="BusyIndicator"
-                            Orientation="Horizontal" Spacing="6"
-                            Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.StatusBarViewModel.Activity.IsBusy), Mode=OneWay}"
-                            AutomationProperties.Name="{x:Bind ViewModel.StatusBarViewModel.Activity.Description, Mode=OneWay}"
-                            AutomationProperties.LiveSetting="Polite">
-                    <ProgressRing Width="12" Height="12" VerticalAlignment="Center" IsIndeterminate="True"
-                                  IsActive="{x:Bind ViewModel.StatusBarViewModel.Activity.IsBusy, Mode=OneWay}" />
-                    <TextBlock x:Name="BusyText" Text="{x:Bind ViewModel.StatusBarViewModel.Activity.Description, Mode=OneWay}" />
-                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Text="{x:Bind ViewModel.StatusBarViewModel.Activity.MoreText, Mode=OneWay}"
-                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.StatusBarViewModel.Activity.MoreText), Mode=OneWay}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="16"
-                            Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.FlowGuide.IsVisible), Mode=OneWay}">
-                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.GitBranchName, Mode=OneWay}"
-                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.GitBranchName), Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind FormatDirtyCount(ViewModel.StatusBarViewModel.DirtyFileCount), Mode=OneWay}"
-                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.GitBranchName), Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.RunConfigurationName, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.LanguageServerStatus, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.CaretPositionText, Mode=OneWay}"
-                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.CaretPositionText), Mode=OneWay}" />
-                </StackPanel>
-            </StackPanel>
-        </Border>
+            </Border>
+        </Popup>
     </Grid>
 </UserControl>

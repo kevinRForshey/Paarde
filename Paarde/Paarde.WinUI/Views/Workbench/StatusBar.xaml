@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/passenger-style-shell R7, T23: the status bar. Project › current tab on the left (R7.1),
+     background activity and the run panel's message in the middle (R7.2), and Problems, Changes,
+     language server, run configuration and caret on the right (R7.3). -->
+<UserControl
+    x:Class="Paarde.WinUI.Views.Workbench.StatusBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:Paarde.WinUI.Helpers">
+    <Border Height="{StaticResource StatusBarHeight}"
+            Background="{ThemeResource StatusBarBackgroundBrush}"
+            BorderBrush="{ThemeResource SeparatorBrush}"
+            BorderThickness="0,1,0,0">
+        <Grid Margin="8,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- R7.1 -->
+            <StackPanel Grid.Column="0" x:Name="StatusStart" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                        AutomationProperties.Name="Location">
+                <TextBlock Style="{StaticResource StatusBarTextStyle}" Text="{x:Bind ViewModel.Toolbar.ProjectName, Mode=OneWay}" />
+                <FontIcon Style="{StaticResource SmallGlyphIconStyle}" FontSize="12" Glyph="{StaticResource NavIcon.ChevronRight}"
+                          Foreground="{ThemeResource StatusBarForegroundBrush}" />
+                <TextBlock x:Name="CurrentTabText" Style="{StaticResource StatusBarTextStyle}"
+                           Text="{x:Bind ViewModel.Documents.Selected.Title, Mode=OneWay}" />
+            </StackPanel>
+
+            <!-- R7.2, with a spinner while the app works in the background (IBackgroundActivity). -->
+            <Grid Grid.Column="1" Margin="24,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="BusyIndicator"
+                            Orientation="Horizontal" Spacing="6" Margin="0,0,16,0" VerticalAlignment="Center"
+                            Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.StatusBarViewModel.Activity.IsBusy), Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind ViewModel.StatusBarViewModel.Activity.Description, Mode=OneWay}"
+                            AutomationProperties.LiveSetting="Polite">
+                    <ProgressRing Width="12" Height="12" VerticalAlignment="Center" IsIndeterminate="True"
+                                  IsActive="{x:Bind ViewModel.StatusBarViewModel.Activity.IsBusy, Mode=OneWay}" />
+                    <TextBlock x:Name="BusyText" Style="{StaticResource StatusBarTextStyle}"
+                               Text="{x:Bind ViewModel.StatusBarViewModel.Activity.Description, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource StatusBarTextStyle}" Opacity="0.75"
+                               Text="{x:Bind ViewModel.StatusBarViewModel.Activity.MoreText, Mode=OneWay}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.StatusBarViewModel.Activity.MoreText), Mode=OneWay}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Style="{StaticResource StatusBarTextStyle}" TextTrimming="CharacterEllipsis"
+                           Text="{x:Bind ViewModel.RunPanelViewModel.StatusMessage, Mode=OneWay}" />
+            </Grid>
+
+            <!-- R7.3 -->
+            <StackPanel Grid.Column="2" x:Name="StatusEnd" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button x:Name="ProblemsButton" Style="{StaticResource StatusBarButtonStyle}" Click="OnProblemsClick"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ProblemsWindow.HasBadge), Mode=OneWay}"
+                        ToolTipService.ToolTip="Open Problems"
+                        AutomationProperties.Name="{x:Bind ProblemsWindow.BadgeDescription, Mode=OneWay}">
+                    <TextBlock Text="{x:Bind ProblemsWindow.BadgeDescription, Mode=OneWay}" />
+                </Button>
+                <Button x:Name="ChangesButton" Style="{StaticResource StatusBarButtonStyle}" Click="OnChangesClick"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.GitBranchName), Mode=OneWay}"
+                        ToolTipService.ToolTip="Open Changes">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <FontIcon Style="{StaticResource SmallGlyphIconStyle}" FontSize="12" Glyph="{StaticResource NavIcon.Branch}" />
+                        <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.GitBranchName, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind helpers:WorkbenchBindings.ChangedCount(ViewModel.StatusBarViewModel.DirtyFileCount), Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Margin="6,0" Style="{StaticResource StatusBarTextStyle}"
+                           Text="{x:Bind ViewModel.StatusBarViewModel.LanguageServerStatus, Mode=OneWay}"
+                           Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.StatusBarViewModel.LanguageServerStatus), Mode=OneWay}" />
+                <Button Style="{StaticResource StatusBarButtonStyle}" Click="OnRunClick"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.StatusBarViewModel.RunConfigurationName), Mode=OneWay}"
+                        ToolTipService.ToolTip="Open Run">
+                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.RunConfigurationName, Mode=OneWay}" />
+                </Button>
+                <TextBlock Margin="6,0" Style="{StaticResource StatusBarTextStyle}"
+                           Text="{x:Bind ViewModel.StatusBarViewModel.CaretPositionText, Mode=OneWay}"
+                           Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.CaretPositionText), Mode=OneWay}" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

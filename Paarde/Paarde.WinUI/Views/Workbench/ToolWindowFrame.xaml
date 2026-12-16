@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/passenger-style-shell R3.1, R3.4, T23: every tool window's frame - a bold title, an
+     optional header slot (the bottom panel's tabs), an optional options menu and the hide button,
+     over the window's content. Esc inside raises EscapePressed; the shell moves focus to the centre. -->
+<UserControl
+    x:Class="Paarde.WinUI.Views.Workbench.ToolWindowFrame"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    KeyDown="OnKeyDown">
+    <Grid Background="{ThemeResource ChromeBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="{StaticResource ToolWindowHeaderHeight}" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0" Padding="12,0,4,0" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="HeaderText" Grid.Column="0" Style="{StaticResource ToolWindowTitleStyle}" Margin="0,0,8,0" />
+            <ContentPresenter x:Name="HeaderPresenter" Grid.Column="1" VerticalAlignment="Stretch" />
+            <Button x:Name="OptionsButton"
+                    Grid.Column="2"
+                    Style="{StaticResource ChromeButtonStyle}"
+                    Visibility="Collapsed"
+                    ToolTipService.ToolTip="Options"
+                    AutomationProperties.Name="Options">
+                <FontIcon Style="{StaticResource SmallGlyphIconStyle}" Glyph="{StaticResource NavIcon.More}" />
+            </Button>
+            <Button x:Name="HideButton"
+                    Grid.Column="3"
+                    Style="{StaticResource ChromeButtonStyle}"
+                    Visibility="Collapsed"
+                    ToolTipService.ToolTip="Hide">
+                <FontIcon Style="{StaticResource SmallGlyphIconStyle}" Glyph="{StaticResource NavIcon.Minimize}" />
+            </Button>
+        </Grid>
+        <ContentPresenter x:Name="BodyPresenter" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </Grid>
+</UserControl>

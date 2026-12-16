@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/passenger-style-shell R5.2, T23: the Flow tool window - steps, then each step's phases,
+     tasks, checks or files. Each row's state shows as a shape plus words in its tooltip (R8.5).
+     Clicking or pressing Enter on a row goes there (R5.2.2); a blocked step is dimmed but still
+     focusable, so its tooltip can say why (R5.2.1). -->
+<UserControl
+    x:Class="Paarde.WinUI.Views.Workbench.FlowToolWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+    xmlns:helpers="using:Paarde.WinUI.Helpers">
+    <TreeView x:Name="FlowTree"
+              SelectionMode="Single"
+              AutomationProperties.Name="Flow"
+              ItemsSource="{x:Bind ViewModel.Nodes, Mode=OneWay}"
+              ItemInvoked="OnItemInvoked">
+        <TreeView.ItemTemplate>
+            <DataTemplate x:DataType="wb:FlowTreeNode">
+                <TreeViewItem ItemsSource="{x:Bind Children}"
+                              IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                              Style="{StaticResource WorkbenchTreeViewItemStyle}"
+                              Opacity="{x:Bind helpers:WorkbenchBindings.DimIfDisabled(IsEnabled), Mode=OneWay}"
+                              ToolTipService.ToolTip="{x:Bind ToolTip, Mode=OneWay}"
+                              AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
+                    <!-- A grid, not a stack, so a long detail trims at the window's edge. -->
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind helpers:WorkbenchBindings.FlowShapeGlyph(Shape), Mode=OneWay}"
+                                   TextAlignment="Center" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{x:Bind Detail, Mode=OneWay}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource ChromeSecondaryForegroundBrush}"
+                                   Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(HasDetail), Mode=OneWay}" />
+                    </Grid>
+                </TreeViewItem>
+            </DataTemplate>
+        </TreeView.ItemTemplate>
+    </TreeView>
+</UserControl>

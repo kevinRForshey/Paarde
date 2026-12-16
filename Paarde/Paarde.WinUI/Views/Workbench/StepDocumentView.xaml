@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/passenger-style-shell R5.3, R5.4, T23: the pinned step tab - the guidance band (what to
+     do now), the flow's navigation frame, and the action bar (Back on the left, the one primary
+     action on the right). -->
+<UserControl
+    x:Class="Paarde.WinUI.Views.Workbench.StepDocumentView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:Paarde.WinUI.Helpers">
+    <Grid Background="{ThemeResource CentreBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Padding="24,10"
+                BorderBrush="{ThemeResource SeparatorBrush}"
+                BorderThickness="0,0,0,1"
+                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(FlowGuide.IsVisible), Mode=OneWay}">
+            <StackPanel Spacing="2">
+                <TextBlock x:Name="StepLabelText" Text="{x:Bind FlowGuide.StepLabel, Mode=OneWay}" FontSize="12"
+                           Foreground="{ThemeResource ChromeSecondaryForegroundBrush}" />
+                <TextBlock x:Name="HeadlineText" Text="{x:Bind FlowGuide.Headline, Mode=OneWay}" FontSize="18"
+                           FontWeight="SemiBold" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{x:Bind FlowGuide.HelpText, Mode=OneWay}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Foreground="{ThemeResource ChromeSecondaryForegroundBrush}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(FlowGuide.HasHelpText), Mode=OneWay}" />
+                    <HyperlinkButton x:Name="WhyThisStepButton"
+                                     Content="Why this step?"
+                                     Padding="2,0"
+                                     VerticalAlignment="Center"
+                                     AutomationProperties.Name="Why this step?">
+                        <HyperlinkButton.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                                <TextBlock Text="{x:Bind FlowGuide.WhyText, Mode=OneWay}" TextWrapping="Wrap" MaxWidth="420" />
+                            </Flyout>
+                        </HyperlinkButton.Flyout>
+                    </HyperlinkButton>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Frame x:Name="NavigationFrame" Grid.Row="1" />
+
+        <!-- R5.4: Back on the left, the one primary action on the right. -->
+        <Border Grid.Row="2"
+                MinHeight="{StaticResource ActionBarHeight}"
+                Padding="12,6"
+                Background="{ThemeResource ChromeBackgroundBrush}"
+                BorderBrush="{ThemeResource SeparatorBrush}"
+                BorderThickness="0,1,0,0"
+                Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(FlowFooter.IsVisible), Mode=OneWay}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="FlowBackButton"
+                        Grid.Column="0"
+                        VerticalAlignment="Center"
+                        Content="{x:Bind FlowFooter.BackLabel, Mode=OneWay}"
+                        Command="{x:Bind FlowFooter.BackCommand, Mode=OneWay}"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(FlowFooter.HasBack), Mode=OneWay}"
+                        ToolTipService.ToolTip="Previous step (Ctrl+Alt+Left)" />
+                <!-- No auto-advance: when a step's work is done this turns into "Continue →" and
+                     pulses a few times (PulseFlowPrimary in code-behind). -->
+                <Button x:Name="FlowPrimaryButton"
+                        Grid.Column="2"
+                        MinWidth="160"
+                        Padding="16,6"
+                        VerticalAlignment="Center"
+                        FontWeight="SemiBold"
+                        RenderTransformOrigin="0.5,0.5"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Content="{x:Bind FlowFooter.PrimaryLabel, Mode=OneWay}"
+                        Command="{x:Bind FlowFooter.PrimaryCommand, Mode=OneWay}"
+                        IsEnabled="{x:Bind FlowFooter.IsPrimaryEnabled, Mode=OneWay}"
+                        Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(FlowFooter.HasPrimary), Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind FlowFooter.PrimaryToolTip, Mode=OneWay}">
+                    <Button.RenderTransform>
+                        <ScaleTransform x:Name="FlowPrimaryScale" ScaleX="1" ScaleY="1" />
+                    </Button.RenderTransform>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

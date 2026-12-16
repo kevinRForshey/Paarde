@@ -45,9 +45,13 @@ public sealed partial class ExplorerFileTabControl : UserControl
 
     public OpenFileTabViewModel? ViewModel { get; private set; }
 
-    // Set by ExplorerView: GoToDefinition/FindReferences/NavigateToLocation and the Assistant panel
-    // live on the page's view model (Avalonia reaches it with FindAncestorOfType).
+    // Set by ExplorerView, which uses it to tell an attached group from a new one.
     public ExplorerViewModel? Explorer { get; set; }
+
+    // specs/passenger-style-shell T21/T23: the open files this tab is one of. Go to Definition, Find
+    // References and the outline jump through it, wherever the tab is shown (a centre tab in the
+    // shell, or the Explorer page), as in Paarde.Avalonia's ExplorerFileTabControl.
+    private readonly OpenFilesViewModel _files = App.GetService<OpenFilesViewModel>();
 
     // The editor got focus - ExplorerView makes this group's tab the selected one.
     public event EventHandler? EditorActivated;
@@ -145,6 +149,12 @@ public sealed partial class ExplorerFileTabControl : UserControl
                 window.Activated += OnWindowActivated;
             }
         }, "ExplorerFileTabControl.Loaded");
+
+        // T21/T23: a jump to a file whose tab is already open (but behind another tab) changes no
+        // text, so the caret is applied when the tab becomes the selected file instead.
+        Loaded += (_, _) => _files.PropertyChanged += OnFilesPropertyChanged;
+        Unloaded += (_, _) => _files.PropertyChanged -= OnFilesPropertyChanged;
+
         Unloaded += (_, _) =>
         {
             if (App.MainWindow is { } window)
@@ -212,7 +222,7 @@ public sealed partial class ExplorerFileTabControl : UserControl
 
         // A cross-file jump (F12, references, outline) activates the target tab and leaves the
         // caret target behind; only the tab that's actually selected may take it.
-        if (ReferenceEquals(Explorer?.SelectedTab, tab))
+        if (ReferenceEquals(_files.SelectedTab, tab))
         {
             ApplyPendingCaretTarget();
         }
@@ -316,12 +326,12 @@ public sealed partial class ExplorerFileTabControl : UserControl
     {
         try
         {
-            if (ViewModel is not { } tab || Explorer is not { } explorer)
+            if (ViewModel is not { } tab)
             {
                 return;
             }
 
-            await explorer.GoToDefinitionAsync(tab.FilePath, e.Position);
+            await _files.GoToDefinitionAsync(tab.FilePath, e.Position);
 
             // Same-file target: no tab switch happens, so nothing else applies it.
             ApplyPendingCaretTarget();
@@ -337,12 +347,12 @@ public sealed partial class ExplorerFileTabControl : UserControl
     {
         try
         {
-            if (ViewModel is not { } tab || Explorer is not { } explorer)
+            if (ViewModel is not { } tab)
             {
                 return;
             }
 
-            var locations = await explorer.FindReferencesAsync(tab.FilePath, e.Position);
+            var locations = await _files.FindReferencesAsync(tab.FilePath, e.Position);
             if (locations.Count == 0)
             {
                 return;
@@ -389,18 +399,26 @@ public sealed partial class ExplorerFileTabControl : UserControl
 
     private void NavigateTo(LspLocation location)
     {
-        Explorer?.NavigateToLocation(location);
+        _files.NavigateToLocation(location);
 
         // Same-file target; a cross-file one is applied when the other tab is shown.
         ApplyPendingCaretTarget();
     }
 
     // specs/unified-workbench T13.
-    private void OnOpenInReviewButtonClick(object sender, RoutedEventArgs e) => Explorer?.AssistantPanel.ShowReview();
+    private void OnOpenInReviewButtonClick(object sender, RoutedEventArgs e) => App.GetService<AssistantPanelViewModel>().ShowReview();
+
+    private void OnFilesPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OpenFilesViewModel.SelectedTab))
+        {
+            DispatcherQueue.TryEnqueue(ApplyPendingCaretTarget);
+        }
+    }
 
     private void ApplyPendingCaretTarget()
     {
-        if (ViewModel is not null && ReferenceEquals(Explorer?.SelectedTab, ViewModel) && Explorer.TakePendingCaretTarget() is { } position)
+        if (ViewModel is not null && ReferenceEquals(_files.SelectedTab, ViewModel) && _files.TakePendingCaretTarget() is { } position)
         {
             Editor.RevealPosition(position, focus: true);
         }

@@ -9,6 +9,8 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- specs/spec-working-set R2: nav icon font, size and glyphs. -->
                 <ResourceDictionary Source="ms-appx:///Styles/NavIconResources.xaml" />
+                <!-- specs/passenger-style-shell T23: the workbench shell's tokens and chrome styles. -->
+                <ResourceDictionary Source="ms-appx:///Styles/Workbench.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Same colors as Paarde.Avalonia's App.axaml (WCAG AA against each theme's button
@@ -77,6 +79,17 @@
             </Style>
 
             <FontFamily x:Key="MonospaceFontFamily">Cascadia Mono, Consolas</FontFamily>
+
+            <!-- specs/passenger-style-shell T23: a Material Symbols glyph in the workbench chrome
+                 (Paarde.Avalonia's TextBlock.glyph). Here, not in Styles/Workbench.xaml, because it
+                 needs MaterialSymbolsFont from a sibling merged dictionary. -->
+            <Style x:Key="GlyphIconStyle" TargetType="FontIcon">
+                <Setter Property="FontFamily" Value="{StaticResource MaterialSymbolsFont}" />
+                <Setter Property="FontSize" Value="{StaticResource ChromeIconSize}" />
+            </Style>
+            <Style x:Key="SmallGlyphIconStyle" TargetType="FontIcon" BasedOn="{StaticResource GlyphIconStyle}">
+                <Setter Property="FontSize" Value="14" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

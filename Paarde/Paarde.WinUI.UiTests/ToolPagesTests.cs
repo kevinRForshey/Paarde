@@ -7,7 +7,7 @@ using FlaUI.Core.WindowsAPI;
 
 namespace Paarde.WinUI.UiTests;
 
-// The tools pages, reached from the flow through the Explorer link (AppSession.OpenTools).
+// The tools pages, reached through the workbench's strips and toolbar (AppSession.NavigateTo).
 public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
 {
     [Fact]
@@ -237,24 +237,24 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
         PageChecks.AssertHealthy(app);
     }
 
-    // The panel starts shut; it once "reopened" at its 0 px starting width.
+    // The Agent tool window starts shut; it once "reopened" at its 0 px starting width. Its strip
+    // button (right side, R2.2) opens and closes it.
     [Fact]
-    public void Explorer_AgentPanel_StartsShut_AndTheAgentButtonOpensIt()
+    public void AgentToolWindow_StartsShut_AndItsStripButtonOpensIt()
     {
-        app.NavigateTo("Explorer");
         var findPresetBox = () => app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.ComboBox).And(app.By.ByName("Preset")));
-        var agentButton = app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.Button).And(app.By.ByName("Agent")));
-        Assert.NotNull(agentButton);
+        var agentButton = AppSession.WaitFor(() => app.FindStripButton("Agent"), "the Agent strip button");
+        Assert.False(AppSession.IsOn(agentButton), "The Agent tool window should start shut.");
         Assert.Null(findPresetBox());
 
-        agentButton.Patterns.Invoke.Pattern.Invoke();
+        app.OpenToolWindow("Agent");
 
-        var presetBox = AppSession.WaitFor(findPresetBox, "the Agent panel's Preset box");
+        var presetBox = AppSession.WaitFor(findPresetBox, "the Agent tool window's Preset box");
         Assert.True(presetBox.BoundingRectangle.Width > 0);
         PageChecks.AssertControlsFitTheWindowWidth(app);
 
-        agentButton.Patterns.Invoke.Pattern.Invoke();
-        AppSession.WaitFor(() => findPresetBox() == null ? app.Window : null, "the Agent panel to close");
+        app.CloseToolWindow("Agent");
+        AppSession.WaitFor(() => findPresetBox() == null ? app.Window : null, "the Agent tool window to close");
         PageChecks.AssertHealthy(app);
     }
 }

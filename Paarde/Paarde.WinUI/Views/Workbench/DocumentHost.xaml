@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/passenger-style-shell R6, T23: the centre - a tab row (the pinned step tab first, then
+     tool pages such as Settings or History, and open files) over the selected tab's content. Every
+     open tab's view stays alive, so switching tabs keeps scroll positions and unsaved edits.
+     A file tab can be pinned or split into a second group on the right, which shows only while it
+     has a tab (T21 follow-up).
+     Each TabView is the strip only: its tabs are built in code (DocumentHost.xaml.cs) and carry
+     no content, and the views live in ContentPanel/SplitContentPanel, so a view isn't torn down
+     when its tab is hidden or moves between groups. -->
+<UserControl
+    x:Class="Paarde.WinUI.Views.Workbench.DocumentHost"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
+    <Grid x:Name="GroupsGrid" Background="{ThemeResource CentreBackgroundBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <!-- 0 until a tab is split right (ShowSplit). -->
+            <ColumnDefinition Width="0" />
+        </Grid.ColumnDefinitions>
+
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border Background="{ThemeResource ChromeBackgroundBrush}" BorderBrush="{ThemeResource SeparatorBrush}" BorderThickness="0,0,0,1">
+                <TabView x:Name="TabsStrip"
+                         VerticalAlignment="Top"
+                         IsAddTabButtonVisible="False"
+                         CanReorderTabs="False"
+                         CanDragTabs="False"
+                         TabWidthMode="SizeToContent"
+                         AutomationProperties.Name="Open tabs"
+                         SelectionChanged="OnStripSelectionChanged" />
+            </Border>
+            <Grid x:Name="ContentPanel" Grid.Row="1" />
+        </Grid>
+
+        <toolkit:GridSplitter x:Name="GroupsSplitter"
+                              Grid.Column="1"
+                              Width="4"
+                              ResizeDirection="Columns"
+                              Background="{ThemeResource SeparatorBrush}"
+                              Visibility="Collapsed" />
+
+        <Grid x:Name="SplitGroup" Grid.Column="2" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border Background="{ThemeResource ChromeBackgroundBrush}" BorderBrush="{ThemeResource SeparatorBrush}" BorderThickness="0,0,0,1">
+                <TabView x:Name="SplitTabsStrip"
+                         VerticalAlignment="Top"
+                         IsAddTabButtonVisible="False"
+                         CanReorderTabs="False"
+                         CanDragTabs="False"
+                         TabWidthMode="SizeToContent"
+                         AutomationProperties.Name="Split tabs"
+                         SelectionChanged="OnStripSelectionChanged" />
+            </Border>
+            <Grid x:Name="SplitContentPanel" Grid.Row="1" />
+        </Grid>
+    </Grid>
+</UserControl>

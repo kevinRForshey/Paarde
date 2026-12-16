@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- specs/passenger-style-shell T20, T23: the Project tool window - the open project's files. A file
+     chosen here opens as a tab in the centre (R6.3). -->
+<UserControl
+    x:Class="Paarde.WinUI.Views.Workbench.ProjectToolWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pvm="using:Paarde.Presentation.ViewModels"
+    xmlns:helpers="using:Paarde.WinUI.Helpers"
+    Loaded="OnLoaded">
+    <Grid Margin="8,0,8,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0" Margin="2,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="ProjectNameText" Text="{x:Bind ViewModel.ProjectName, Mode=OneWay}" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Style="{StaticResource ChromeButtonStyle}" Command="{x:Bind ViewModel.RefreshTreeCommand}"
+                    ToolTipService.ToolTip="Look for new or removed files" AutomationProperties.Name="Refresh project files">
+                <SymbolIcon Symbol="Refresh" />
+            </Button>
+            <Button Grid.Column="2" Style="{StaticResource ChromeButtonStyle}" Command="{x:Bind ViewModel.OpenFolderCommand}"
+                    ToolTipService.ToolTip="Open folder…" AutomationProperties.Name="Open folder">
+                <SymbolIcon Symbol="OpenLocal" />
+            </Button>
+        </Grid>
+
+        <!-- No project, a missing folder or a read error; R8.4's one click to the Project step. -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="2,0,0,6"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.StatusMessage), Mode=OneWay}">
+            <TextBlock x:Name="ProjectStatusText" Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" TextWrapping="Wrap"
+                       FontSize="12" Foreground="{ThemeResource ChromeSecondaryForegroundBrush}" />
+            <Button x:Name="ProjectOpenProjectButton" Content="Open a project" Command="{x:Bind ViewModel.OpenProjectCommand}"
+                    Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasNoProject), Mode=OneWay}" />
+        </StackPanel>
+
+        <TreeView x:Name="ProjectTree"
+                  Grid.Row="2"
+                  SelectionMode="Single"
+                  AutomationProperties.Name="Project files"
+                  ItemsSource="{x:Bind ViewModel.Nodes, Mode=OneWay}"
+                  ItemInvoked="OnItemInvoked">
+            <TreeView.ItemTemplate>
+                <DataTemplate x:DataType="pvm:FileTreeNodeViewModel">
+                    <TreeViewItem ItemsSource="{x:Bind Children}"
+                                  Style="{StaticResource WorkbenchTreeViewItemStyle}"
+                                  AutomationProperties.Name="{x:Bind Name}"
+                                  ToolTipService.ToolTip="{x:Bind Name}">
+                        <!-- A fixed glyph column, so file names line up with folder names. -->
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Style="{StaticResource SmallGlyphIconStyle}" Glyph="{StaticResource NavIcon.Folder}"
+                                      Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(IsDirectory)}" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="●" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                       ToolTipService.ToolTip="Changed by the agent's last run"
+                                       Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(IsTouched)}" />
+                        </Grid>
+                    </TreeViewItem>
+                </DataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+    </Grid>
+</UserControl>

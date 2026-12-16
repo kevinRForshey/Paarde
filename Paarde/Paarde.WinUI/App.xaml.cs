@@ -110,7 +110,6 @@ public partial class App : Application
             services.AddSingleton<NavigationService>();
             services.AddSingleton<IFrameNavigationService>(sp => sp.GetRequiredService<NavigationService>());
             services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
-            services.AddTransient<INavigationViewService, NavigationViewService>();
 
             services.AddTransient<ShellView>();
             services.AddTransient<ShellViewModel>();
