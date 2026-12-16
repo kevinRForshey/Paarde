@@ -45,6 +45,12 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
     [ObservableProperty]
     private bool isBusy;
 
+    // The shell's spinner shows while this runs (IBackgroundActivity).
+    private readonly IBackgroundActivity? _activity;
+    private IDisposable? _activityToken;
+
+    partial void OnIsBusyChanged(bool value) => _activityToken = _activity.Follow(_activityToken, value, "Running git…");
+
     [ObservableProperty]
     private string branchName = string.Empty;
 
@@ -158,9 +164,10 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
 
     private readonly IFlowUndoService? _undo;
 
-    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, CodeReviewViewModel? codeReview = null, ILogger<GitViewModel>? logger = null, IPromptLauncher? promptLauncher = null, IFlowUndoService? undo = null)
+    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, CodeReviewViewModel? codeReview = null, ILogger<GitViewModel>? logger = null, IPromptLauncher? promptLauncher = null, IFlowUndoService? undo = null, IBackgroundActivity? activity = null)
     {
         _undo = undo;
+        _activity = activity;
         _codeReview = codeReview;
         _logger = logger ?? NullLogger<GitViewModel>.Instance;
         _git = git;

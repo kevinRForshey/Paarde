@@ -41,6 +41,9 @@ public partial class StatusBarViewModel : ObservableObject
 
     private readonly IUiDispatcher _uiDispatcher;
 
+    // What the app is busy with (Claude thinking, git, checks): the status bar's spinner.
+    public IBackgroundActivity Activity { get; }
+
     public StatusBarViewModel(
         IWorkingDirectoryContext workingDirectoryContext,
         IGitStatusService gitStatusService,
@@ -51,9 +54,11 @@ public partial class StatusBarViewModel : ObservableObject
         IUiDispatcher uiDispatcher,
         ILogger<StatusBarViewModel>? logger = null,
         IFlowCoordinator? coordinator = null,
-        IDiagnosticsAggregator? diagnostics = null)
+        IDiagnosticsAggregator? diagnostics = null,
+        IBackgroundActivity? activity = null)
     {
         _uiDispatcher = uiDispatcher;
+        Activity = activity ?? new BackgroundActivity(uiDispatcher);
         _gitStatusService = gitStatusService;
         _languageServerSessionManager = languageServerSessionManager;
         _localSettingsService = localSettingsService;
