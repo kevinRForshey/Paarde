@@ -111,8 +111,10 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         QuickRunViewModel? quickRun = null,
         ISpecStepNavigator? navigator = null,
         IAgentGate? agentGate = null,
-        AgentCostLedger? ledger = null)
+        AgentCostLedger? ledger = null,
+        Microsoft.Extensions.Options.IOptions<LocalSettingsOptions>? options = null)
     {
+        _opensLastSpec = options is null || options.Value.ReopenLastProject;
         QuickRun = quickRun;
         WatchCost(ledger);
         WatchAgentGate(agentGate);
@@ -206,11 +208,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         }
         else
         {
-            var remembered = await RememberedSpecAsync();
-            var choice = Specs.FirstOrDefault(o => o.Key == remembered)
-                ?? Specs.FirstOrDefault(o => _spec.OpenSpecPath is { } p && PathEquals(o.Spec.TasksPath, p))
-                ?? Specs[0];
-            await OpenAsync(choice.Spec, remember: false);
+            await OpenSpecOnArrivalAsync();
         }
 
         UpdatePrimary();
@@ -352,31 +350,6 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             ws.Reload();
         }
-    }
-
-    private async Task<string?> RememberedSpecAsync()
-    {
-        var folder = _coordinator.WorkingDirectoryPath;
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            return null;
-        }
-
-        var map = await _settings.ReadSettingAsync<Dictionary<string, string>>(FlowSettingsKeys.LastSpecByFolder);
-        return map is not null && map.TryGetValue(Path.GetFullPath(folder), out var key) ? key : null;
-    }
-
-    private async Task RememberSpecAsync(SpecFolder spec)
-    {
-        var folder = _coordinator.WorkingDirectoryPath;
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            return;
-        }
-
-        var map = await _settings.ReadSettingAsync<Dictionary<string, string>>(FlowSettingsKeys.LastSpecByFolder) ?? new();
-        map[Path.GetFullPath(folder)] = SpecKey(spec);
-        await _settings.SaveSettingAsync(FlowSettingsKeys.LastSpecByFolder, map);
     }
 
     [RelayCommand]

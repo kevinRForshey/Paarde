@@ -99,6 +99,8 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
     [ObservableProperty]
     private IReadOnlyList<MarkdownBlock> documentBlocks = [];
 
+    private readonly bool _opensLastSpec;
+
     public SpecTodoViewModel(
         ISpecFileService fileService,
         Func<ISpecFileWatcher> watcherFactory,
@@ -109,8 +111,10 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
         IDialogService dialogService,
         INavigationService navigationService,
         IUiDispatcher uiDispatcher,
-        ILogger<SpecTodoViewModel>? logger = null)
+        ILogger<SpecTodoViewModel>? logger = null,
+        Microsoft.Extensions.Options.IOptions<LocalSettingsOptions>? options = null)
     {
+        _opensLastSpec = options is null || options.Value.ReopenLastProject;
         _fileService = fileService;
         _localSettingsService = localSettingsService;
         _workingDirectoryContext = workingDirectoryContext;
@@ -266,12 +270,14 @@ public partial class SpecTodoViewModel : ObservableObject, INavigationAware, ICo
 
         await RefreshAvailableSpecsAsync();
 
-        var remembered = state.SpecPath is { } p && File.Exists(p) ? Files.FindOrAdd(p) : null;
-        var target = remembered ?? Files.AvailableSpecs.FirstOrDefault();
+        // Opening a project opens no spec unless ReopenLastProject is set (SpecStepViewModel's
+        // _opensLastSpec says why); the Git step, cost records and undo act on the open spec.
+        var remembered = _opensLastSpec && state.SpecPath is { } p && File.Exists(p) ? Files.FindOrAdd(p) : null;
+        var target = remembered ?? (_opensLastSpec ? Files.AvailableSpecs.FirstOrDefault() : null);
         if (target is null)
         {
             SetSelectedSpecSilently(null);
-            EmptyStateMessage = "SpecTodo_NoSpecs".Resolve();
+            EmptyStateMessage = (Files.AvailableSpecs.Count == 0 ? "SpecTodo_NoSpecs" : "SpecTodo_PickSpec").Resolve();
             return;
         }
 

@@ -41,6 +41,15 @@ public class LocalSettingsService : ILocalSettingsService
         if (!_isInitialized)
         {
             _settings = await Task.Run(() => _fileService.Read<IDictionary<string, object>>(_applicationDataFolder, _localsettingsFile)) ?? new Dictionary<string, object>();
+            if (!_options.ReopenLastProject)
+            {
+                // Only in memory: the file loses them on the next save, and a project opened in
+                // this session is saved again as usual.
+                foreach (var key in SessionSettings.Keys)
+                {
+                    _settings.Remove(key);
+                }
+            }
 
             _isInitialized = true;
         }

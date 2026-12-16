@@ -198,7 +198,12 @@ public partial class App : Application
             await themeSelectorService.SetRequestedThemeAsync();
 
             // Restore the last recorded run before anything navigates.
-            GetService<IRunSessionStore>().RestoreLastSession();
+            // The app starts with no project open (SessionSettings), so the last run, which belongs to
+            // a project, isn't brought back either; the History page still reopens it.
+            if (GetService<IOptions<LocalSettingsOptions>>().Value.ReopenLastProject)
+            {
+                GetService<IRunSessionStore>().RestoreLastSession();
+            }
 
             // AssistantPanelViewModel owns "a run finished -> show Review" for Explorer's docked
             // panel. Created after RestoreLastSession so restoring doesn't itself count as a run.

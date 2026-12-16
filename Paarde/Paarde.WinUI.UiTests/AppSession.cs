@@ -60,6 +60,8 @@ public class AppSession : IDisposable
             WorkingDirectory = ProjectFolder,
         };
         startInfo.Environment["LocalSettingsOptions__ApplicationDataFolder"] = DataFolder;
+        // The app starts with no project open unless told to reopen the saved one (SessionSettings).
+        startInfo.Environment["LocalSettingsOptions__ReopenLastProject"] = "true";
 
         _application = Application.Launch(startInfo);
         Window = _application.GetMainWindow(_automation, DefaultTimeout)

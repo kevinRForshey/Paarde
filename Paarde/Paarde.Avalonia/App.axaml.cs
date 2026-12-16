@@ -17,6 +17,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using Serilog;
 using Serilog.Events;
@@ -237,7 +238,12 @@ public partial class App : Application
             // Pushes the last recorded run's tutorial/files/apply-log into IPromptResultStore/
             // IApplyHistoryLog before anything navigates, so the Tutorial and Diffs pages already have
             // it whenever the user first visits them - a no-op if no run has ever been recorded.
-            GetService<IRunSessionStore>().RestoreLastSession();
+            // The app starts with no project open (SessionSettings), so the last run, which belongs to
+            // a project, isn't brought back either; the History page still reopens it.
+            if (GetService<IOptions<LocalSettingsOptions>>().Value.ReopenLastProject)
+            {
+                GetService<IRunSessionStore>().RestoreLastSession();
+            }
 
             // AssistantPanelViewModel owns "a run finished -> show Review" for Explorer's docked
             // panel. It's a singleton otherwise only created by Explorer/History. Created after
