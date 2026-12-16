@@ -183,7 +183,8 @@ public class AppSession : IDisposable
 
         OpenToolWindow("Spec files");
         var tree = WaitFor(
-            () => Window.FindFirstDescendant(By.ByControlType(ControlType.Tree).And(By.ByName("Spec files"))),
+            // Only the tool window's tree is there: the task editor, which has its own, isn't open yet.
+            () => Window.FindFirstDescendant(By.ByAutomationId("SpecFilesTree")),
             "the Spec files tool window's tree");
         var todo = WaitFor(
             () => tree.FindFirstDescendant(By.ByControlType(ControlType.TreeItem).And(By.ByName("TODO.md"))),

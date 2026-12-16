@@ -12,6 +12,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Workbench;
 using Paarde.WinUI.Contracts.Services;
 using Paarde.WinUI.Controls;
 using Paarde.WinUI.Helpers;
@@ -109,6 +110,10 @@ public partial class App : Application
             services.AddSingleton<IPageService, PageService>();
             services.AddSingleton<NavigationService>();
             services.AddSingleton<IFrameNavigationService>(sp => sp.GetRequiredService<NavigationService>());
+
+            // specs/passenger-style-shell R6.2 (T23): tools pages open as centre tabs here too, as in
+            // Paarde.Avalonia. Without this, a tab-opening strip icon (History) docks instead.
+            services.AddSingleton<IWorkbenchDocuments>(sp => sp.GetRequiredService<WorkbenchDocumentsViewModel>());
             services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
             services.AddTransient<ShellView>();

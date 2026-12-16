@@ -228,8 +228,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<BuildStepViewModel>();
 
         // specs/passenger-style-shell: the workbench shell's model. IWorkbenchDocuments is mapped
-        // by a front end that hosts tools pages as tabs (Avalonia); without it the Tools menu
-        // navigates the frame as before (WinUI until that spec's T23).
+        // by a front end that hosts tools pages as tabs (both do since T23); without it the Tools
+        // menu navigates the frame.
         services.AddSingleton<IRecentProjects, RecentProjectsService>();
         services.AddSingleton(sp => new WorkbenchLayoutViewModel(
             sp.GetRequiredService<ILocalSettingsService>(), sp.GetRequiredService<IUiDispatcher>(), sp));

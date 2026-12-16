@@ -22,14 +22,14 @@ public class FlowTests(PaardeApp app) : IClassFixture<PaardeApp>
                 .FirstOrDefault(b => b.Properties.Name.ValueOrDefault?.EndsWith(": you are here", StringComparison.Ordinal) == true),
             "the toolbar stepper's current step");
         Assert.NotNull(app.FindButton("Search"));
-        Assert.NotNull(app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.ComboBox).And(app.By.ByName("Run configuration"))));
+        // The run configuration box stays hidden until there's a configuration to pick.
         PageChecks.AssertControlsHaveNames(app);
         PageChecks.AssertHealthy(app);
 
         // R5: the Flow tool window's tree lists the steps.
         app.OpenToolWindow("Flow");
         var flowTree = AppSession.WaitFor(
-            () => app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.Tree).And(app.By.ByName("Flow"))),
+            () => app.Window.FindFirstDescendant(app.By.ByAutomationId("FlowTree")),
             "the Flow tool window's tree");
         AppSession.WaitFor(
             () => flowTree.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Length >= 5 ? flowTree : null,
