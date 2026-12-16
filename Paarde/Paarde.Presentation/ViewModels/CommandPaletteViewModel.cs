@@ -53,7 +53,8 @@ public partial class CommandPaletteViewModel : ObservableObject
             new("Build", () => runPanelViewModel.BuildCommand.CanExecute(null), () => runPanelViewModel.BuildCommand.Execute(null)),
             new("Run", () => runPanelViewModel.RunCommand.CanExecute(null), () => runPanelViewModel.RunCommand.Execute(null)),
             new("Stop", () => runPanelViewModel.StopCommand.CanExecute(null), () => runPanelViewModel.StopCommand.Execute(null)),
-            GoTo("Explorer", typeof(ExplorerViewModel)),
+            // T22: the Project tool window in the Avalonia shell, the Explorer page in WinUI.
+            GoTo("Project", typeof(ExplorerViewModel)),
             GoTo("Terminal", typeof(TerminalViewModel)),
             GoTo("ToDo", typeof(SpecTodoViewModel)),
             new("ToDo: Save", () => specTodoViewModel.SaveCommand.CanExecute(null), () => specTodoViewModel.SaveCommand.Execute(null)),

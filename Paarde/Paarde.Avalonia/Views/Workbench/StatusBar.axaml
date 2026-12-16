@@ -7,6 +7,7 @@
              xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
              xmlns:icons="using:Paarde.Presentation.Icons"
              xmlns:conv="using:Avalonia.Data.Converters"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:Class="Paarde.Avalonia.Views.Workbench.StatusBar"
              x:DataType="vm:ShellViewModel">
     <Border Classes="status-bar">
@@ -19,9 +20,22 @@
                 <TextBlock Name="CurrentTabText" Text="{Binding Documents.Selected.Title}" />
             </StackPanel>
 
-            <!-- R7.2 -->
-            <TextBlock Grid.Column="1" Margin="24,0" TextTrimming="CharacterEllipsis"
-                       Text="{Binding RunPanelViewModel.StatusMessage}" />
+            <!-- R7.2, with a spinner while the app works in the background (Claude thinking, git,
+                 checks; IBackgroundActivity), so a long wait never looks like nothing is happening. -->
+            <Grid Grid.Column="1" Margin="24,0" ColumnDefinitions="Auto,*">
+                <StackPanel Name="BusyIndicator" Orientation="Horizontal" Spacing="6" Margin="0,0,16,0" VerticalAlignment="Center"
+                            IsVisible="{Binding StatusBarViewModel.Activity.IsBusy}"
+                            AutomationProperties.Name="{Binding StatusBarViewModel.Activity.Description}"
+                            AutomationProperties.LiveSetting="Polite">
+                    <ui:ProgressRing Width="12" Height="12" IsIndeterminate="True"
+                                     IsActive="{Binding StatusBarViewModel.Activity.IsBusy}" />
+                    <TextBlock Name="BusyText" Text="{Binding StatusBarViewModel.Activity.Description}" />
+                    <TextBlock Classes="muted" Text="{Binding StatusBarViewModel.Activity.MoreText}"
+                               IsVisible="{Binding StatusBarViewModel.Activity.MoreText, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           Text="{Binding RunPanelViewModel.StatusMessage}" />
+            </Grid>
 
             <!-- R7.3 -->
             <StackPanel Grid.Column="2" Name="StatusEnd" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">

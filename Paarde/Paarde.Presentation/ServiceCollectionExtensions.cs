@@ -44,8 +44,10 @@ public static class ServiceCollectionExtensions
         // picked (specs/headroom-setup-flow R3).
         // CostRecordingRunner is outermost so every run, whoever starts it, reaches the ledger
         // (specs/ease-of-use T21). The spec source is resolved per run: it depends on ILlmRunner.
+        // ActivityTrackingRunner wraps it all so the shell's spinner shows for every agent call.
         services.AddSingleton<AgentCostLedger>();
-        services.AddSingleton<ILlmRunner>(sp => new CostRecordingRunner(
+        services.AddSingleton<IBackgroundActivity, BackgroundActivity>();
+        services.AddSingleton<ILlmRunner>(sp => new ActivityTrackingRunner(new CostRecordingRunner(
             new HeadroomRoutingRunner(
                 sp.GetRequiredService<ILocalSettingsService>(),
                 sp.GetRequiredService<IHeadroomProxyManager>(),
@@ -54,7 +56,8 @@ public static class ServiceCollectionExtensions
                     sp.GetRequiredService<ClaudeCliRunner>(),
                     sp.GetRequiredService<AnthropicApiRunner>())),
             sp.GetRequiredService<AgentCostLedger>(),
-            () => sp.GetService<IFlowSpecSource>()));
+            () => sp.GetService<IFlowSpecSource>()),
+            sp.GetRequiredService<IBackgroundActivity>()));
         services.AddSingleton<IPromptResultStore, PromptResultStore>();
         services.AddSingleton<IPromptTemplateProvider, PromptTemplateProvider>();
         services.AddTransient<IFileChangeApplyService, FileChangeApplyService>();

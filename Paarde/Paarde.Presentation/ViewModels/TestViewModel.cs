@@ -39,6 +39,12 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     [NotifyCanExecuteChangedFor(nameof(RunChecksCommand), nameof(CancelChecksCommand))]
     private bool isRunning;
 
+    // The shell's spinner shows while this runs (IBackgroundActivity).
+    private readonly IBackgroundActivity? _activity;
+    private IDisposable? _activityToken;
+
+    partial void OnIsRunningChanged(bool value) => _activityToken = _activity.Follow(_activityToken, value, "Running checks…");
+
     [ObservableProperty]
     private bool hasChecks;
 
@@ -170,10 +176,12 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         INavigationService navigationService,
         IPromptResultStore results,
         ILogger<TestViewModel>? logger = null,
-        IFlowUndoService? undo = null)
+        IFlowUndoService? undo = null,
+        IBackgroundActivity? activity = null)
     {
         _logger = logger ?? NullLogger<TestViewModel>.Instance;
         _undo = undo;
+        _activity = activity;
         if (undo is not null)
         {
             undo.Changed += (_, _) => UpdatePrimary();

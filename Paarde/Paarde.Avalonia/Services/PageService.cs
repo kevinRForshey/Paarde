@@ -16,7 +16,6 @@ public class PageService : IPageService
     {
         Configure<PromptViewModel, PromptView>();
         Configure<HistoryViewModel, HistoryView>();
-        Configure<ExplorerViewModel, ExplorerView>();
         Configure<TerminalViewModel, TerminalView>();
         Configure<SpecTodoViewModel, SpecTodoView>();
         Configure<SettingsViewModel, SettingsView>();

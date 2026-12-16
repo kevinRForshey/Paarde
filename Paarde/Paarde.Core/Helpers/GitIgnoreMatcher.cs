@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -16,33 +17,58 @@ namespace Paarde.Core.Helpers;
 // dotnet's, etc.).
 public static class GitIgnoreMatcher
 {
-    public static bool IsIgnored(string workingDirectoryPath, string relativeFilePath)
+    // A tree build checks every file in the project, and each check used to re-read .gitignore and
+    // build a new Regex per pattern line: with a ~400-line Visual Studio .gitignore that froze the
+    // UI for seconds whenever the Project tool window rebuilt its tree. The parsed rules are now
+    // cached per .gitignore and only re-read when its size or write time changes.
+    private static readonly ConcurrentDictionary<string, GitIgnoreRules> Cache = new(StringComparer.Ordinal);
+
+    public static bool IsIgnored(string workingDirectoryPath, string relativeFilePath) =>
+        Load(workingDirectoryPath).IsIgnored(relativeFilePath);
+
+    // The rules of the working directory's top-level .gitignore (none when it's missing or can't
+    // be read).
+    public static GitIgnoreRules Load(string workingDirectoryPath)
     {
         var gitIgnorePath = Path.Combine(workingDirectoryPath, ".gitignore");
-
-        if (!File.Exists(gitIgnorePath))
+        FileInfo file;
+        try
         {
-            return false;
+            file = new FileInfo(gitIgnorePath);
+            if (!file.Exists)
+            {
+                Cache.TryRemove(gitIgnorePath, out _);
+                return GitIgnoreRules.Empty;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return GitIgnoreRules.Empty;
+        }
+
+        if (Cache.TryGetValue(gitIgnorePath, out var cached) && cached.IsFor(file.Length, file.LastWriteTimeUtc))
+        {
+            return cached;
         }
 
         string[] lines;
-
         try
         {
             lines = File.ReadAllLines(gitIgnorePath);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
+            return GitIgnoreRules.Empty;
         }
 
-        var normalizedPath = relativeFilePath.Replace('\\', '/').TrimStart('/');
-        var ignored = false;
+        var rules = new GitIgnoreRules(ParseRules(lines), file.Length, file.LastWriteTimeUtc);
+        Cache[gitIgnorePath] = rules;
+        return rules;
+    }
 
+    private static List<GitIgnoreRule> ParseRules(string[] lines)
+    {
+        var rules = new List<GitIgnoreRule>();
         foreach (var rawLine in lines)
         {
             var line = rawLine.Trim();
@@ -58,55 +84,43 @@ public static class GitIgnoreMatcher
                 line = line[1..];
             }
 
-            // Later lines win over earlier ones regardless of direction (ignore then un-ignore, or
-            // vice versa) - matches git's own last-match-wins precedence.
-            if (line.Length > 0 && IsMatch(line, normalizedPath))
+            if (line.Length == 0)
             {
-                ignored = !negate;
+                continue;
             }
+
+            var anchoredToRoot = line.StartsWith('/');
+            if (anchoredToRoot)
+            {
+                line = line[1..];
+            }
+
+            // A trailing '/' just marks "this is meant to be a directory" - stripped before building
+            // the regex. It doesn't change matching here: git recursively ignores everything under a
+            // matched directory regardless of whether the pattern that matched it had a trailing
+            // slash, so every pattern already gets that treatment (checked against every ancestor
+            // prefix of the path, not just the full path - see GitIgnoreRules.IsIgnored).
+            line = line.TrimEnd('/');
+
+            // An unanchored pattern with no '/' (most of them: "*.user", "[Bb]in") can only match
+            // one whole path segment, so it's matched against segment names with a "^...$" regex,
+            // which rejects most names on their first character, instead of "(^|.*/)...$" against
+            // every prefix. "**" can span segments, so it keeps the general form.
+            var matchesSegment = !anchoredToRoot && !line.Contains('/') && !line.Contains("**", StringComparison.Ordinal);
+            rules.Add(new GitIgnoreRule(BuildRegex(line, anchoredToRoot || matchesSegment), negate, matchesSegment));
         }
 
-        return ignored;
+        return rules;
     }
 
-    private static bool IsMatch(string pattern, string path)
-    {
-        var anchoredToRoot = pattern.StartsWith('/');
-        if (anchoredToRoot)
-        {
-            pattern = pattern[1..];
-        }
-
-        // A trailing '/' just marks "this is meant to be a directory" - stripped before building
-        // the regex. It doesn't change matching here: git recursively ignores everything under a
-        // matched directory regardless of whether the pattern that matched it had a trailing
-        // slash, so every pattern already gets that treatment below (checked against every
-        // ancestor prefix of the path, not just the full path).
-        pattern = pattern.TrimEnd('/');
-
-        var regex = BuildRegex(pattern, anchoredToRoot);
-        var segments = path.Split('/');
-
-        for (var depth = 1; depth <= segments.Length; depth++)
-        {
-            var prefix = string.Join('/', segments.Take(depth));
-
-            if (regex.IsMatch(prefix))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static Regex BuildRegex(string pattern, bool anchoredToRoot)
+    private static Regex BuildRegex(string pattern, bool anchored)
     {
         var regexText = new StringBuilder();
 
-        // Anchored: must match from the very start of the path. Unanchored: matches starting at
-        // any path component, not just the root - "bin" should also catch "src/bin".
-        regexText.Append(anchoredToRoot ? "^" : "(^|.*/)");
+        // Anchored: must match from the very start of the text (the path, or one segment of it).
+        // Unanchored: matches starting at any path component, not just the root - "bin" should
+        // also catch "src/bin".
+        regexText.Append(anchored ? "^" : "(^|.*/)");
 
         for (var i = 0; i < pattern.Length; i++)
         {
@@ -148,6 +162,63 @@ public static class GitIgnoreMatcher
         }
 
         regexText.Append('$');
-        return new Regex(regexText.ToString());
+        return new Regex(regexText.ToString(), RegexOptions.CultureInvariant);
+    }
+}
+
+internal sealed record GitIgnoreRule(Regex Pattern, bool Negate, bool MatchesSegment);
+
+// One .gitignore's parsed patterns. Thread-safe (Regex matching is), so a tree can be built off
+// the UI thread.
+public sealed class GitIgnoreRules
+{
+    public static readonly GitIgnoreRules Empty = new([], -1, default);
+
+    private readonly IReadOnlyList<GitIgnoreRule> _rules;
+    private readonly long _length;
+    private readonly DateTime _lastWriteUtc;
+
+    internal GitIgnoreRules(IReadOnlyList<GitIgnoreRule> rules, long length, DateTime lastWriteUtc)
+    {
+        _rules = rules;
+        _length = length;
+        _lastWriteUtc = lastWriteUtc;
+    }
+
+    internal bool IsFor(long length, DateTime lastWriteUtc) => _length == length && _lastWriteUtc == lastWriteUtc;
+
+    public bool IsIgnored(string relativeFilePath)
+    {
+        if (_rules.Count == 0)
+        {
+            return false;
+        }
+
+        var normalizedPath = relativeFilePath.Replace('\\', '/').TrimStart('/');
+
+        // Every ancestor prefix ("a", "a/b", "a/b/c.txt"), so a pattern naming a directory also
+        // ignores everything under it; and the segments ("a", "b", "c.txt") for single-segment
+        // patterns, which is the same test (see ParseRules).
+        var prefixes = new List<string>();
+        for (var slash = normalizedPath.IndexOf('/'); slash >= 0; slash = normalizedPath.IndexOf('/', slash + 1))
+        {
+            prefixes.Add(normalizedPath[..slash]);
+        }
+
+        prefixes.Add(normalizedPath);
+        var segments = normalizedPath.Split('/');
+
+        // Later lines win over earlier ones regardless of direction (ignore then un-ignore, or
+        // vice versa) - matches git's own last-match-wins precedence.
+        var ignored = false;
+        foreach (var rule in _rules)
+        {
+            if (rule.Negate == ignored && (rule.MatchesSegment ? Array.Exists(segments, rule.Pattern.IsMatch) : prefixes.Exists(rule.Pattern.IsMatch)))
+            {
+                ignored = !rule.Negate;
+            }
+        }
+
+        return ignored;
     }
 }

@@ -26,12 +26,13 @@ public partial class HeadroomSetupViewModel : ObservableObject
 
     private bool _isLoadingRouteSetting;
 
-    public HeadroomSetupViewModel(IHeadroomService headroomService, IHeadroomProxyManager proxyManager, ILocalSettingsService localSettingsService, IHeadroomStatusStore statusStore)
+    public HeadroomSetupViewModel(IHeadroomService headroomService, IHeadroomProxyManager proxyManager, ILocalSettingsService localSettingsService, IHeadroomStatusStore statusStore, IBackgroundActivity? activity = null)
     {
         _headroomService = headroomService;
         _proxyManager = proxyManager;
         _localSettingsService = localSettingsService;
         _statusStore = statusStore;
+        _activity = activity;
     }
 
     [ObservableProperty]
@@ -41,6 +42,12 @@ public partial class HeadroomSetupViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsIdle))]
     [NotifyCanExecuteChangedFor(nameof(RefreshCommand), nameof(InstallCliCommand), nameof(StartProxyCommand), nameof(WireProjectCommand))]
     private bool isBusy;
+
+    // The shell's spinner shows while this runs (IBackgroundActivity).
+    private readonly IBackgroundActivity? _activity;
+    private IDisposable? _activityToken;
+
+    partial void OnIsBusyChanged(bool value) => _activityToken = _activity.Follow(_activityToken, value, string.IsNullOrEmpty(BusyText) ? "Setting up Headroom…" : BusyText);
 
     [ObservableProperty]
     private string busyText = string.Empty;

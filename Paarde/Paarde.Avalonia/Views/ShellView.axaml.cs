@@ -43,6 +43,9 @@ public partial class ShellView : UserControl
         ViewModel.NavigationService.Frame = CentreHost.StepView.Frame;
         ViewModel.NavigationService.Documents = ViewModel.Documents;
 
+        // T22 (R2.2): "Explorer" without a file is the Project tool window; the page is retired.
+        ViewModel.Documents.ToolWindowRequested += ViewModel.Layout.Open;
+
         // R3.2: the sides and the bottom panel take their saved sizes, and a splitter drag saves.
         ViewModel.Layout.PropertyChanged += OnLayoutPropertyChanged;
         ApplyLayoutSizes();

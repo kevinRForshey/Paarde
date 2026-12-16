@@ -49,7 +49,7 @@ public class CommandPaletteViewModelTests
         Assert.Contains(sut.Results, c => c.Name == "Build");
         Assert.Contains(sut.Results, c => c.Name == "Run");
         Assert.Contains(sut.Results, c => c.Name == "Stop");
-        Assert.Contains(sut.Results, c => c.Name == "Go to Explorer");
+        Assert.Contains(sut.Results, c => c.Name == "Go to Project");
         Assert.Contains(sut.Results, c => c.Name == "Go to ToDo");
         Assert.Equal(10, sut.Results.Count);
     }
@@ -93,9 +93,9 @@ public class CommandPaletteViewModelTests
         var sut = CreateSut();
         sut.OpenCommand.Execute(null);
 
-        sut.Query = "go to ex";
+        sut.Query = "go to pro";
 
-        Assert.Equal(["Go to Explorer"], sut.Results.Select(c => c.Name));
+        Assert.Equal(["Go to Project"], sut.Results.Select(c => c.Name));
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class CommandPaletteViewModelTests
     {
         var sut = CreateSut();
         sut.OpenCommand.Execute(null);
-        sut.SelectedResult = sut.Results.Single(c => c.Name == "Go to Explorer");
+        sut.SelectedResult = sut.Results.Single(c => c.Name == "Go to Project");
 
         sut.ExecuteSelectedCommand.Execute(null);
 

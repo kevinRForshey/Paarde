@@ -11,6 +11,7 @@ using Paarde.Core.Git;
 using Paarde.Core.Readiness;
 using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
 using Paarde.Presentation.ViewModels.Planning;
@@ -244,8 +245,11 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         // output is behind Show output. Driven by setting the run state directly (no real agent).
         var buildStep = App.GetService<BuildStepViewModel>();
         var phaseBefore = buildStep.Phase;
+        IDisposable? thinking = null;
         await Checkpoint("Build step, agent running", () =>
         {
+            // The status bar's spinner (IBackgroundActivity), as ActivityTrackingRunner sets it.
+            thinking = App.GetService<IBackgroundActivity>().Begin(ActivityTrackingRunner.ThinkingText);
             buildStep.Phase = BuildPhase.Running;
             buildStep.Prompt.IsRunning = true;
             var folder = buildStep.Prompt.WorkingDirectoryPath;
@@ -259,7 +263,10 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
             var activity = status?.FindDescendant<TextBlock>("Activity");
             Expect(activity is { IsEffectivelyVisible: true, Text: "Editing 2 files" }, $"activity 'Editing 2 files', got '{activity?.Text}'");
             Expect(status?.FindDescendant<TextBox>("Output") is { IsVisible: false }, "the raw output hidden");
+            var busy = session.Shell.FindDescendant<TextBlock>("BusyText");
+            Expect(busy is { IsEffectivelyVisible: true, Text: ActivityTrackingRunner.ThinkingText }, $"the status bar's spinner says Claude is thinking, got '{busy?.Text}'");
         });
+        thinking?.Dispose();
         buildStep.Prompt.IsRunning = false;
         buildStep.Prompt.ToolActivityLog.Clear();
         buildStep.Phase = phaseBefore;

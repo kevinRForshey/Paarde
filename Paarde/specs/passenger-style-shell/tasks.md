@@ -151,8 +151,16 @@ Prerequisite: usability-improvement T1 (`FlowNames`) is committed first. It's st
       knows its project. Tests: `FileDocumentTests`; the render walk opens and closes a file tab.
       Follow-up: pin and split right for centre tabs are deferred (the old Explorer tab strip had
       them; `OpenFilesViewModel` keeps the groups for WinUI).
-- [ ] T22 Assistant and (optionally) Structure on the right strip; retire the Explorer page.
+- [x] T22 Assistant and (optionally) Structure on the right strip; retire the Explorer page.
       _(R2.2)_
+      Done 2026-12-16: the Agent panel was already the right strip's Agent tool window; the
+      Avalonia Explorer page (`ExplorerView`) is deleted. Opening "Explorer" with a file opens a
+      file tab (T21); without one, `WorkbenchDocumentsViewModel.ToolWindowRequested` asks the shell
+      for the Project tool window. "Open in Review" opens the Agent window, and the palette's entry
+      is "Go to Project". WinUI has no listener, so it still opens its Explorer page until T23.
+      Not carried over from the page (follow-ups): the review following the selected file tab
+      (`TutorialViewModel.AttachExplorer`), and a run's new files opening as tabs by themselves.
+      Structure on the right strip is left out (optional).
 
 ## Follow-up — WinUI (checked on Windows)
 

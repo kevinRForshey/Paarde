@@ -239,12 +239,11 @@ public partial class ExplorerFileTabControl : UserControl
         FlyoutBase.ShowAttachedFlyout(Editor);
     }
 
-    // The review is in the Agent panel, which (until T22 puts it on the right strip) is on the
-    // Explorer page: the panel shows the review and the page comes forward.
+    // The review is in the Agent panel, on the right strip (T22): it shows the review and opens.
     private void OnOpenInReviewButtonClick(object? sender, RoutedEventArgs e)
     {
         App.GetService<AssistantPanelViewModel>().ShowReview();
-        App.GetService<WorkbenchDocumentsViewModel>().OpenToolPage(typeof(ExplorerViewModel));
+        App.GetService<WorkbenchLayoutViewModel>().Open(ToolWindowCatalog.Assistant);
     }
 
     private void OnReferenceSelected(object? sender, SelectionChangedEventArgs e)

@@ -12,10 +12,12 @@ public static class FileTreeBuilder
     public static FileTreeEntry Build(string rootPath)
     {
         var fullRootPath = Path.GetFullPath(rootPath);
-        return BuildDirectory(fullRootPath, Path.GetFileName(fullRootPath.TrimEnd(Path.DirectorySeparatorChar)), fullRootPath);
+        // The .gitignore is parsed once for the whole walk, not once per entry.
+        var ignoreRules = GitIgnoreMatcher.Load(fullRootPath);
+        return BuildDirectory(fullRootPath, Path.GetFileName(fullRootPath.TrimEnd(Path.DirectorySeparatorChar)), fullRootPath, ignoreRules);
     }
 
-    private static FileTreeEntry BuildDirectory(string directoryPath, string name, string rootPath)
+    private static FileTreeEntry BuildDirectory(string directoryPath, string name, string rootPath, GitIgnoreRules ignoreRules)
     {
         var children = new List<FileTreeEntry>();
 
@@ -44,13 +46,13 @@ public static class FileTreeBuilder
             var isDirectory = Directory.Exists(entryPath);
             var relativePath = Path.GetRelativePath(rootPath, entryPath).Replace(Path.DirectorySeparatorChar, '/');
 
-            if (GitIgnoreMatcher.IsIgnored(rootPath, relativePath))
+            if (ignoreRules.IsIgnored(relativePath))
             {
                 continue;
             }
 
             children.Add(isDirectory
-                ? BuildDirectory(entryPath, entryName, rootPath)
+                ? BuildDirectory(entryPath, entryName, rootPath, ignoreRules)
                 : new FileTreeEntry(entryName, entryPath, IsDirectory: false, Children: []));
         }
 

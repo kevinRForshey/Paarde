@@ -46,9 +46,11 @@ public sealed partial class ReadinessViewModel : ObservableObject, IAgentGate
         IGitService git,
         INavigationService navigation,
         ILogger<ReadinessViewModel>? logger = null,
-        PromptViewModel? prompt = null)
+        PromptViewModel? prompt = null,
+        IBackgroundActivity? activity = null)
     {
         _prompt = prompt;
+        _activity = activity;
         if (prompt is not null)
         {
             prompt.SignInFailed += (_, _) => MarkSignedInFailed();
@@ -79,6 +81,12 @@ public sealed partial class ReadinessViewModel : ObservableObject, IAgentGate
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAllGood), nameof(SummaryText), nameof(ShowRows))]
     private bool isChecking;
+
+    // The shell's spinner shows while this runs (IBackgroundActivity).
+    private readonly IBackgroundActivity? _activity;
+    private IDisposable? _activityToken;
+
+    partial void OnIsCheckingChanged(bool value) => _activityToken = _activity.Follow(_activityToken, value, "Checking your setup…");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowRows), nameof(ExpandLabel))]

@@ -62,10 +62,22 @@ public sealed partial class WorkbenchDocumentsViewModel
             case LspLocation location when File.Exists(location.FilePath):
                 OpenFile(location.FilePath, location.Position);
                 return true;
-            default:
-                return false;
         }
+
+        // T22 (R2.2): with no file, "Explorer" is the Project tool window; the page is retired
+        // where a shell docks tool windows (Avalonia). WinUI, with no listener, still opens it.
+        if (ToolWindowRequested is { } requested)
+        {
+            requested(ToolWindowCatalog.Project);
+            return true;
+        }
+
+        return false;
     }
+
+    // Asks the shell to open a tool window (a ToolWindowCatalog id). The shell's layout owns them,
+    // and it looks up these documents itself, so this is an event rather than a dependency.
+    public event Action<string>? ToolWindowRequested;
 
     public FileDocument? DocumentFor(OpenFileTabViewModel tab) =>
         Documents.OfType<FileDocument>().FirstOrDefault(d => ReferenceEquals(d.Tab, tab));
