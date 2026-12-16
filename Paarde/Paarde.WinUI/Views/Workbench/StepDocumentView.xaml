@@ -32,12 +32,14 @@
                                      Content="Why this step?"
                                      Padding="2,0"
                                      VerticalAlignment="Center"
-                                     AutomationProperties.Name="Why this step?">
-                        <HyperlinkButton.Flyout>
+                                     AutomationProperties.Name="Why this step?"
+                                     Click="OnWhyThisStepClick">
+                        <!-- HyperlinkButton has no Flyout property: an attached flyout, shown on Click. -->
+                        <FlyoutBase.AttachedFlyout>
                             <Flyout Placement="BottomEdgeAlignedLeft">
                                 <TextBlock Text="{x:Bind FlowGuide.WhyText, Mode=OneWay}" TextWrapping="Wrap" MaxWidth="420" />
                             </Flyout>
-                        </HyperlinkButton.Flyout>
+                        </FlyoutBase.AttachedFlyout>
                     </HyperlinkButton>
                 </StackPanel>
             </StackPanel>

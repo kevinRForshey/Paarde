@@ -1,4 +1,6 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media.Animation;
 
 using Paarde.Presentation.ViewModels.Flow;
@@ -55,4 +57,7 @@ public sealed partial class StepDocumentView : UserControl
 
         storyboard.Begin();
     }
+
+    private void OnWhyThisStepClick(object sender, RoutedEventArgs e) =>
+        FlyoutBase.ShowAttachedFlyout((FrameworkElement)sender);
 }
