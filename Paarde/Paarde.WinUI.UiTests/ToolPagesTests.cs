@@ -69,7 +69,8 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
         var item = AppSession.WaitFor(
             () => app.Window.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("First task"))),
             () => "\"First task\" in the ToDo tree; tree items: "
-                + string.Join(", ", app.Window.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\"")));
+                + string.Join(", ", app.Window.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\""))
+                + $"; {app.DescribeBounds("ItemsTree")}, window {app.Window.BoundingRectangle}");
         var checkBox = AppSession.WaitFor(
             () => item.FindFirstDescendant(app.By.ByControlType(ControlType.CheckBox))?.AsCheckBox(),
             "the \"First task\" row's check box");
@@ -184,7 +185,8 @@ public class ToolPagesTests(PaardeApp app) : IClassFixture<PaardeApp>
         var step = AppSession.WaitFor(
             () => itemsTree.FindFirstDescendant(app.By.ByControlType(ControlType.TreeItem).And(app.By.ByName("Foundation step"))),
             () => "\"Foundation step\" in the plan's checklist; tree items: "
-                + string.Join(", ", itemsTree.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\"")));
+                + string.Join(", ", itemsTree.FindAllDescendants(app.By.ByControlType(ControlType.TreeItem)).Select(i => $"\"{i.Properties.Name.ValueOrDefault}\""))
+                + $"; {app.DescribeBounds("ItemsTree")}, window {app.Window.BoundingRectangle}");
         // Waited for like "Foundation step": the tree re-syncs its expanded rows for a short while
         // after each rebuild, so the sibling row can appear a layout pass later.
         AppSession.WaitFor(

@@ -176,23 +176,40 @@ public class AppSession : IDisposable
     // Choosing is a click (ItemInvoked); selecting a row only follows the editor.
     private void OpenSpecTaskEditor()
     {
-        if (Window.FindFirstDescendant(By.ByAutomationId("ItemsTree")) != null)
+        if (Window.FindFirstDescendant(By.ByAutomationId("ItemsTree")) == null)
         {
-            return;
+            OpenToolWindow("Spec files");
+            var tree = WaitFor(
+                // Only the tool window's tree is there: the task editor, which has its own, isn't open yet.
+                () => Window.FindFirstDescendant(By.ByAutomationId("SpecFilesTree")),
+                "the Spec files tool window's tree");
+            var todo = WaitFor(
+                () => tree.FindFirstDescendant(By.ByControlType(ControlType.TreeItem).And(By.ByName("TODO.md"))),
+                "TODO.md in the Spec files tool window");
+            BringToFront();
+            todo.Click();
+            WaitFor(() => Window.FindFirstDescendant(By.ByAutomationId("ItemsTree")), "the task editor after choosing TODO.md");
         }
 
-        OpenToolWindow("Spec files");
-        var tree = WaitFor(
-            // Only the tool window's tree is there: the task editor, which has its own, isn't open yet.
-            () => Window.FindFirstDescendant(By.ByAutomationId("SpecFilesTree")),
-            "the Spec files tool window's tree");
-        var todo = WaitFor(
-            () => tree.FindFirstDescendant(By.ByControlType(ControlType.TreeItem).And(By.ByName("TODO.md"))),
-            "TODO.md in the Spec files tool window");
-        BringToFront();
-        todo.Click();
-        WaitFor(() => Window.FindFirstDescendant(By.ByAutomationId("ItemsTree")), "the task editor after choosing TODO.md");
+        // Give the editor the room the old ToDo page had. On CI's 1024x768 screen a docked side
+        // window and the bottom panel (an earlier test leaves Terminal open) squeeze the step tab
+        // until the checklist tree realizes no rows under its heading. The page has its own
+        // Spec files tree, so the tests still find SpecFilesTree with the tool window shut.
+        CloseToolWindow("Spec files");
+        foreach (var bottom in new[] { "Terminal", "Build", "Run", "Problems" })
+        {
+            if (FindStripButton(bottom) is { } button && IsOn(button))
+            {
+                CloseToolWindow(bottom);
+            }
+        }
     }
+
+    // For a timeout message: where an element is on screen and how big.
+    public string DescribeBounds(string automationId) =>
+        Window.FindFirstDescendant(By.ByAutomationId(automationId)) is { } element
+            ? $"{automationId} at {element.BoundingRectangle}"
+            : $"no {automationId}";
 
     // Keyboard input goes to whatever window is in front, so never send it unless that's this app.
     public void BringToFront()
