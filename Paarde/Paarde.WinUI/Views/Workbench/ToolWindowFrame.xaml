@@ -9,10 +9,12 @@
     KeyDown="OnKeyDown">
     <Grid Background="{ThemeResource ChromeBackgroundBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="{StaticResource ToolWindowHeaderHeight}" />
+            <!-- A RowDefinition can't take the x:Double token (it wants a GridLength), so the
+                 header grid carries the height. -->
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid Grid.Row="0" Padding="12,0,4,0" ColumnSpacing="4">
+        <Grid Grid.Row="0" Height="{StaticResource ToolWindowHeaderHeight}" Padding="12,0,4,0" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
