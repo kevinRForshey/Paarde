@@ -298,9 +298,13 @@ public sealed partial class DocumentHost : UserControl
         {
             var inSplit = _documents.SplitDocuments.Contains(document);
             var panel = inSplit ? SplitContentPanel : ContentPanel;
-            if (!ReferenceEquals(view.Parent, panel))
+            var other = inSplit ? ContentPanel : SplitContentPanel;
+            // Checked through the panels' Children, not view.Parent: comparing the projected
+            // Parent with the panel by reference failed, and adding a view that already had a
+            // parent threw 0x800F1000 at startup.
+            if (!panel.Children.Contains(view))
             {
-                (view.Parent as Panel)?.Children.Remove(view);
+                other.Children.Remove(view);
                 panel.Children.Add(view);
             }
 
@@ -346,7 +350,8 @@ public sealed partial class DocumentHost : UserControl
             return;
         }
 
-        (view.Parent as Panel)?.Children.Remove(view);
+        ContentPanel.Children.Remove(view);
+        SplitContentPanel.Children.Remove(view);
         if (view.GetPageViewModel() is INavigationAware aware)
         {
             aware.OnNavigatedFrom();
