@@ -481,21 +481,38 @@
 
         <!-- specs/ide-workbench-shell, R3: a thin status bar below everything else - git branch/dirty
              count, the active run configuration, per-language LSP state, and (only when a code editor
-             has focus) the caret's line:column. -->
+             has focus) the caret's line:column. The guided flow hides those facts, but the spinner
+             (IBackgroundActivity: Claude thinking, git, checks) shows on every page, as in Avalonia's
+             StatusBar, so a long wait never looks like nothing is happening. -->
         <Border Grid.Row="3"
-                Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.FlowGuide.IsVisible), Mode=OneWay}"
+                Visibility="{x:Bind StatusBarVisibility(ViewModel.FlowGuide.IsVisible, ViewModel.StatusBarViewModel.Activity.IsBusy), Mode=OneWay}"
                 Padding="8,4"
                 BorderThickness="0,1,0,0"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <StackPanel Orientation="Horizontal" Spacing="16">
-                <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.GitBranchName, Mode=OneWay}"
-                           Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.GitBranchName), Mode=OneWay}" />
-                <TextBlock Text="{x:Bind FormatDirtyCount(ViewModel.StatusBarViewModel.DirtyFileCount), Mode=OneWay}"
-                           Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.GitBranchName), Mode=OneWay}" />
-                <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.RunConfigurationName, Mode=OneWay}" />
-                <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.LanguageServerStatus, Mode=OneWay}" />
-                <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.CaretPositionText, Mode=OneWay}"
-                           Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.CaretPositionText), Mode=OneWay}" />
+                <StackPanel x:Name="BusyIndicator"
+                            Orientation="Horizontal" Spacing="6"
+                            Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.StatusBarViewModel.Activity.IsBusy), Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind ViewModel.StatusBarViewModel.Activity.Description, Mode=OneWay}"
+                            AutomationProperties.LiveSetting="Polite">
+                    <ProgressRing Width="12" Height="12" VerticalAlignment="Center" IsIndeterminate="True"
+                                  IsActive="{x:Bind ViewModel.StatusBarViewModel.Activity.IsBusy, Mode=OneWay}" />
+                    <TextBlock x:Name="BusyText" Text="{x:Bind ViewModel.StatusBarViewModel.Activity.Description, Mode=OneWay}" />
+                    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="{x:Bind ViewModel.StatusBarViewModel.Activity.MoreText, Mode=OneWay}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotEmpty(ViewModel.StatusBarViewModel.Activity.MoreText), Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="16"
+                            Visibility="{x:Bind helpers:BindingFunctions.CollapsedIf(ViewModel.FlowGuide.IsVisible), Mode=OneWay}">
+                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.GitBranchName, Mode=OneWay}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.GitBranchName), Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind FormatDirtyCount(ViewModel.StatusBarViewModel.DirtyFileCount), Mode=OneWay}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.GitBranchName), Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.RunConfigurationName, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.LanguageServerStatus, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind ViewModel.StatusBarViewModel.CaretPositionText, Mode=OneWay}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIfNotNull(ViewModel.StatusBarViewModel.CaretPositionText), Mode=OneWay}" />
+                </StackPanel>
             </StackPanel>
         </Border>
     </Grid>

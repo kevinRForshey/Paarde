@@ -88,6 +88,11 @@ public sealed partial class ShellView : UserControl
     // Avalonia's binding used StringFormat='{}{0} dirty', which x:Bind doesn't have.
     public string FormatDirtyCount(int count) => $"{count} dirty";
 
+    // The status bar hides on the guided flow's pages except while the app is busy, so the spinner
+    // still shows there.
+    public Visibility StatusBarVisibility(bool flowGuideVisible, bool busy) =>
+        flowGuideVisible && !busy ? Visibility.Collapsed : Visibility.Visible;
+
     private void OnQuickOpenAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         ViewModel.QuickOpenViewModel.OpenCommand.Execute(null);
