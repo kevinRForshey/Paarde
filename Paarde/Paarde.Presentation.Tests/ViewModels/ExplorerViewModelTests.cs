@@ -59,15 +59,15 @@ public class ExplorerViewModelTests : IDisposable
         var sut = new ExplorerViewModel(_localSettingsService, _promptResultStore, _llmRunner, _fileChangeApplyService, _dialogService, _languageServerSessionManager, _folderPickerService, CreateAssistantPanel(), new FakeUiDispatcher(), flowCoordinator: coordinator);
 
         sut.OnNavigatedTo(null!);
-        Assert.True(sut.HasNoProject);
-        Assert.Equal("No project open.", sut.StatusMessage);
+        Assert.True(sut.Tree.HasNoProject);
+        Assert.Equal("No project open.", sut.Tree.StatusMessage);
 
-        sut.OpenProjectCommand.Execute(null);
+        sut.Tree.OpenProjectCommand.Execute(null);
         Assert.Equal(FlowCoordinator.PageKeyFor(FlowStep.Folder), _navigationService.LastPageKey);
 
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         sut.OnNavigatedTo(null!);
-        Assert.False(sut.HasNoProject);
+        Assert.False(sut.Tree.HasNoProject);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class ExplorerViewModelTests : IDisposable
     {
         var sut = CreateSut();
 
-        sut.OpenProjectCommand.Execute(null);
+        sut.Tree.OpenProjectCommand.Execute(null);
 
         Assert.Null(_navigationService.LastPageKey);
     }
@@ -87,9 +87,9 @@ public class ExplorerViewModelTests : IDisposable
 
         sut.OnNavigatedTo(null!);
 
-        Assert.Null(sut.Root);
-        Assert.NotEmpty(sut.StatusMessage);
-        Assert.Equal(NotificationSeverity.Warning, sut.StatusSeverity);
+        Assert.Null(sut.Tree.Root);
+        Assert.NotEmpty(sut.Tree.StatusMessage);
+        Assert.Equal(NotificationSeverity.Warning, sut.Tree.StatusSeverity);
     }
 
     [Fact]
@@ -100,9 +100,9 @@ public class ExplorerViewModelTests : IDisposable
 
         sut.OnNavigatedTo(null!);
 
-        Assert.Null(sut.Root);
-        Assert.NotEmpty(sut.StatusMessage);
-        Assert.Equal(NotificationSeverity.Error, sut.StatusSeverity);
+        Assert.Null(sut.Tree.Root);
+        Assert.NotEmpty(sut.Tree.StatusMessage);
+        Assert.Equal(NotificationSeverity.Error, sut.Tree.StatusSeverity);
     }
 
     [Fact]
@@ -114,10 +114,10 @@ public class ExplorerViewModelTests : IDisposable
 
         sut.OnNavigatedTo(null!);
 
-        Assert.NotNull(sut.Root);
-        Assert.Equal("a.txt", Assert.Single(sut.Root!.Children).Name);
-        Assert.Empty(sut.StatusMessage);
-        Assert.Equal(NotificationSeverity.Informational, sut.StatusSeverity);
+        Assert.NotNull(sut.Tree.Root);
+        Assert.Equal("a.txt", Assert.Single(sut.Tree.Root!.Children).Name);
+        Assert.Empty(sut.Tree.StatusMessage);
+        Assert.Equal(NotificationSeverity.Informational, sut.Tree.StatusSeverity);
     }
 
     // Quick Open navigates here with the absolute path of the file to open.
@@ -199,12 +199,12 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        Assert.Empty(sut.Root!.Children);
+        Assert.Empty(sut.Tree.Root!.Children);
 
         File.WriteAllText(Path.Combine(_workingDirectory, "new.txt"), "content");
-        sut.RefreshTreeCommand.Execute(null);
+        sut.Tree.RefreshTreeCommand.Execute(null);
 
-        Assert.Equal("new.txt", Assert.Single(sut.Root!.Children).Name);
+        Assert.Equal("new.txt", Assert.Single(sut.Tree.Root!.Children).Name);
     }
 
     [Fact]
@@ -218,8 +218,8 @@ public class ExplorerViewModelTests : IDisposable
 
         sut.OnNavigatedTo(null!);
 
-        var touched = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        var untouched = sut.Root!.Children.Single(node => node.Name == "b.txt");
+        var touched = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        var untouched = sut.Tree.Root!.Children.Single(node => node.Name == "b.txt");
         Assert.True(touched.IsTouched);
         Assert.False(untouched.IsTouched);
     }
@@ -233,7 +233,7 @@ public class ExplorerViewModelTests : IDisposable
 
         sut.OnNavigatedTo(null!);
 
-        Assert.False(Assert.Single(sut.Root!.Children).IsTouched);
+        Assert.False(Assert.Single(sut.Tree.Root!.Children).IsTouched);
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public class ExplorerViewModelTests : IDisposable
 
         sut.OnNavigatedTo(null!);
 
-        var srcFolder = Assert.Single(sut.Root!.Children);
+        var srcFolder = Assert.Single(sut.Tree.Root!.Children);
         Assert.True(Assert.Single(srcFolder.Children).IsTouched);
     }
 
@@ -258,9 +258,9 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        var fileNode = Assert.Single(sut.Root!.Children);
+        var fileNode = Assert.Single(sut.Tree.Root!.Children);
 
-        sut.SelectedNode = fileNode;
+        sut.Tree.SelectedNode = fileNode;
 
         var tab = Assert.Single(sut.OpenTabs);
         Assert.Same(tab, sut.SelectedTab);
@@ -276,9 +276,9 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        var folderNode = Assert.Single(sut.Root!.Children);
+        var folderNode = Assert.Single(sut.Tree.Root!.Children);
 
-        sut.SelectedNode = folderNode;
+        sut.Tree.SelectedNode = folderNode;
 
         Assert.Empty(sut.OpenTabs);
         Assert.Null(sut.SelectedTab);
@@ -291,9 +291,9 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
 
-        sut.SelectedNode = null;
+        sut.Tree.SelectedNode = null;
 
         Assert.Single(sut.OpenTabs);
     }
@@ -307,14 +307,14 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        var fileNodeA = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        var srcFolder = sut.Root!.Children.Single(node => node.Name == "src");
+        var fileNodeA = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        var srcFolder = sut.Tree.Root!.Children.Single(node => node.Name == "src");
         var fileNodeB = srcFolder.Children.Single();
-        sut.SelectedNode = fileNodeA;
+        sut.Tree.SelectedNode = fileNodeA;
         sut.SelectedTab!.Content = "edited a";
-        sut.SelectedNode = fileNodeB;
+        sut.Tree.SelectedNode = fileNodeB;
 
-        sut.SelectedNode = fileNodeA;
+        sut.Tree.SelectedNode = fileNodeA;
 
         Assert.Equal(2, sut.OpenTabs.Count);
         Assert.Equal("edited a", sut.SelectedTab!.Content);
@@ -327,11 +327,11 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
 
-        sut.RefreshTreeCommand.Execute(null);
+        sut.Tree.RefreshTreeCommand.Execute(null);
 
-        Assert.Null(sut.SelectedNode);
+        Assert.Null(sut.Tree.SelectedNode);
         Assert.Single(sut.OpenTabs);
     }
 
@@ -350,13 +350,13 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        var fileNodeA = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        sut.SelectedNode = fileNodeA;
+        var fileNodeA = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = fileNodeA;
         var tabA = sut.SelectedTab!;
         tabA.Content = "edited a";
 
-        var srcFolder = sut.Root!.Children.Single(node => node.Name == "src");
-        sut.SelectedNode = srcFolder.Children.Single();
+        var srcFolder = sut.Tree.Root!.Children.Single(node => node.Name == "src");
+        sut.Tree.SelectedNode = srcFolder.Children.Single();
 
         Assert.Equal(0, _dialogService.ConfirmCallCount);
         Assert.Equal(2, sut.OpenTabs.Count);
@@ -372,7 +372,7 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
 
         sut.SelectedTab!.Content = "edited";
 
@@ -394,7 +394,7 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
 
         await sut.CloseSelectedTabCommand.ExecuteAsync(null);
 
@@ -410,7 +410,7 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
         sut.SelectedTab!.Content = "edited";
         _dialogService.ConfirmResultToReturn = true;
 
@@ -427,7 +427,7 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
         var tab = sut.SelectedTab!;
         tab.Content = "edited";
         _dialogService.ConfirmResultToReturn = false;
@@ -448,9 +448,9 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "b.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "c.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "b.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "c.txt");
         var tabC = sut.SelectedTab;
         var tabB = sut.OpenTabs[1];
         sut.SelectedTab = tabB;
@@ -505,10 +505,10 @@ public class ExplorerViewModelTests : IDisposable
         _folderPickerService.FolderToReturn = _workingDirectory;
         var sut = CreateSut();
 
-        await sut.OpenFolderCommand.ExecuteAsync(null);
+        await sut.Tree.OpenFolderCommand.ExecuteAsync(null);
 
-        Assert.Equal(_workingDirectory, sut.WorkingDirectoryPath);
-        Assert.Equal("a.txt", Assert.Single(sut.Root!.Children).Name);
+        Assert.Equal(_workingDirectory, sut.Tree.WorkingDirectoryPath);
+        Assert.Equal("a.txt", Assert.Single(sut.Tree.Root!.Children).Name);
         Assert.Equal(_workingDirectory, await _localSettingsService.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory));
     }
 
@@ -520,9 +520,9 @@ public class ExplorerViewModelTests : IDisposable
         sut.OnNavigatedTo(null!);
         _folderPickerService.FolderToReturn = null;
 
-        await sut.OpenFolderCommand.ExecuteAsync(null);
+        await sut.Tree.OpenFolderCommand.ExecuteAsync(null);
 
-        Assert.Equal(_workingDirectory, sut.WorkingDirectoryPath);
+        Assert.Equal(_workingDirectory, sut.Tree.WorkingDirectoryPath);
     }
 
     // Review's file list / a step card's "View in Diff" asks to focus a proposed
@@ -534,7 +534,7 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
         var tab = Assert.Single(sut.OpenTabs);
         var change = new ProposedFileChangeViewModel("a.txt", "proposed", "original");
         var hunk = new DiffHunk(1, 1, 1, 1, Array.Empty<DiffLine>(), 0, 1);
@@ -557,7 +557,7 @@ public class ExplorerViewModelTests : IDisposable
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
 
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
 
         var tab = Assert.Single(sut.OpenTabs);
         Assert.Same(tab, Assert.Single(sut.PrimaryGroupTabs));
@@ -572,7 +572,7 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
         var tab = Assert.Single(sut.OpenTabs);
 
         tab.RequestSplitRightCommand.Execute(null);
@@ -590,7 +590,7 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single();
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single();
         var tab = sut.SelectedTab!;
         tab.RequestSplitRightCommand.Execute(null);
 
@@ -611,9 +611,9 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "b.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "c.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "b.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "c.txt");
         var tabC = sut.OpenTabs[2];
 
         tabC.TogglePinCommand.Execute(null);
@@ -629,8 +629,8 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "b.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "b.txt");
         var tabB = sut.OpenTabs[1];
         tabB.TogglePinCommand.Execute(null);
 
@@ -667,9 +667,9 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "b.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "c.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "b.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "c.txt");
 
         sut.OpenMruSwitcher();
 
@@ -686,8 +686,8 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "b.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "b.txt");
         sut.OpenMruSwitcher();
 
         sut.AdvanceMruSwitcher();
@@ -703,8 +703,8 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "b.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "b.txt");
         var tabA = sut.OpenTabs[0];
         sut.OpenMruSwitcher();
 
@@ -722,8 +722,8 @@ public class ExplorerViewModelTests : IDisposable
         await SetSavedWorkingDirectoryAsync(_workingDirectory);
         var sut = CreateSut();
         sut.OnNavigatedTo(null!);
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "a.txt");
-        sut.SelectedNode = sut.Root!.Children.Single(node => node.Name == "b.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "a.txt");
+        sut.Tree.SelectedNode = sut.Tree.Root!.Children.Single(node => node.Name == "b.txt");
 
         await sut.CloseSelectedTabCommand.ExecuteAsync(null);
         sut.OpenMruSwitcher();

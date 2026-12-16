@@ -181,6 +181,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AssistantPanelViewModel>();
         services.AddSingleton<TutorialViewModel>();
         services.AddTransient<HistoryViewModel>();
+        services.AddSingleton<ExplorerTreeViewModel>();
+        // specs/passenger-style-shell T21: the open files, shown as centre tabs.
+        services.AddSingleton<OpenFilesViewModel>();
         services.AddTransient<ExplorerViewModel>();
         services.AddSingleton<PromptViewModel>();
 

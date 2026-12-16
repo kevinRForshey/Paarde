@@ -29,11 +29,16 @@ public partial class ShellView : UserControl
     public ShellView()
     {
         ViewModel = App.GetService<ShellViewModel>();
-        DataContext = ViewModel;
         InitializeComponent();
 
+        // The toolbar, the centre host and the step view each get their own view model before the
+        // shell gets its: set the other way round, they'd inherit the wrong one for a moment and
+        // their compiled bindings would throw casts (caught by Avalonia, but a debugger stops).
         // R6.2: the step tab hosts the flow's frame; pages outside the flow open as tabs.
         CentreHost.StepView.DataContext = ViewModel;
+        CentreHost.DataContext = ViewModel.Documents;
+        Toolbar.DataContext = ViewModel.Toolbar;
+        DataContext = ViewModel;
         CentreHost.Shell = ViewModel;
         ViewModel.NavigationService.Frame = CentreHost.StepView.Frame;
         ViewModel.NavigationService.Documents = ViewModel.Documents;
@@ -52,6 +57,40 @@ public partial class ShellView : UserControl
         ViewModel.SymbolQuickPickViewModel.PropertyChanged += OnSymbolQuickPickViewModelPropertyChanged;
 
         AttachedToVisualTree += OnAttachedToVisualTree;
+
+        // T21: Ctrl+Tab switches centre tabs. Tunnel, because the editor, trees and tab strip all
+        // take Tab themselves; releasing Ctrl commits.
+        AddHandler(KeyDownEvent, OnShellKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, OnShellKeyUp, RoutingStrategies.Tunnel);
+    }
+
+    private void OnShellKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Tab || !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            return;
+        }
+
+        var documents = ViewModel.Documents;
+        if (documents.IsSwitcherOpen)
+        {
+            documents.AdvanceSwitcher();
+        }
+        else
+        {
+            documents.OpenSwitcher();
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnShellKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.LeftCtrl or Key.RightCtrl && ViewModel.Documents.IsSwitcherOpen)
+        {
+            ViewModel.Documents.CommitSwitcher();
+            CentreHost.FocusSelectedTab();
+        }
     }
 
     private void OnLayoutPropertyChanged(object? sender, PropertyChangedEventArgs e)

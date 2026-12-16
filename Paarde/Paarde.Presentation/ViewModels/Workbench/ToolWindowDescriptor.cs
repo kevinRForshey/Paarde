@@ -19,7 +19,7 @@ public enum StripGroup
 // One tool window: its stable id (persisted in Layout.Shell.*), title, glyph, where it docks, the
 // shortcut shown in its tooltip, and the view model the front end maps to its content view.
 // OpensAsTab: the icon opens ContentViewModel's page as a centre tab instead of docking a window
-// (Project until the Explorer split, design §5; History, whose three panes don't fit a side).
+// (History, whose three panes don't fit a side; Project did until the Explorer split, T20).
 public sealed record ToolWindowDescriptor(
     string Id,
     string Title,

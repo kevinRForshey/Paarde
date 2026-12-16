@@ -59,6 +59,14 @@ public partial class DocumentHost : UserControl
 
     private void ShowSelected()
     {
+        // T21: a file tab's view is made the first time the tab is shown.
+        if (_documents?.Selected is FileDocument file && !_views.ContainsKey(file))
+        {
+            var view = new FileDocumentView { DataContext = file };
+            _views[file] = view;
+            ContentPanel.Children.Add(view);
+        }
+
         foreach (var (document, view) in _views)
         {
             view.IsVisible = ReferenceEquals(document, _documents?.Selected);
@@ -99,7 +107,8 @@ public partial class DocumentHost : UserControl
         }
     }
 
-    // Closing a tab with unsaved edits asks first, with the same words leaving a step page uses.
+    // Closing a tab with unsaved edits asks first, with the same words leaving a step page uses. A
+    // file tab asks on its own (OpenFilesViewModel.CloseAsync), since its DataContext is no page.
     private async void OnCloseTabClick(object? sender, RoutedEventArgs e)
     {
         try

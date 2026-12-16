@@ -1,0 +1,57 @@
+<!-- specs/passenger-style-shell T20 (R2.2, R6.3, design §5): the Project tool window - the project's
+     file tree, on the left side. ExplorerTreeViewModel is shared with the Explorer page, so both
+     show one tree and one selection. Choosing a file opens it in the Explorer tab (until T21 gives
+     files their own tabs). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:icons="using:Paarde.Presentation.Icons"
+             xmlns:conv="using:Avalonia.Data.Converters"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="Paarde.Avalonia.Views.Workbench.ProjectToolWindow"
+             x:DataType="vm:ExplorerTreeViewModel">
+    <Grid RowDefinitions="Auto,Auto,*" Margin="8,0,8,8">
+        <Grid Grid.Row="0" Margin="2,0,0,4" ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Grid.Column="0" Name="ProjectNameText" Text="{Binding ProjectName}" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="chrome-icon" Command="{Binding RefreshTreeCommand}"
+                    ToolTip.Tip="Look for new or removed files" AutomationProperties.Name="Refresh project files">
+                <ui:SymbolIcon Symbol="Refresh" FontSize="14" />
+            </Button>
+            <Button Grid.Column="2" Classes="chrome-icon" Command="{Binding OpenFolderCommand}"
+                    ToolTip.Tip="Open folder…" AutomationProperties.Name="Open folder">
+                <ui:SymbolIcon Symbol="OpenFolder" FontSize="14" />
+            </Button>
+        </Grid>
+
+        <!-- No project, a missing folder or a read error; R8.4's one click to the Project step. -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="2,0,0,6"
+                    IsVisible="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Name="ProjectStatusText" Text="{Binding StatusMessage}" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{DynamicResource ChromeSecondaryForegroundBrush}" />
+            <Button Name="ProjectOpenProjectButton" Content="Open a project"
+                    Command="{Binding OpenProjectCommand}" IsVisible="{Binding HasNoProject}" />
+        </StackPanel>
+
+        <TreeView Grid.Row="2" Name="ProjectTree"
+                  Classes="dense"
+                  AutomationProperties.Name="Project files"
+                  ItemsSource="{Binding Nodes}"
+                  SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  Tapped="OnTreeTapped"
+                  KeyDown="OnTreeKeyDown">
+            <TreeView.ItemTemplate>
+                <TreeDataTemplate x:DataType="vm:FileTreeNodeViewModel" ItemsSource="{Binding Children}">
+                    <!-- A fixed glyph column, so file names line up with folder names. -->
+                    <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding Name}">
+                        <TextBlock Grid.Column="0" Classes="glyph small" Text="{x:Static icons:NavIcons.Folder}" IsVisible="{Binding IsDirectory}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="●" Foreground="{DynamicResource SystemAccentColor}"
+                                   ToolTip.Tip="Changed by the agent's last run" IsVisible="{Binding IsTouched}" />
+                    </Grid>
+                </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+    </Grid>
+</UserControl>

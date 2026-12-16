@@ -1,10 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using Paarde.Avalonia.Views;
 using Paarde.Avalonia.Views.Workbench;
 using Paarde.Core.Flow;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
+using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
 using Paarde.Presentation.ViewModels.Workbench;
 
@@ -49,6 +51,37 @@ public partial class FlowPagesRenderTests
 
         await themes.SetThemeAsync(themeBefore);
         coordinator.GoTo(FlowStep.Spec);
+
+        // T20: the Project tool window shows the project's files. T21: a file chosen there opens as
+        // a centre tab of its own, with where it is above its editor.
+        var tree = App.GetService<ExplorerTreeViewModel>();
+        await Checkpoint("Shell, Project tool window", () => layout.Open(ToolWindowCatalog.Project), () =>
+        {
+            var window = shell.GetVisualDescendants().OfType<ProjectToolWindow>().FirstOrDefault(v => v.IsEffectivelyVisible);
+            Expect(window is not null, "the Project tool window");
+            Expect(window?.FindDescendant<TextBlock>("ProjectNameText")?.Text == Path.GetFileName(session.ProjectFolder), "the project's folder name");
+            Expect(window?.GetVisualDescendants().OfType<TreeViewItem>().Any(i => i.IsEffectivelyVisible) == true, "the project's files");
+            ExpectShellFits(window!.FindAncestorOfType<Window>()!);
+        });
+
+        var file = tree.Root!.Children.First(n => !n.IsDirectory);
+        await Checkpoint("Shell, file opened from Project", () => shell.ViewModel.Documents.OpenFile(file.FullPath), () =>
+        {
+            var selected = shell.ViewModel.Documents.Selected;
+            Expect(selected is FileDocument { Tab.FilePath: var path } && path == file.FullPath, $"{file.Name}'s tab selected, got {selected.Title}");
+            Expect(selected.Title == file.Name, $"the tab titled {file.Name}, got {selected.Title}");
+            var view = shell.GetVisualDescendants().OfType<FileDocumentView>().FirstOrDefault(v => v.IsEffectivelyVisible);
+            Expect(view is not null, "the file's editor");
+            var breadcrumb = view?.FindDescendant<TextBlock>("FileBreadcrumbText")?.Text;
+            Expect(breadcrumb == $"{Path.GetFileName(session.ProjectFolder)} › {file.Name}", $"the file's breadcrumb, got {breadcrumb}");
+            ExpectShellFits(window);
+        });
+
+        // The file's tab is closed again, so the walks that follow start without it.
+        shell.ViewModel.Documents.CloseCommand.Execute(shell.ViewModel.Documents.Selected);
+        Expect(!shell.ViewModel.Documents.Documents.OfType<FileDocument>().Any(), "the file's tab closed");
+        shell.ViewModel.Documents.SelectStep();
+        layout.Open(ToolWindowCatalog.Flow);
 
         // R1.6: the toolbar sheds the run configuration, then names, as the window narrows.
         foreach (var (width, density) in new[] { (1400.0, ToolbarDensity.Full), (1200.0, ToolbarDensity.Compact), (1000.0, ToolbarDensity.Minimal) })
@@ -100,9 +133,10 @@ public partial class FlowPagesRenderTests
 
         ExpectNoGridOverlap(Named("CentreHost"), window);
 
-        // R10.4: the step's primary action is whole, in the centre area and on screen.
+        // R10.4: the step's primary action is whole, in the centre area and on screen. It's on the
+        // step tab, so it's only checked while that tab is in front (T21: a file tab can be).
         var primary = shell.FindDescendant<Button>("FlowPrimaryButton");
-        if (shell.ViewModel.FlowFooter.HasPrimary)
+        if (shell.ViewModel.FlowFooter.HasPrimary && shell.ViewModel.Documents.IsStepSelected)
         {
             Expect(primary is { IsEffectivelyVisible: true }, "the primary action shown");
             if (primary is not null)

@@ -22,7 +22,8 @@ public static class ToolWindowCatalog
     [
         // Left strip, top group: dock left.
         new(Flow, "Flow", NavIcons.Flow, ToolWindowSide.Left, StripGroup.Top, "Alt+0", typeof(FlowTreeViewModel)),
-        new(Project, "Project", NavIcons.Folder, ToolWindowSide.Left, StripGroup.Top, "Alt+6", typeof(ExplorerViewModel), OpensAsTab: true),
+        // T20: the file tree docks on the left; a file chosen there opens in the Explorer tab.
+        new(Project, "Project", NavIcons.Folder, ToolWindowSide.Left, StripGroup.Top, "Alt+6", typeof(ExplorerTreeViewModel)),
         new(Specs, "Spec files", NavIcons.Specs, ToolWindowSide.Left, StripGroup.Top, "Alt+7", typeof(SpecTodoViewModel)),
         // "Changes", not "Git": the step is "Save" (FlowNamingTests), and Git is how it's done.
         new(Git, "Changes", NavIcons.Git, ToolWindowSide.Left, StripGroup.Top, "Alt+8", typeof(GitViewModel)),

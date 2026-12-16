@@ -139,9 +139,9 @@ public class WorkbenchLayoutViewModelTests
         Assert.Equal(ToolWindowCatalog.Terminal, again.LastBottomId);
     }
 
-    // Phase C: Project and History open their pages as centre tabs when there's a documents host.
+    // Phase C: History opens its page as a centre tab when there's a documents host. (Project did
+    // too, until T20 docked the file tree.)
     [Theory]
-    [InlineData(ToolWindowCatalog.Project, typeof(Paarde.Presentation.ViewModels.ExplorerViewModel))]
     [InlineData(ToolWindowCatalog.History, typeof(Paarde.Presentation.ViewModels.HistoryViewModel))]
     public void TabWindows_OpenATab_AndLeaveTheSidesAlone(string id, Type page)
     {
@@ -160,13 +160,27 @@ public class WorkbenchLayoutViewModelTests
     [Fact]
     public async Task ASavedTabWindow_IsNotRestoredOnASide()
     {
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Left, ToolWindowCatalog.Project);
+        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Right, ToolWindowCatalog.History);
         await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Bottom, string.Empty);
 
         var sut = new WorkbenchLayoutViewModel(_settings, _dispatcher, _ => new object(), () => new RecordingDocuments());
         await Task.Yield();
 
-        Assert.Null(sut.Left);
+        Assert.Null(sut.Right);
+    }
+
+    // T20: Project docks the file tree on the left instead of opening the Explorer page.
+    [Fact]
+    public void Project_DocksTheFileTree_OnTheLeft()
+    {
+        var documents = new RecordingDocuments();
+        var sut = new WorkbenchLayoutViewModel(_settings, _dispatcher, type => type, () => documents);
+
+        sut.Open(ToolWindowCatalog.Project);
+
+        Assert.Empty(documents.Opened);
+        Assert.Equal(ToolWindowCatalog.Project, sut.Left?.Id);
+        Assert.Equal(typeof(Paarde.Presentation.ViewModels.ExplorerTreeViewModel), sut.Left?.Content);
     }
 
     private sealed class RecordingDocuments : Paarde.Presentation.Contracts.Services.IWorkbenchDocuments
@@ -174,6 +188,10 @@ public class WorkbenchLayoutViewModelTests
         public List<Type> Opened { get; } = [];
 
         public void OpenToolPage(Type pageViewModel, object? parameter = null) => Opened.Add(pageViewModel);
+
+        public void OpenFile(string filePath, Paarde.Core.Models.LspPosition? position = null)
+        {
+        }
 
         public void SelectStep()
         {

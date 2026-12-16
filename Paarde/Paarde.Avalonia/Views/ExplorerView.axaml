@@ -10,14 +10,14 @@
     <Grid RowDefinitions="Auto,Auto,*">
         <!-- The path trims at MaxWidth so a deep working directory can't push the buttons away. -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="8">
-            <TextBlock Text="{Binding WorkingDirectoryPath}"
-                       ToolTip.Tip="{Binding WorkingDirectoryPath}"
+            <TextBlock Text="{Binding Tree.WorkingDirectoryPath}"
+                       ToolTip.Tip="{Binding Tree.WorkingDirectoryPath}"
                        MaxWidth="600"
                        FontWeight="Bold"
                        TextTrimming="CharacterEllipsis"
                        VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Command="{Binding RefreshTreeCommand}">
+                <Button Command="{Binding Tree.RefreshTreeCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ui:SymbolIcon Symbol="Refresh" FontSize="14" />
                         <TextBlock Text="Refresh" />
@@ -25,7 +25,7 @@
                 </Button>
                 <!-- Epic 25, T12 (R10): lets the user pick a working directory from Explorer itself,
                      rather than only ever inheriting whichever one Compose/Prompt last saved. -->
-                <Button Command="{Binding OpenFolderCommand}">
+                <Button Command="{Binding Tree.OpenFolderCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ui:SymbolIcon Symbol="OpenFolder" FontSize="14" />
                         <TextBlock Text="Open folder..." />
@@ -40,30 +40,21 @@
                         <TextBlock Text="Agent" />
                     </StackPanel>
                 </Button>
-                <!-- specs/editor-focus-layout R1: hides the tree + Assistant panel for a
-                     distraction-free view of the editor(s) alone. Ctrl+K Z does the same thing - see
-                     ExplorerView.axaml.cs's OnViewKeyDown. -->
-                <Button Command="{Binding ToggleZenModeCommand}" ToolTip.Tip="Toggle zen mode (Ctrl+K, Z).">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ui:SymbolIcon Symbol="FullScreen" FontSize="14" />
-                        <TextBlock Text="Zen mode" />
-                    </StackPanel>
-                </Button>
             </StackPanel>
         </Grid>
 
         <ui:InfoBar Grid.Row="1"
                     Margin="8,0,8,8"
-                    Message="{Binding StatusMessage}"
-                    Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
+                    Message="{Binding Tree.StatusMessage}"
+                    Severity="{Binding Tree.StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
                     IsClosable="False"
-                    IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
+                    IsOpen="{Binding Tree.StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}">
             <!-- specs/sdd-workflow R8.4: no project open -> one click to the flow's Project step. -->
             <ui:InfoBar.ActionButton>
                 <Button Name="OpenProjectButton"
                         Content="Open a project"
-                        Command="{Binding OpenProjectCommand}"
-                        IsVisible="{Binding HasNoProject}" />
+                        Command="{Binding Tree.OpenProjectCommand}"
+                        IsVisible="{Binding Tree.HasNoProject}" />
             </ui:InfoBar.ActionButton>
         </ui:InfoBar>
 
@@ -86,8 +77,8 @@
             </Grid.ColumnDefinitions>
 
             <TreeView Grid.Column="0"
-                      ItemsSource="{Binding Root.Children}"
-                      SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+                      ItemsSource="{Binding Tree.Nodes}"
+                      SelectedItem="{Binding Tree.SelectedNode, Mode=TwoWay}">
                 <TreeView.ItemTemplate>
                     <TreeDataTemplate DataType="vm:FileTreeNodeViewModel" ItemsSource="{Binding Children}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -103,175 +94,14 @@
 
             <GridSplitter Grid.Column="1" Name="TreeSplitter" Width="4" ResizeDirection="Columns" />
 
-            <!-- Epic 23, T23.1.1/T23.1.2: multi-file tabbed editing - every file opened from the
-                 tree this visit stays open as its own tab (ExplorerFileTabControl instance), same
-                 OpenTabs/SelectedTab + TabControl.ContentTemplate shape TutorialView.axaml already
-                 established for its own tab strip, rather than the previous single ContentControl
-                 that threw its editor away on every tree selection. -->
-            <Grid Grid.Column="2" RowDefinitions="Auto,*">
-                <TextBlock Grid.Row="0"
-                           Margin="8"
-                           Text="Select a file on the left to preview it here."
-                           Opacity="0.7"
-                           IsVisible="{Binding !HasOpenTabs}" />
-
-                <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding HasOpenTabs}">
-                    <Button Grid.Row="0"
-                             HorizontalAlignment="Right"
-                             Margin="8,0,0,4"
-                             Command="{Binding CloseSelectedTabCommand}"
-                             ToolTip.Tip="Close the active tab.">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ui:SymbolIcon Symbol="Dismiss" FontSize="14" />
-                            <TextBlock Text="Close Tab" />
-                        </StackPanel>
-                    </Button>
-
-                    <!-- specs/editor-focus-layout R2/R3/R4: FluentAvalonia's ui:TabView (native
-                         CanDragTabs/CanReorderTabs, vs. the plain TabControl this used to be) -
-                         two instances, one per group, each bound to its own real
-                         ObservableCollection (PrimaryGroupTabs/SecondaryGroupTabs) rather than a
-                         LINQ projection, so drag-reorder can mutate the list directly. The
-                         secondary TabView/splitter column collapses to width 0 automatically
-                         (ExplorerView.axaml.cs's OnViewModelPropertyChanged) once its last tab
-                         closes. -->
-                    <Grid Grid.Row="1" Margin="8,0,0,0" Name="SplitGroupGrid">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="320" />
-                        </Grid.ColumnDefinitions>
-
-                        <ui:TabView Grid.Column="0"
-                                    Name="PrimaryTabView"
-                                    TabItems="{Binding PrimaryGroupTabs}"
-                                    SelectionChanged="OnTabViewSelectionChanged"
-                                    CanDragTabs="True"
-                                    CanReorderTabs="True"
-                                    IsAddTabButtonVisible="False"
-                                    TabCloseRequested="OnTabViewTabCloseRequested">
-                            <ui:TabView.TabItemTemplate>
-                                <!-- Bug fix (freeze on new tab): when TabView attaches a brand-new tab's
-                                     container to the visual tree, everything in this template briefly
-                                     inherits the TabView's own ExplorerViewModel DataContext before the
-                                     real per-tab OpenFileTabViewModel is assigned. Any compiled (strongly-
-                                     typed) binding that evaluates during that window throws
-                                     InvalidCastException unhandled on the dispatcher thread, which wedges
-                                     the whole UI. x:CompileBindings="False" makes every binding in this
-                                     template use reflection instead, which tolerates the mismatch. Applies
-                                     to the whole template (not just one binding) because any binding here
-                                     can be the one whose subscribe happens to fire during the race. -->
-                                <DataTemplate x:DataType="vm:OpenFileTabViewModel" x:CompileBindings="False">
-                                    <ui:TabViewItem x:Name="TabContainer" IsClosable="True">
-                                        <ui:TabViewItem.Header>
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <ui:SymbolIcon Symbol="Pin" FontSize="12" IsVisible="{Binding IsPinned}" />
-                                                <TextBlock Text="{Binding FileName}"
-                                                           MaxWidth="200"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           ToolTip.Tip="{Binding FilePath}" />
-                                                <TextBlock Text="*"
-                                                           FontWeight="Bold"
-                                                           IsVisible="{Binding IsDirty}"
-                                                           ToolTip.Tip="This file has unsaved edits." />
-                                            </StackPanel>
-                                        </ui:TabViewItem.Header>
-                                        <ui:TabViewItem.ContextFlyout>
-                                            <MenuFlyout>
-                                                <MenuItem Header="{Binding PinMenuItemLabel}" Command="{Binding TogglePinCommand}" />
-                                                <MenuItem Header="Split right" Command="{Binding RequestSplitRightCommand}" IsVisible="{Binding CanSplitRight}" />
-                                            </MenuFlyout>
-                                        </ui:TabViewItem.ContextFlyout>
-                                        <!-- Bug fix (blank editor on open): FluentAvalonia's TabView
-                                             reparents this control out of the TabViewItem into its own
-                                             TabContentPresenter once this tab is selected (confirmed via
-                                             decompiled TabView.UpdateTabContent()), which severs ordinary
-                                             DataContext *inheritance* since it's a visual-tree reparent.
-                                             A self-referencing DataContext="{Binding}" does NOT fix this: it
-                                             evaluates once, before TabViewItem.DataContext is even assigned
-                                             (Build() sets children first, root's DataContext last), and that
-                                             snapshot never updates afterwards (confirmed via live memory dump:
-                                             its EffectiveValue had no active binding entry, just a dead,
-                                             stale value - ExplorerView's own ExplorerViewModel, not this
-                                             tab's OpenFileTabViewModel). Binding by ElementName instead
-                                             resolves via the template's NameScope, not visual-tree position,
-                                             so it stays correct both before Build() finishes and after the
-                                             reparent. -->
-                                        <views:ExplorerFileTabControl DataContext="{Binding DataContext, ElementName=TabContainer}" />
-                                    </ui:TabViewItem>
-                                </DataTemplate>
-                            </ui:TabView.TabItemTemplate>
-                        </ui:TabView>
-
-                        <GridSplitter Grid.Column="1"
-                                      Name="SplitGroupSplitter"
-                                      Width="4"
-                                      ResizeDirection="Columns"
-                                      IsVisible="{Binding HasSecondaryGroupTabs}" />
-
-                        <ui:TabView Grid.Column="2"
-                                    Name="SecondaryTabView"
-                                    IsVisible="{Binding HasSecondaryGroupTabs}"
-                                    TabItems="{Binding SecondaryGroupTabs}"
-                                    SelectionChanged="OnTabViewSelectionChanged"
-                                    CanDragTabs="True"
-                                    CanReorderTabs="True"
-                                    IsAddTabButtonVisible="False"
-                                    TabCloseRequested="OnTabViewTabCloseRequested">
-                            <ui:TabView.TabItemTemplate>
-                                <!-- Bug fix (freeze on new tab): see matching comment on the primary
-                                     TabView's header template above - same compiled-binding DataContext
-                                     race, same fix, applied to the whole template. -->
-                                <DataTemplate x:DataType="vm:OpenFileTabViewModel" x:CompileBindings="False">
-                                    <ui:TabViewItem x:Name="TabContainer" IsClosable="True">
-                                        <ui:TabViewItem.Header>
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <ui:SymbolIcon Symbol="Pin" FontSize="12" IsVisible="{Binding IsPinned}" />
-                                                <TextBlock Text="{Binding FileName}"
-                                                           MaxWidth="200"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           ToolTip.Tip="{Binding FilePath}" />
-                                                <TextBlock Text="*"
-                                                           FontWeight="Bold"
-                                                           IsVisible="{Binding IsDirty}"
-                                                           ToolTip.Tip="This file has unsaved edits." />
-                                            </StackPanel>
-                                        </ui:TabViewItem.Header>
-                                        <ui:TabViewItem.ContextFlyout>
-                                            <MenuFlyout>
-                                                <MenuItem Header="{Binding PinMenuItemLabel}" Command="{Binding TogglePinCommand}" />
-                                            </MenuFlyout>
-                                        </ui:TabViewItem.ContextFlyout>
-                                        <!-- Bug fix (blank editor on open): see matching comment on the
-                                             primary TabView's item template above - same fix. -->
-                                        <views:ExplorerFileTabControl DataContext="{Binding DataContext, ElementName=TabContainer}" />
-                                    </ui:TabViewItem>
-                                </DataTemplate>
-                            </ui:TabView.TabItemTemplate>
-                        </ui:TabView>
-                    </Grid>
-                </Grid>
-            </Grid>
-
-            <!-- specs/editor-focus-layout R5: Ctrl+Tab MRU switcher - same Popup+ListBox shape
-                 ShellView.axaml's Quick Open already uses. Opened/advanced on KeyDown, committed
-                 on Ctrl's KeyUp - see ExplorerView.axaml.cs's OnViewKeyDown/OnViewKeyUp. -->
-            <Popup IsOpen="{Binding IsMruSwitcherOpen}"
-                   PlacementTarget="WorkspaceGrid"
-                   Placement="Center">
-                <Border Classes="popup-chrome"
-                        MinWidth="260">
-                    <ListBox ItemsSource="{Binding MruSwitcherItems}" SelectedItem="{Binding MruSwitcherHighlighted}">
-                        <ListBox.ItemTemplate>
-                            <!-- Bug fix (freeze on new tab): same compiled-binding DataContext race as
-                                 the TabView header templates above. -->
-                            <DataTemplate x:DataType="vm:OpenFileTabViewModel" x:CompileBindings="False">
-                                <TextBlock Text="{Binding FileName}" Margin="8,4" ToolTip.Tip="{Binding FilePath}" />
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Border>
-            </Popup>
+            <!-- specs/passenger-style-shell T21 (R6.3): files open as centre tabs of their own, so
+                 this page keeps only the tree and the Agent panel until T22 retires it. -->
+            <TextBlock Grid.Column="2"
+                       Name="FilesHint"
+                       Margin="16"
+                       Text="Files open in their own tabs. Pick one on the left, or press Ctrl+P."
+                       TextWrapping="Wrap"
+                       Opacity="0.7" />
 
             <GridSplitter Grid.Column="3" Name="AssistantPanelSplitter" Width="4" ResizeDirection="Columns" />
 

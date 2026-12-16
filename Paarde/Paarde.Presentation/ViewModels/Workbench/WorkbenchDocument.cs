@@ -75,3 +75,56 @@ public sealed class ToolPageDocument : WorkbenchDocument
 
     public override string Id => PageViewModel.FullName!;
 }
+
+// specs/passenger-style-shell T21 (R6.3): an open file as a centre tab. The tab's editor state
+// (content, unsaved edits, proposed change, diagnostics) is the OpenFileTabViewModel's; the dot for
+// unsaved edits follows it.
+public sealed class FileDocument : WorkbenchDocument
+{
+    public FileDocument(OpenFileTabViewModel tab, string? projectFolder)
+    {
+        Tab = tab;
+        Title = tab.FileName;
+        Glyph = NavIcons.Specs;
+        IsDirty = tab.IsDirty;
+        PathSegments = SegmentsFor(tab.FilePath, projectFolder);
+        tab.PropertyChanged += OnTabPropertyChanged;
+    }
+
+    public OpenFileTabViewModel Tab { get; }
+
+    public override string Id => "file:" + Tab.FilePath;
+
+    // R6.4: where the file is, for the breadcrumb under the tabs: the project, its folders, the file.
+    public IReadOnlyList<string> PathSegments { get; }
+
+    public string Breadcrumb => string.Join(" › ", PathSegments);
+
+    // The tab outlives this document only in tests, but a closed document shouldn't keep listening.
+    public void Detach() => Tab.PropertyChanged -= OnTabPropertyChanged;
+
+    private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OpenFileTabViewModel.IsDirty))
+        {
+            IsDirty = Tab.IsDirty;
+        }
+    }
+
+    // A file outside the project is shown by its folder and name.
+    public static IReadOnlyList<string> SegmentsFor(string filePath, string? projectFolder)
+    {
+        if (!string.IsNullOrWhiteSpace(projectFolder))
+        {
+            var relative = Path.GetRelativePath(projectFolder, filePath);
+            if (!relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative))
+            {
+                var project = Path.GetFileName(Path.TrimEndingDirectorySeparator(projectFolder));
+                return [project, .. relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)];
+            }
+        }
+
+        var folder = Path.GetFileName(Path.GetDirectoryName(filePath));
+        return string.IsNullOrEmpty(folder) ? [Path.GetFileName(filePath)] : [folder, Path.GetFileName(filePath)];
+    }
+}

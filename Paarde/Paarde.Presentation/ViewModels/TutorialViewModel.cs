@@ -52,42 +52,6 @@ public partial class TutorialViewModel : ObservableRecipient
     [ObservableProperty]
     private ProposedFileChangeViewModel? selectedFileListItem;
 
-    private ExplorerViewModel? _explorer;
-
-    // Explorer's own tabs are now the single place a file's content/diff lives (no second
-    // tab strip here - see the removed OpenTabs) - Selected just mirrors whichever of those tabs is
-    // currently focused. AttachExplorer (called once, by ExplorerViewModel's own constructor) breaks
-    // what would otherwise be a constructor-injection cycle
-    // (ExplorerViewModel -> AssistantPanelViewModel -> TutorialViewModel -> ExplorerViewModel), same
-    // shape as Epic 24's AttachCommandPalette/AttachQuickOpen.
-    public void AttachExplorer(ExplorerViewModel explorer)
-    {
-        _explorer = explorer;
-        _explorer.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(ExplorerViewModel.SelectedTab))
-            {
-                NotifySelectionChanged();
-            }
-        };
-        NotifySelectionChanged();
-    }
-
-    // Explorer's focused tab wins when it holds a proposed change. Otherwise the file list's own
-    // selection is used: ExplorerViewModel is transient and only exists once the Explorer page has
-    // been opened, so without this fallback the guided flow's Build step (which never opens
-    // Explorer) could never show a file's step cards (specs/enforced-code-review T22).
-    public ProposedFileChangeViewModel? Selected =>
-        _explorer?.SelectedTab?.PendingChange
-        ?? (SelectedFileListItem is { } item && Files.Contains(item) ? item : null);
-
-    private void NotifySelectionChanged()
-    {
-        OnPropertyChanged(nameof(Selected));
-        OnPropertyChanged(nameof(HasFilesButNoneSelected));
-        RefineSelectedFileCommand.NotifyCanExecuteChanged();
-    }
-
     // Replaces the old DiffJumpRequest/TutorialJumpRequest navigation - raised by the
     // file list's own selection (below, with a null hunk) and by a step card's "View in Diff" action
     // (TutorialStepViewModel, with the hunk it resolved to) so Explorer can open/focus the right tab
@@ -97,6 +61,23 @@ public partial class TutorialViewModel : ObservableRecipient
     // TutorialStepViewModel lives in a different class, so it can't raise FileFocusRequested
     // directly (C# only allows that from within the declaring type) - this is its way in.
     public void RequestFileFocus(ProposedFileChangeViewModel file, DiffHunk? hunk) => FileFocusRequested?.Invoke(file, hunk);
+
+    // specs/passenger-style-shell T21 (R6.3): a link to a file ("View in diff", "Show lines") opens
+    // it as a centre tab whether or not the Explorer page is open (OpenFilesViewModel listens). With
+    // nothing listening it falls back to the focus request the Explorer page handles.
+    public event Action<ProposedFileChangeViewModel, DiffHunk?>? FileLinkRequested;
+
+    public void OpenFileLink(ProposedFileChangeViewModel file, DiffHunk? hunk)
+    {
+        if (FileLinkRequested is { } handler)
+        {
+            handler(file, hunk);
+        }
+        else
+        {
+            RequestFileFocus(file, hunk);
+        }
+    }
 
     [ObservableProperty]
     private string applyStatusMessage = string.Empty;
