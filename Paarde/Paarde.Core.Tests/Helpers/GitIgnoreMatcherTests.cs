@@ -151,4 +151,60 @@ public class GitIgnoreMatcherTests : IDisposable
 
         Assert.True(GitIgnoreMatcher.IsIgnored(_workingDirectory, "secrets.txt"));
     }
+
+    // The parsed rules are cached per .gitignore (a tree build checks every file), so an edit
+    // has to be noticed: a change of size, or of write time with the same size.
+    [Fact]
+    public void IsIgnored_AfterTheGitIgnoreIsEdited_UsesTheNewPatterns()
+    {
+        WriteGitIgnore("a.txt");
+        Assert.True(GitIgnoreMatcher.IsIgnored(_workingDirectory, "a.txt"));
+
+        WriteGitIgnore("bb.txt");
+        Assert.False(GitIgnoreMatcher.IsIgnored(_workingDirectory, "a.txt"));
+        Assert.True(GitIgnoreMatcher.IsIgnored(_workingDirectory, "bb.txt"));
+
+        var path = Path.Combine(_workingDirectory, ".gitignore");
+        var written = File.GetLastWriteTimeUtc(path);
+        WriteGitIgnore("cc.txt");
+        File.SetLastWriteTimeUtc(path, written.AddSeconds(5));
+        Assert.True(GitIgnoreMatcher.IsIgnored(_workingDirectory, "cc.txt"));
+        Assert.False(GitIgnoreMatcher.IsIgnored(_workingDirectory, "bb.txt"));
+    }
+
+    [Fact]
+    public void IsIgnored_AfterTheGitIgnoreIsDeleted_IgnoresNothing()
+    {
+        WriteGitIgnore("a.txt");
+        Assert.True(GitIgnoreMatcher.IsIgnored(_workingDirectory, "a.txt"));
+
+        File.Delete(Path.Combine(_workingDirectory, ".gitignore"));
+
+        Assert.False(GitIgnoreMatcher.IsIgnored(_workingDirectory, "a.txt"));
+    }
+
+    // A pattern with no '/' is matched against whole path segments, at any depth.
+    [Fact]
+    public void IsIgnored_SingleSegmentPattern_MatchesWholeSegmentsOnly()
+    {
+        WriteGitIgnore("[Bb]in\n*.user");
+
+        Assert.True(GitIgnoreMatcher.IsIgnored(_workingDirectory, "src/Bin/app.dll"));
+        Assert.True(GitIgnoreMatcher.IsIgnored(_workingDirectory, "src/app.csproj.user"));
+        Assert.False(GitIgnoreMatcher.IsIgnored(_workingDirectory, "src/binary/app.dll"));
+        Assert.False(GitIgnoreMatcher.IsIgnored(_workingDirectory, "src/cabin.txt"));
+        Assert.False(GitIgnoreMatcher.IsIgnored(_workingDirectory, "src/user/readme.md"));
+    }
+
+    [Fact]
+    public void Load_GivesRulesThatMatchLikeIsIgnored()
+    {
+        WriteGitIgnore("*.log\n!keep.log");
+
+        var rules = GitIgnoreMatcher.Load(_workingDirectory);
+
+        Assert.True(rules.IsIgnored("logs/a.log"));
+        Assert.False(rules.IsIgnored("logs/keep.log"));
+        Assert.False(rules.IsIgnored("a.txt"));
+    }
 }

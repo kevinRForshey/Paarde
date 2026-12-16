@@ -109,16 +109,18 @@ public partial class ExplorerTreeViewModel : ObservableObject
         var path = _workingDirectoryContext?.CurrentPath is { Length: > 0 } current
             ? current
             : await _localSettingsService.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory) ?? string.Empty;
+        ShowFolder(path);
+    }
+
+    // Also skips the rebuild when the project is set again to the folder already shown (the
+    // flow's steps load their requests with it): the walk ran on the UI thread every time.
+    private void ShowFolder(string path)
+    {
         if (Root is not null && string.Equals(path, WorkingDirectoryPath, StringComparison.Ordinal))
         {
             return;
         }
 
-        ShowFolder(path);
-    }
-
-    private void ShowFolder(string path)
-    {
         WorkingDirectoryPath = path;
         RefreshTree();
     }
