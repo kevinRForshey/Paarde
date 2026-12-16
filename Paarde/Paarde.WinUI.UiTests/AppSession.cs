@@ -25,7 +25,14 @@ public class AppSession : IDisposable
     private readonly Application _application;
     private readonly UIA3Automation _automation = new();
 
-    public AppSession(bool flowWizardMode)
+    public AppSession()
+        : this(null)
+    {
+    }
+
+    // configure can add files to the data folder and settings to LocalSettings.json (values in
+    // LocalSettingsService's format, see SettingValue) before the app starts.
+    protected AppSession(Action<AppSession, Dictionary<string, string>>? configure)
     {
         DataFolder = Directory.CreateTempSubdirectory("PaardeUiTests_").FullName;
         ProjectFolder = Directory.CreateDirectory(Path.Combine(DataFolder, "project")).FullName;
@@ -40,12 +47,11 @@ public class AppSession : IDisposable
         PlanPath = Path.Combine(Directory.CreateDirectory(Path.Combine(ProjectFolder, "docs")).FullName, "plan.md");
         File.WriteAllText(PlanPath, PlanText);
 
-        // LocalSettingsService's format: each value is itself a JSON string.
         var settings = new Dictionary<string, string>
         {
-            ["Interface.Mode"] = flowWizardMode ? "1" : "0",
-            ["SavedWorkingDirectory"] = JsonSerializer.Serialize(ProjectFolder),
+            ["SavedWorkingDirectory"] = SettingValue(ProjectFolder),
         };
+        configure?.Invoke(this, settings);
         File.WriteAllText(Path.Combine(DataFolder, "LocalSettings.json"), JsonSerializer.Serialize(settings));
 
         var startInfo = new ProcessStartInfo(FindExecutable())
@@ -74,14 +80,43 @@ public class AppSession : IDisposable
 
     public ConditionFactory By => _automation.ConditionFactory;
 
+    // LocalSettingsService's format: each value is itself a JSON string.
+    public static string SettingValue<T>(T value) => JsonSerializer.Serialize(value);
+
     public bool HasExited => _application.HasExited;
+
+    // The app starts on a flow step with the nav pane hidden (specs/sdd-workflow R8.1); the flow
+    // header's Explorer link leaves the flow for the tools pages, which brings the pane back.
+    public void OpenTools()
+    {
+        if (HasExited)
+        {
+            throw new InvalidOperationException("Paarde.WinUI has exited (crashed?), so an earlier test left nothing to drive.");
+        }
+
+        if (FindNavItem("History") != null)
+        {
+            return;
+        }
+
+        var explorerLink = WaitFor(FindExplorerLink, "the flow header's Explorer link");
+        explorerLink.Patterns.Invoke.Pattern.Invoke();
+        WaitFor(() => FindNavItem("History"), "the nav pane to appear after leaving the flow");
+    }
+
+    public AutomationElement? FindExplorerLink() =>
+        Window.FindFirstDescendant(By.ByControlType(ControlType.Hyperlink).And(By.ByName("Explorer")))
+        ?? Window.FindFirstDescendant(By.ByControlType(ControlType.Button).And(By.ByName("Explorer")));
+
+    public AutomationElement? FindNavItem(string name) =>
+        Window.FindFirstDescendant(By.ByControlType(ControlType.ListItem).And(By.ByName(name)));
 
     // Selects a NavigationView item the way a click does (Invoke raises ItemInvoked, which is what
     // NavigationViewService navigates on) and waits until the shell marks it selected.
     public void NavigateTo(string pageName)
     {
-        var item = WaitFor(() => Window.FindFirstDescendant(By.ByControlType(ControlType.ListItem).And(By.ByName(pageName))),
-            $"navigation item \"{pageName}\"");
+        OpenTools();
+        var item = WaitFor(() => FindNavItem(pageName), $"navigation item \"{pageName}\"");
 
         if (item.Patterns.Invoke.IsSupported)
         {
@@ -114,6 +149,22 @@ public class AppSession : IDisposable
 
             Thread.Sleep(100);
             Window.SetForeground();
+        }
+    }
+
+    // A file the app may be saving right now: null while it's locked, so a WaitFor just polls again
+    // rather than failing on the sharing violation.
+    public static string? TryReadText(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: false);
+            return reader.ReadToEnd();
+        }
+        catch (IOException)
+        {
+            return null;
         }
     }
 
@@ -185,6 +236,18 @@ public class AppSession : IDisposable
         _application.Dispose();
         _automation.Dispose();
 
+        // CI sets this so a failed run can print what the app logged before the folder goes.
+        var keepLogsIn = Environment.GetEnvironmentVariable("PAARDE_UITEST_LOGS");
+        var logFolder = Path.Combine(DataFolder, "Logs");
+        if (!string.IsNullOrEmpty(keepLogsIn) && Directory.Exists(logFolder))
+        {
+            var target = Directory.CreateDirectory(Path.Combine(keepLogsIn, $"{GetType().Name}-{Path.GetFileName(DataFolder)}")).FullName;
+            foreach (var logFile in Directory.GetFiles(logFolder))
+            {
+                File.Copy(logFile, Path.Combine(target, Path.GetFileName(logFile)), overwrite: true);
+            }
+        }
+
         // WebView2's helper processes can hold files for a moment after the app exits.
         for (var attempt = 0; attempt < 10 && Directory.Exists(DataFolder); attempt++)
         {
@@ -215,7 +278,11 @@ public class AppSession : IDisposable
     {
         var handle = Window.Properties.NativeWindowHandle.Value;
         var scale = GetDpiForWindow(handle) / 96.0;
-        MoveWindow(handle, 40, 40, (int)(width * scale), (int)(height * scale), true);
+        // CI's desktop is 1024x768, smaller than the size asked for: fit the window on the screen,
+        // or UI Automation reports controls past its clipped right edge.
+        var pixelWidth = Math.Min((int)(width * scale), GetSystemMetrics(SmCxScreen));
+        var pixelHeight = Math.Min((int)(height * scale), GetSystemMetrics(SmCyScreen) - 40);
+        MoveWindow(handle, 0, 0, pixelWidth, pixelHeight, true);
         Thread.Sleep(500);
     }
 
@@ -254,6 +321,12 @@ public class AppSession : IDisposable
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint hwnd);
+
+    private const int SmCxScreen = 0;
+    private const int SmCyScreen = 1;
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

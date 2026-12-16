@@ -1,43 +1,31 @@
-using System.Collections.ObjectModel;
-
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-using Paarde.Core.Contracts.Services;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Tutorial;
 
 namespace Paarde.WinUI.Views;
 
 public sealed partial class ReviewFileDetailControl : UserControl
 {
-    private readonly IPromptResultStore _promptResultStore;
-    private readonly IFileChangeApplyService _fileChangeApplyService;
-    private readonly ILlmRunner _llmRunner;
-
     // The hosting ReviewPanelControl's TutorialViewModel, found once this control is in the
     // visual tree (DataContext is usually assigned before that, so the first RebuildSteps from
     // DataContextChanged can't see it yet) and reused when the template recycles this instance for
     // a different file.
     private TutorialViewModel? _owner;
 
-    // Which step Previous/Next and the progress indicator point at - reset to the first step
-    // whenever Steps is rebuilt (new file selected).
-    private int _currentStepIndex;
-
-    public ObservableCollection<TutorialStepViewModel> Steps { get; } = new();
+    // The steps and which one Previous/Next point at (shared with Avalonia).
+    private readonly ReviewStepNavigator _navigator = new();
 
     public ProposedFileChangeViewModel? ViewModel { get; private set; }
 
     public ReviewFileDetailControl()
     {
-        _promptResultStore = App.GetService<IPromptResultStore>();
-        _fileChangeApplyService = App.GetService<IFileChangeApplyService>();
-        _llmRunner = App.GetService<ILlmRunner>();
         InitializeComponent();
 
-        StepsList.ItemsSource = Steps;
+        StepsList.ItemsSource = _navigator.Steps;
         DataContextChanged += (_, _) =>
         {
             if (!ReferenceEquals(ViewModel, DataContext))
@@ -75,72 +63,55 @@ public sealed partial class ReviewFileDetailControl : UserControl
 
     private void RebuildSteps()
     {
-        Steps.Clear();
-        _currentStepIndex = 0;
-
-        if (ViewModel is { } proposedFileChange && _owner is { } owner)
-        {
-            var hunks = proposedFileChange.Hunks;
-
-            for (var i = 0; i < hunks.Count; i++)
-            {
-                Steps.Add(new TutorialStepViewModel(hunks[i], proposedFileChange, _promptResultStore.WorkingDirectoryPath, _promptResultStore.SessionId, _fileChangeApplyService, _llmRunner, owner, stepNumber: i + 1, totalSteps: hunks.Count));
-            }
-        }
-
+        _navigator.Load(ViewModel is { } file && _owner is { } owner ? owner.CreateSteps(file) : []);
         RefreshStepNavigation();
     }
 
-    // Scrolls to the step a TutorialJumpRequest targeted, if any - found by reference within
-    // the just-rebuilt Steps rather than trusting an index.
+    // Scrolls to the step a TutorialJumpRequest targeted, if any.
     private void ApplyPendingStepTarget()
     {
-        if (_owner?.TakePendingStepTarget() is not { } target)
+        if (_owner?.TakePendingStepTarget() is { } target && _navigator.GoTo(target))
         {
-            return;
-        }
-
-        for (var i = 0; i < Steps.Count; i++)
-        {
-            if (Steps[i].Hunk == target)
-            {
-                GoToStep(i);
-                return;
-            }
+            ShowCurrentStep();
         }
     }
 
-    private void OnPreviousStepButtonClick(object sender, RoutedEventArgs e) => GoToStep(_currentStepIndex - 1);
-
-    private void OnNextStepButtonClick(object sender, RoutedEventArgs e) => GoToStep(_currentStepIndex + 1);
-
-    private void GoToStep(int index)
+    private void OnPreviousStepButtonClick(object sender, RoutedEventArgs e)
     {
-        if (index < 0 || index >= Steps.Count)
+        if (_navigator.GoPrevious())
         {
-            return;
+            ShowCurrentStep();
         }
-
-        _currentStepIndex = index;
-        RefreshStepNavigation();
-        StepsList.ScrollIntoView(Steps[index], ScrollIntoViewAlignment.Leading);
     }
 
-    // No step-navigation UI at all for a file with no resolved steps; otherwise keeps the
-    // buttons' enabled state, the "Step X of Y" label and the progress bar in sync.
+    private void OnNextStepButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (_navigator.GoNext())
+        {
+            ShowCurrentStep();
+        }
+    }
+
+    private void ShowCurrentStep()
+    {
+        RefreshStepNavigation();
+        StepsList.ScrollIntoView(_navigator.Steps[_navigator.CurrentIndex], ScrollIntoViewAlignment.Leading);
+    }
+
+    // No step-navigation UI at all for a file with no steps; otherwise keeps the buttons, the
+    // "Step X of Y" label and the progress bar in sync with the navigator.
     private void RefreshStepNavigation()
     {
-        StepNavigationPanel.Visibility = Steps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        if (Steps.Count == 0)
+        StepNavigationPanel.Visibility = _navigator.HasSteps ? Visibility.Visible : Visibility.Collapsed;
+        if (!_navigator.HasSteps)
         {
             return;
         }
 
-        PreviousStepButton.IsEnabled = _currentStepIndex > 0;
-        NextStepButton.IsEnabled = _currentStepIndex < Steps.Count - 1;
-        StepNavigationLabel.Text = $"Step {_currentStepIndex + 1} of {Steps.Count}";
-        StepProgressBar.Maximum = Steps.Count;
-        StepProgressBar.Value = _currentStepIndex + 1;
+        PreviousStepButton.IsEnabled = _navigator.CanGoPrevious;
+        NextStepButton.IsEnabled = _navigator.CanGoNext;
+        StepNavigationLabel.Text = _navigator.Label;
+        StepProgressBar.Maximum = _navigator.Steps.Count;
+        StepProgressBar.Value = _navigator.Position;
     }
 }

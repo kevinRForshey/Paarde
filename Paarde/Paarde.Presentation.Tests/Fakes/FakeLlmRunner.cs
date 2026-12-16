@@ -38,6 +38,9 @@ public class FakeLlmRunner : ILlmRunner
     // Text chunks RunPromptAsync should hand to onTextDelta, in order, before returning.
     public IReadOnlyList<string> TextDeltasToEmit { get; set; } = Array.Empty<string>();
 
+    // Waited before each text delta - stands in for a long run that keeps streaming.
+    public TimeSpan DelayBeforeEachDelta { get; set; } = TimeSpan.Zero;
+
     // Descriptions RunPromptAsync should hand to onToolActivity, in order,
     // before returning - same shape as TextDeltasToEmit above.
     public IReadOnlyList<string> ToolActivitiesToEmit { get; set; } = Array.Empty<string>();
@@ -62,17 +65,22 @@ public class FakeLlmRunner : ILlmRunner
         // blocking lets tests observe the live output while IsRunning is still true.
         foreach (var delta in TextDeltasToEmit)
         {
-            onTextDelta?.Invoke(delta);
-        }
+            if (DelayBeforeEachDelta > TimeSpan.Zero)
+            {
+                await Task.Delay(DelayBeforeEachDelta, cancellationToken);
+            }
 
-        if (!CompleteImmediately)
-        {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            onTextDelta?.Invoke(delta);
         }
 
         foreach (var activity in ToolActivitiesToEmit)
         {
             onToolActivity?.Invoke(activity);
+        }
+
+        if (!CompleteImmediately)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
         }
 
         return ResultsToReturnInOrder is { Count: > 0 } queue ? queue.Dequeue() : ResultToReturn;

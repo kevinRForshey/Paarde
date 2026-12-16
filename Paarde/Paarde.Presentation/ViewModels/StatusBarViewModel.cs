@@ -49,7 +49,9 @@ public partial class StatusBarViewModel : ObservableObject
         IActiveEditorContext activeEditorContext,
         ILocalSettingsService localSettingsService,
         IUiDispatcher uiDispatcher,
-        ILogger<StatusBarViewModel>? logger = null)
+        ILogger<StatusBarViewModel>? logger = null,
+        IFlowCoordinator? coordinator = null,
+        IDiagnosticsAggregator? diagnostics = null)
     {
         _uiDispatcher = uiDispatcher;
         _gitStatusService = gitStatusService;
@@ -68,6 +70,8 @@ public partial class StatusBarViewModel : ObservableObject
         // Covers the case where the user never visits the Prompt page this session - same reasoning
         // RunPanelViewModel.LoadSavedWorkingDirectoryAsync already documents for itself.
         _ = LoadSavedWorkingDirectoryAsync();
+
+        AttachWorkbench(coordinator, diagnostics);
     }
 
     private async Task LoadSavedWorkingDirectoryAsync()

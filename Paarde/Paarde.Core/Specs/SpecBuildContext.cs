@@ -92,6 +92,14 @@ public sealed partial class SpecBuildContext
         return text.Length == 0 ? title.Trim() : text;
     }
 
+    // specs/ease-of-use R9.2: "T1 Add item _(R1.1)_" → "T1 Add item", for rows that show the
+    // references as chips. Keeps the task ID; falls back to the raw title if nothing would be left.
+    public static string WithoutReferences(string title)
+    {
+        var text = TrailingGroupPattern().Replace(title, string.Empty, 1).Trim();
+        return text.Length == 0 ? title.Trim() : text;
+    }
+
     [GeneratedRegex(@"^\s*(?:\*\*)?[A-Z]?\d+[a-z]?(?:\.\d+)*(?:\*\*)?\s*[:.)\-–—]?\s*")]
     private static partial Regex LeadingIdPattern();
 

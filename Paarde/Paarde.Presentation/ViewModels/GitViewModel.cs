@@ -12,6 +12,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
+using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -27,6 +28,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
     private readonly IDialogService _dialogService;
     private readonly ILocalSettingsService _settings;
     private readonly IFlowSpecSource _spec;
+    private readonly IPromptLauncher? _promptLauncher;
     private string _lastTemplate = string.Empty;
     private bool _committedThisFlow;
     private bool _hasCommits;
@@ -152,14 +154,21 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
 
     private readonly ILogger<GitViewModel> _logger;
 
-    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, ILogger<GitViewModel>? logger = null)
+    private readonly CodeReviewViewModel? _codeReview;
+
+    private readonly IFlowUndoService? _undo;
+
+    public GitViewModel(IGitService git, IFlowCoordinator coordinator, IDialogService dialogService, ILocalSettingsService settings, IFlowSpecSource spec, CodeReviewViewModel? codeReview = null, ILogger<GitViewModel>? logger = null, IPromptLauncher? promptLauncher = null, IFlowUndoService? undo = null)
     {
+        _undo = undo;
+        _codeReview = codeReview;
         _logger = logger ?? NullLogger<GitViewModel>.Instance;
         _git = git;
         _coordinator = coordinator;
         _dialogService = dialogService;
         _settings = settings;
         _spec = spec;
+        _promptLauncher = promptLauncher;
         coordinator.StateChanged += (_, _) => OnFlowStateChanged();
         Changes.CollectionChanged += (_, _) =>
         {
@@ -266,6 +275,8 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
             $"Committed {staged} file(s).");
         if (result?.Succeeded == true)
         {
+            _codeReview?.MarkCommitted();
+            _undo?.Clear(); // specs/ease-of-use R3.5: committed work is undone with git, not here.
             _committedThisFlow = true;
             _lastTemplate = string.Empty;
             CommitMessage = string.Empty;
@@ -300,6 +311,8 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
             $"Saved {count} file{(count == 1 ? "" : "s")}.");
         if (result?.Succeeded == true)
         {
+            _codeReview?.MarkCommitted();
+            _undo?.Clear(); // specs/ease-of-use R3.5: committed work is undone with git, not here.
             _committedThisFlow = true;
             _lastTemplate = string.Empty;
             CommitMessage = string.Empty;
@@ -341,6 +354,16 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
             + (done > 0 ? $", {done} spec item(s) done" : string.Empty)
             + (_committedThisFlow ? ", committed." : ".");
         _coordinator.FinishFlow();
+    }
+
+    // One task per run: after saving a task, the next open task is built in a new round of the
+    // same spec (the Build step loads it), rather than going back to the Spec step.
+    [RelayCommand]
+    private void BuildNextTask()
+    {
+        var next = _spec.GetOpenTasks().FirstOrDefault();
+        _promptLauncher?.LoadLaunchRequest(FlowPrompts.NextTaskRequest(_coordinator.WorkingDirectoryPath));
+        _coordinator.StartNextRun(FlowEntryReason.Next, next is null ? "building the next task" : $"building {FlowPrompts.SummaryLine(next)}");
     }
 
     [RelayCommand]
@@ -480,8 +503,12 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         }
     }
 
-    private string BuildTemplate() =>
-        CommitMessageTemplate.Build(_spec.OpenSpecDisplayName, _spec.GetDoneItemTitles(), _coordinator.RunNumber);
+    // specs/enforced-code-review R7.3: the review trailer goes last, after a blank line.
+    private string BuildTemplate()
+    {
+        var message = CommitMessageTemplate.Build(_spec.OpenSpecDisplayName, _spec.GetDoneItemTitles(), _coordinator.RunNumber);
+        return _codeReview?.PendingCommitTrailer is { } trailer ? $"{message.TrimEnd()}\n\n{trailer}" : message;
+    }
 
     private void SetStatus(string message, bool isError)
     {
@@ -513,8 +540,18 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         }
     }
 
+    // Open spec tasks remain, so the primary builds the next one and Finish is the secondary button.
+    public bool HasOpenTasks { get; private set; }
+
     private void UpdatePrimary()
     {
+        var hasOpen = _spec.OpenSpecPath is not null && _spec.GetOpenTasks().Count > 0;
+        if (hasOpen != HasOpenTasks)
+        {
+            HasOpenTasks = hasOpen;
+            OnPropertyChanged(nameof(HasOpenTasks));
+        }
+
         FlowPrimaryIsNavigationOnly = false;
         FlowPrimaryPulse = false;
         if (IsFinished)
@@ -532,7 +569,7 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
         }
         else if (!IsRepository)
         {
-            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Set up git", InitRepositoryCommand);
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Initialize a git repository", InitRepositoryCommand);
             FlowInstruction = "This project isn't using git yet.";
             FlowHelp = "Git keeps a history of your work, so you can always go back to an earlier version.";
         }
@@ -542,6 +579,13 @@ public sealed partial class GitViewModel : ObservableObject, IFlowStepPage, INav
             (FlowPrimaryLabel, FlowPrimaryCommand) = ($"Save {count} file{(count == 1 ? "" : "s")}", SaveWorkCommand);
             FlowInstruction = "Save your work.";
             FlowHelp = "We wrote a message describing the change from your spec. Edit it if you like, then save.";
+        }
+        else if (HasOpenTasks && _spec.GetOpenTasks().Count is var open)
+        {
+            (FlowPrimaryLabel, FlowPrimaryCommand) = ("Build the next task →", BuildNextTaskCommand);
+            FlowPrimaryPulse = _committedThisFlow;
+            FlowInstruction = _committedThisFlow ? "Your work is saved." : "There's nothing new to save.";
+            FlowHelp = $"{open} task{(open == 1 ? " is" : "s are")} still open in this spec. Or finish this spec for now and come back later.";
         }
         else
         {

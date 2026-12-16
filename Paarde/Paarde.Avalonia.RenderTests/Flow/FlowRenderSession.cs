@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Logging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Avalonia.Controls;
 using Paarde.Avalonia.Views;
 
 namespace Paarde.Avalonia.RenderTests.Flow;
@@ -95,6 +97,23 @@ public sealed class FlowRenderSession : IDisposable
     }
 
     public void ClearBindingErrors() => Sink.Clear();
+
+    // Set PAARDE_RENDER_SHOTS to a folder to get a PNG of the window at each checkpoint, for
+    // looking at the pages on a machine with no display.
+    public void SaveScreenshot(string name, Window? of = null)
+    {
+        var folder = Environment.GetEnvironmentVariable("PAARDE_RENDER_SHOTS");
+        if (string.IsNullOrEmpty(folder) || (of ?? Shell?.GetVisualRoot()) is not Window window)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(folder);
+        var file = string.Concat(name.Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-'));
+        window.CaptureRenderedFrame()?.Save(Path.Combine(folder, $"{++_shot:00}-{file}.png"));
+    }
+
+    private int _shot;
 
     public void Dispose()
     {

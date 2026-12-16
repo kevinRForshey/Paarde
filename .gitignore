@@ -65,3 +65,8 @@ nunit-*.xml
 
 # Serena MCP tool state
 .serena/
+
+# Local archives of the repo (one 215 MB zip once blocked a push; GitHub caps files at 100 MB)
+*.zip
+*.7z
+*.tar.gz

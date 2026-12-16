@@ -9,13 +9,6 @@
 
     <!-- Epic 35 R6: the last step - branch, changes, diff, commit message, push, finish. -->
     <UserControl.Styles>
-        <Style Selector="Border.card">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="12" />
-        </Style>
         <Style Selector="TextBlock.status-letter">
             <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,monospace" />
             <Setter Property="Width" Value="18" />
@@ -41,22 +34,21 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- Not a repository -->
-        <StackPanel IsVisible="{Binding IsNotRepository}"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    MaxWidth="520"
-                    Spacing="12">
-            <TextBlock Text="This folder isn't a git repository" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock TextWrapping="Wrap"
-                       Text="Initialize one to track the changes this flow made. Nothing is committed until you say so." />
-            <Button Classes="accent" HorizontalAlignment="Left" Content="Initialize a git repository" Command="{Binding InitRepositoryCommand}" />
-        </StackPanel>
+        <!-- Not a repository. specs/ease-of-use R9.5: one action, the footer's "Initialize a git
+             repository"; the page only explains it, in the flow column like the other steps. -->
+        <Border Classes="card" Padding="20" Margin="24,16" IsVisible="{Binding IsNotRepository}"
+                MaxWidth="{StaticResource FlowColumnWidth}" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+            <StackPanel Spacing="8">
+                <TextBlock Text="This folder isn't a git repository yet" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                           Text="Initializing one lets Paarde track the changes this flow made, so you can see them and save them as a commit. Nothing is committed until you say so." />
+            </StackPanel>
+        </Border>
 
         <!-- Repository -->
         <Grid Margin="24,16" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding ShowRepository}">
             <!-- The save card: what changed, a drafted message, and the footer's "Save N files". -->
-            <Border Grid.Row="0" Classes="card" Padding="20" IsVisible="{Binding ShowSaveCard}" MaxWidth="860" HorizontalAlignment="Stretch">
+            <Border Grid.Row="0" Classes="card" Padding="20" IsVisible="{Binding ShowSaveCard}" MaxWidth="{StaticResource FlowColumnWidth}" HorizontalAlignment="Stretch">
                 <StackPanel Spacing="10">
                     <TextBlock Text="{Binding ChangesSummary}" FontSize="16" TextWrapping="Wrap" />
                     <TextBlock Text="Describe what changed. We drafted this from the spec; edit it if you like." Opacity="0.75" TextWrapping="Wrap" />
@@ -78,10 +70,13 @@
                 <TextBlock Text="✓" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
                 <TextBlock Text="Everything is saved." FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
                 <TextBlock Text="There are no changes left to commit." Opacity="0.75" HorizontalAlignment="Center" />
+                <!-- One task per run: stop here even though spec tasks are still open. -->
+                <Button Content="Finish this spec for now" Command="{Binding FinishFlowCommand}"
+                        IsVisible="{Binding HasOpenTasks}" HorizontalAlignment="Center" Margin="0,4,0,0" />
             </StackPanel>
 
             <!-- Branch bar -->
-            <Border Grid.Row="2" Classes="card" Margin="0,12,0,0" IsVisible="{Binding ShowDetails}">
+            <Border Grid.Row="2" Classes="card" Padding="12" Margin="0,12,0,0" IsVisible="{Binding ShowDetails}">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <StackPanel Grid.Column="0" Spacing="2">
                         <TextBlock Text="{Binding BranchName}" FontSize="16" FontWeight="SemiBold" />
@@ -144,7 +139,7 @@
                 </Grid>
 
                 <!-- Diff -->
-                <Border Grid.Column="2" Classes="card">
+                <Border Grid.Column="2" Classes="card" Padding="12">
                     <Grid RowDefinitions="Auto,*">
                         <TextBlock Text="{Binding DiffHeader}" FontWeight="SemiBold" Margin="4,0,0,8" />
                         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto">

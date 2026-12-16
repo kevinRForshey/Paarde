@@ -1,3 +1,5 @@
+using Paarde.Core.Review;
+
 namespace Paarde.Core.Models;
 
 // One step's selection state within a RunSessionFile - the persisted counterpart of
@@ -52,7 +54,8 @@ public record RunSession(
     IReadOnlyList<RunSessionFile> Files,
     IReadOnlyList<ApplyHistoryEntry> ApplyLog,
     string UserPromptText = "",
-    RunKind Kind = RunKind.Build)
+    RunKind Kind = RunKind.Build,
+    ReviewRecord? Review = null)
 {
     // Derived, not persisted-for-a-reason data - mirrors ApplyHistoryEntry.FileCount - for the
     // History page's master list to show without the view having to know Files is a list.

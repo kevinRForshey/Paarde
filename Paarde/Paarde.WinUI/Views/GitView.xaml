@@ -45,7 +45,7 @@
             <TextBlock Text="This folder isn't a git repository" FontSize="20" FontWeight="SemiBold" />
             <TextBlock TextWrapping="Wrap"
                        Text="Initialize one to track the changes this flow made. Nothing is committed until you say so." />
-            <Button Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Content="Initialize a git repository" Command="{x:Bind ViewModel.InitRepositoryCommand}" />
+            <!-- specs/ease-of-use R9.5: the footer's "Initialize a git repository" is the one action. -->
         </StackPanel>
 
         <!-- Repository -->

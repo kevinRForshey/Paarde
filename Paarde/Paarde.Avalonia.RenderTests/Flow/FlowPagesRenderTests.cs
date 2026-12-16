@@ -1,12 +1,21 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Paarde.Avalonia.Views;
+using Paarde.Avalonia.Views.Review;
+using Paarde.Avalonia.Views.Workbench;
 using Paarde.Core.Flow;
+using Paarde.Core.Git;
+using Paarde.Core.Readiness;
 using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
+using Paarde.Presentation.ViewModels.Planning;
+using Paarde.Presentation.ViewModels.Readiness;
+using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.RenderTests.Flow;
 
@@ -14,7 +23,7 @@ namespace Paarde.Avalonia.RenderTests.Flow;
 // shell with no binding errors. One walk, in order, because the session is shared and a project
 // can't be closed again once it's open; each checkpoint is reported by name if it fails.
 [Collection("Flow render")]
-public class FlowPagesRenderTests(FlowRenderSession session)
+public partial class FlowPagesRenderTests(FlowRenderSession session)
 {
     private readonly List<string> _failures = [];
 
@@ -36,6 +45,37 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             App.GetService<IWorkingDirectoryContext>().SetCurrent(session.ProjectFolder),
             () => Expect<MainView>("the Project page"));
 
+        // specs/ease-of-use T14 (R1.1, R1.6): the Ready card, with stub probes so the result doesn't
+        // depend on what's installed here. The app's own card is put back afterwards.
+        var card = shell.FindDescendant<Border>("ReadyCard")!;
+        var appReadiness = card.DataContext;
+        ReadinessViewModel? ready = null;
+        await Checkpoint("Project step, ready to go", () =>
+        {
+            ready = ReadyCard(new(ReadinessState.Ok, "Claude Code 2.1.332 found"));
+            card.DataContext = ready;
+            _ = ready.CheckAsync();
+        }, () =>
+        {
+            Expect(card.IsVisible, "the Ready card");
+            Expect(card.FindDescendant<TextBlock>("ReadySummary")?.Text == "Ready to go ✓", "\"Ready to go ✓\"");
+            Expect(ready!.IsAllGood && !ready.ShowRows, "the rows collapsed");
+        });
+
+        await Checkpoint("Project step, agent missing", () =>
+        {
+            ready = ReadyCard(new(ReadinessState.Failed, "Claude Code wasn't found", "Install it, or choose where it is."));
+            card.DataContext = ready;
+            _ = ready.CheckAsync();
+        }, () =>
+        {
+            Expect(card.FindDescendant<TextBlock>("ReadySummary")?.Text == "Ready to go?", "\"Ready to go?\"");
+            Expect(ready!.IsBlocked, "the agent blocked");
+            Expect(card.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && Equals(b.Content, "Choose executable…")), "Choose executable…");
+            Expect(card.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && Equals(b.Content, "How to install")), "How to install");
+        });
+        card.DataContext = appReadiness;
+
         var spec = App.GetService<SpecStepViewModel>();
         await Checkpoint("Spec step, requirements", () => coordinator.GoTo(FlowStep.Spec), () =>
         {
@@ -44,15 +84,94 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             Expect(coordinator.SpecProgress == "Requirements · 1/3", $"rail text 'Requirements · 1/3', got '{coordinator.SpecProgress}'");
         });
 
-        await Checkpoint("Spec step, why this step", () =>
-            shell.FindDescendant<Expander>("WhyThisStepExpander")!.IsExpanded = true,
-            () => Expect(shell.FindDescendant<Expander>("WhyThisStepExpander")!.IsExpanded, "the expander open"));
+        // specs/clean-flow-ui R3.6: the instruction box opens in place of the old Expander.
+        await Checkpoint("Spec step, ask for changes", () => spec.Workspace!.SelectedPhase.AskForChangesCommand.Execute(null), () =>
+            Expect(shell.GetVisualDescendants().OfType<TextBox>().Any(t => t.IsEffectivelyVisible
+                && AutomationProperties.GetName(t) == "What to change"), "the What to change box"));
+        spec.Workspace!.SelectedPhase.CancelReviseCommand.Execute(null);
+
+        var why = shell.FindDescendant<Button>("WhyThisStepButton");
+        await Checkpoint("Spec step, why this step", () => why?.Flyout?.ShowAt(why), () =>
+            Expect(why?.Flyout?.IsOpen == true, "the Why this step? flyout open"));
+        why?.Flyout?.Hide();
 
         foreach (var phase in new[] { SpecPhase.Design, SpecPhase.Tasks })
         {
             await Checkpoint($"Spec step, {phase}", () => spec.Workspace!.SelectedPhase = spec.Workspace[phase],
                 () => Expect<SpecStepView>("the Spec page"));
         }
+
+        // specs/ease-of-use T1–T3 (R9.1–R9.4): at 1000 px every phase tab fits, task rows show the
+        // reference as a chip only, and the locked Tasks phase offers the first unapproved phase.
+        var narrow = (Window)shell.GetVisualRoot()!;
+        await Checkpoint("Spec step, tasks locked at 1000 px", () => narrow.Width = 1000, () =>
+        {
+            var phases = shell.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.Classes.Contains("phase") && b.IsEffectivelyVisible).ToList();
+            Expect(phases.Count == 3, $"three phase tabs, got {phases.Count}");
+            var page = shell.GetVisualDescendants().OfType<SpecStepView>().First();
+            foreach (var button in phases)
+            {
+                var right = button.TranslatePoint(new Point(button.Bounds.Width, 0), page)?.X ?? double.MaxValue;
+                Expect(right <= page.Bounds.Width && button.Bounds.Width >= button.DesiredSize.Width - 1,
+                    $"phase tab '{button.Content}' not clipped");
+            }
+
+            Expect(!shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text?.Contains("_(R1.1)_") == true),
+                "no raw _(R1.1)_ suffix in task rows");
+            Expect(spec.FlowPrimaryLabel == "Open the requirements →", $"footer 'Open the requirements →', got '{spec.FlowPrimaryLabel}'");
+            var primary = shell.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("flow-primary"));
+            Expect(primary?.IsEffectivelyEnabled == true, "the footer primary enabled");
+        });
+        narrow.Width = 1400;
+
+        // specs/ease-of-use T24a (R9.6): the locked Tasks phase still has Edit, and it opens the
+        // Markdown in place.
+        var tasksPhase = spec.Workspace!.SelectedPhase;
+        await Checkpoint("Spec step, editing locked tasks", () =>
+        {
+            Expect(tasksPhase.IsTasks && tasksPhase.IsLocked, "the Tasks phase, locked");
+            Expect(shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content as string == "Edit"), "an Edit button");
+            Expect(!shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content as string == "Edit tasks"), "no Edit tasks button");
+            tasksPhase.EditCommand.Execute(null);
+        }, () =>
+        {
+            var box = shell.GetVisualDescendants().OfType<TextBox>().SingleOrDefault(t => AutomationProperties.GetName(t) == "Tasks (Markdown)");
+            Expect(box is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, IsReadOnly: false } && box.Text?.Contains("- [") == true,
+                "an editable Tasks (Markdown) box with the task list");
+        });
+        tasksPhase.CancelEditCommand.Execute(null);
+
+        // specs/clean-flow-ui T20 (R4.10): with review enforced, the quiz card sits beside the
+        // document from 1200 px and above it below that.
+        var window = (Window)shell.GetVisualRoot()!;
+        var requirements = spec.Workspace![SpecPhase.Requirements];
+        await Checkpoint("Spec step, quiz beside the document", () =>
+        {
+            spec.Workspace!.SelectedPhase = requirements;
+            requirements.ApprovalCheck = ReviewRenderStubs.ApprovalCheck(session.ProjectFolder, SpecPhase.Requirements,
+                "specs/todo/requirements.md", requirements.DocumentText);
+            window.Width = 1700;
+        }, () =>
+        {
+            Expect(shell.FindDescendant<StackPanel>("PageColumn")?.Classes.Contains("quiz-wide") == true, "the quiz beside the document");
+            Expect(shell.GetVisualDescendants().OfType<ReviewQuizControl>().Any(q => q.IsEffectivelyVisible), "the quiz card");
+            Expect(requirements.ApprovalCheck?.Quiz.ProgressText == "Question 1 of 3", $"'Question 1 of 3', got '{requirements.ApprovalCheck?.Quiz.ProgressText}'");
+            Expect(spec.FlowPrimaryLabel == "Answer 3 questions to approve", $"footer 'Answer 3 questions to approve', got '{spec.FlowPrimaryLabel}'");
+        });
+
+        await Checkpoint("Spec step, quiz above the document", () => window.Width = 1000, () =>
+            Expect(shell.FindDescendant<StackPanel>("PageColumn")?.Classes.Contains("quiz-wide") == false, "the quiz above the document"));
+
+        await Checkpoint("Spec step, quiz wrong answer", () =>
+        {
+            var question = requirements.ApprovalCheck!.Quiz.Question;
+            question.Choose((question.Options.Single(o => o.Text == question.Current!.Options[question.Current.CorrectIndex]).Index + 1) % 4);
+            question.SubmitCommand.Execute(null);
+        }, () => Expect(requirements.ApprovalCheck!.Quiz.CanShowInDocument, "Show in document after a wrong answer"));
+
+        requirements.ApprovalCheck = null;
+        window.Width = 1400;
 
         await Checkpoint("Spec step, draft failed", () =>
             spec.Workspace!.SelectedPhase.DraftError = "The agent didn't write tasks.md.",
@@ -66,25 +185,173 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             spec.FeatureDescription = "Export the list to CSV.";
         }, () => { });
 
+        // specs/ease-of-use T17 (R2.1, R2.5, R2.6): one card, three planning options with the
+        // suggestion chipped and selected, the footer following it, and no separate Quick prompt.
+        await FlowRenderSession.SettleAsync(15);
+        await Checkpoint("Spec step, planning choice", () => { }, () =>
+        {
+            var options = PlanningButtons(shell);
+            Expect(options.Count == 3, $"three planning options, got {options.Count}");
+            Expect(spec.SelectedPlanning == PlanningLevel.TaskList && spec.SuggestedPlanning == PlanningLevel.TaskList,
+                $"Task list suggested and selected, got {spec.SuggestedPlanning}/{spec.SelectedPlanning}");
+            Expect(options.Count(b => b.Classes.Contains("selected")) == 1, "exactly one option selected");
+            Expect(spec.FlowPrimaryLabel == "Draft tasks →", $"footer 'Draft tasks →', got '{spec.FlowPrimaryLabel}'");
+            Expect(shell.FindDescendant<HyperlinkButton>("WriteItYourself")?.IsEffectivelyVisible == true, "the write-it-yourself link");
+            Expect(!shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Content as string == "Quick prompt"),
+                "no Quick prompt button");
+            Expect(options.Count == 3 && options.Select(b => Math.Round(b.TranslatePoint(default, shell)?.X ?? -1)).Distinct().Count() == 3, "options side by side at 1400 px");
+        });
+        await Checkpoint("Spec step, planning choice at 800 px", () => window.Width = 800, () =>
+        {
+            var options = PlanningButtons(shell);
+            Expect(options.Count == 3 && options.Select(b => Math.Round(b.TranslatePoint(default, shell)?.X ?? -1)).Distinct().Count() == 1, "options stacked at 800 px");
+        });
+        window.Width = 1400;
+
+        // specs/quick-run T10 (R7.1): the quick card's box is empty and editable while a prompt is
+        // being worked on, which shows above the progress. Driven by setting RunPrompt directly.
+        var quick = spec.QuickRun!;
+        await Checkpoint("Spec step, quick card working", () =>
+        {
+            quick.OpenCommand.Execute(null);
+            quick.RunPrompt = "Fix the typo in the --help text";
+        }, () =>
+        {
+            var box = shell.GetVisualDescendants().OfType<TextBox>().SingleOrDefault(t => AutomationProperties.GetName(t) == "Quick prompt");
+            Expect(box is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } && string.IsNullOrEmpty(box.Text), "an empty, enabled Quick prompt box");
+            Expect(shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == quick.RunPrompt), "the Working on line");
+        });
+        quick.ResetCommand.Execute(null);
+        quick.CloseCommand.Execute(null);
+
         await Checkpoint("Build step", () =>
         {
             spec.CancelNewSpecCommand.Execute(null);
             App.GetService<BuildStepViewModel>().PrepareFromSpec();
             coordinator.GoTo(FlowStep.Implement);
-        }, () => Expect<BuildStepView>("the Build page"));
+        }, () =>
+        {
+            Expect<BuildStepView>("the Build page");
+            // specs/ease-of-use T8, T9 (R4.1, R4.2): the requirements aren't approved, so Build
+            // waits on them and its primary goes straight there.
+            var build = App.GetService<BuildStepViewModel>();
+            Expect(build.FlowPrimaryLabel == "Open the requirements →", $"footer 'Open the requirements →', got '{build.FlowPrimaryLabel}'");
+            Expect(coordinator.BuildWaitingReason == SpecGate.ApproveRequirementsFirst, $"Build waiting on the requirements, got '{coordinator.BuildWaitingReason}'");
+            Expect(build.FlowHelp == SpecGate.ApproveRequirementsFirst, $"help names the requirements, got '{build.FlowHelp}'");
+        });
 
-        await Checkpoint("Test step", () => coordinator.GoTo(FlowStep.Test), () => Expect<TestView>("the Test page"));
+        // specs/ease-of-use T20 (R6.1): while the agent runs, one line says what it's doing; the raw
+        // output is behind Show output. Driven by setting the run state directly (no real agent).
+        var buildStep = App.GetService<BuildStepViewModel>();
+        var phaseBefore = buildStep.Phase;
+        await Checkpoint("Build step, agent running", () =>
+        {
+            buildStep.Phase = BuildPhase.Running;
+            buildStep.Prompt.IsRunning = true;
+            var folder = buildStep.Prompt.WorkingDirectoryPath;
+            buildStep.Prompt.ToolActivityLog.Add($"Reading `{folder}/README.md`");
+            buildStep.Prompt.ToolActivityLog.Add($"Editing `{folder}/src/a.cs`");
+            buildStep.Prompt.ToolActivityLog.Add($"Editing `{folder}/src/b.cs`");
+        }, () =>
+        {
+            var status = session.Shell.FindDescendant<AgentRunStatusControl>("RunStatus");
+            Expect(status is { IsEffectivelyVisible: true }, "the run status on the Build step");
+            var activity = status?.FindDescendant<TextBlock>("Activity");
+            Expect(activity is { IsEffectivelyVisible: true, Text: "Editing 2 files" }, $"activity 'Editing 2 files', got '{activity?.Text}'");
+            Expect(status?.FindDescendant<TextBox>("Output") is { IsVisible: false }, "the raw output hidden");
+        });
+        buildStep.Prompt.IsRunning = false;
+        buildStep.Prompt.ToolActivityLog.Clear();
+        buildStep.Phase = phaseBefore;
+
+        // specs/ease-of-use T19 (R5.2, R5.3): the test project is just a README, so the step says it
+        // doesn't recognize it, offers Skip checks, and shows no run strip.
+        await Checkpoint("Test step", () => coordinator.GoTo(FlowStep.Test), () =>
+        {
+            Expect<TestView>("the Test page");
+            var test = App.GetService<TestViewModel>();
+            Expect(test.FlowPrimaryLabel == "Skip checks →", $"footer 'Skip checks →', got '{test.FlowPrimaryLabel}'");
+            Expect(shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == TestViewModel.UnrecognizedText),
+                "the unrecognized-project text");
+        });
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));
 
-        await Checkpoint("Tools flyout", () =>
+        // specs/passenger-style-shell R5.2: the Flow tool window lists the five steps.
+        await Checkpoint("Flow tool window", () => App.GetService<WorkbenchLayoutViewModel>().Open(ToolWindowCatalog.Flow), () =>
         {
-            var tools = shell.FindDescendant<Button>("ToolsButton")!;
-            tools.Flyout!.ShowAt(tools);
-        }, () => Expect(shell.FindDescendant<Button>("ToolsButton")!.Flyout!.IsOpen, "the Tools menu open"));
+            var flow = shell.GetVisualDescendants().OfType<FlowToolWindow>().FirstOrDefault();
+            Expect(flow is { IsEffectivelyVisible: true }, "the Flow tool window");
+            var steps = App.GetService<FlowTreeViewModel>().Nodes.Count;
+            Expect(steps == 5, $"five steps in the Flow tree, got {steps}");
+        });
 
-        shell.FindDescendant<Button>("ToolsButton")!.Flyout!.Hide();
+        // specs/ease-of-use T22 (R7.1-R7.3): Basic sections first, Advanced closed; a search
+        // filters sections and opens Advanced when the match is in there.
+        // SettingsViewModel is transient: drive the page's own instance.
+        SettingsViewModel Settings() => session.Shell.GetVisualDescendants().OfType<SettingsView>().First().ViewModel;
+        await Checkpoint("Settings, basic first", () => App.GetService<INavigationService>().NavigateTo(typeof(SettingsViewModel).FullName!), () =>
+        {
+            var view = session.Shell.GetVisualDescendants().OfType<SettingsView>().FirstOrDefault();
+            Expect(view is { IsEffectivelyVisible: true }, "the Settings page");
+            Expect(view?.FindDescendant<StackPanel>("AgentSection") is { IsEffectivelyVisible: true }, "the Agent section shown");
+            Expect(view?.FindDescendant<Expander>("Advanced") is { IsExpanded: false }, "Advanced closed");
+        });
+        // The page is taller than the window: it must scroll down to the code review options.
+        await Checkpoint("Settings, scrolled to the end", () =>
+            session.Shell.GetVisualDescendants().OfType<SettingsView>().First().FindDescendant<ScrollViewer>("PageScroller")?.ScrollToEnd(), () =>
+        {
+            var scroller = session.Shell.GetVisualDescendants().OfType<SettingsView>().First().FindDescendant<ScrollViewer>("PageScroller");
+            Expect(scroller is { Offset.Y: > 0 }, "the Settings page scrolled");
+        });
+        await Checkpoint("Settings, search", () =>
+        {
+            session.Shell.GetVisualDescendants().OfType<SettingsView>().First().FindDescendant<ScrollViewer>("PageScroller")?.ScrollToHome();
+            Settings().SearchText = "api key";
+        }, () =>
+        {
+            var view = session.Shell.GetVisualDescendants().OfType<SettingsView>().First();
+            Expect(view.FindDescendant<Expander>("Advanced") is { IsExpanded: true }, "Advanced opened for the match");
+            Expect(view.FindDescendant<StackPanel>("AnthropicApiSection") is { IsVisible: true }, "the Anthropic API section shown");
+            Expect(view.FindDescendant<StackPanel>("ThemeSection") is { IsVisible: false }, "the Theme section hidden");
+            Expect(view.FindDescendant<StackPanel>("HeadroomSection") is { IsVisible: false }, "the Headroom section hidden");
+        });
+        await Checkpoint("Settings, search cleared", () => Settings().SearchText = string.Empty, () =>
+        {
+            var view = session.Shell.GetVisualDescendants().OfType<SettingsView>().First();
+            Expect(view.FindDescendant<Expander>("Advanced") is { IsExpanded: false }, "Advanced back to closed");
+            Expect(view.FindDescendant<StackPanel>("ThemeSection") is { IsVisible: true }, "every section back");
+        });
+
+        // specs/passenger-style-shell T17: the whole shell, every step, both themes, every width.
+        // Last in the walk, because it leaves the window resized.
+        await SweepWorkbenchAsync();
+
         Assert.True(_failures.Count == 0, string.Join(Environment.NewLine, _failures));
     });
+
+    private static ReadinessViewModel ReadyCard(ReadinessResult agent) => new(
+        App.GetService<IFlowCoordinator>(),
+        [
+            new StubProbe(ReadinessCheckKind.Agent, agent),
+            new StubProbe(ReadinessCheckKind.SignedIn, new(ReadinessState.Ok, "Signed in (claude.ai)")),
+            new StubProbe(ReadinessCheckKind.Git, new(ReadinessState.Warning, "Not a git repository yet")),
+            new StubProbe(ReadinessCheckKind.Checks, new(ReadinessState.Ok, "Will run dotnet build · dotnet test (detected)")),
+        ],
+        App.GetService<ILocalSettingsService>(),
+        App.GetService<ISecureStorageService>(),
+        App.GetService<IFilePickerService>(),
+        App.GetService<IGitService>(),
+        App.GetService<INavigationService>());
+
+    private sealed class StubProbe(ReadinessCheckKind kind, ReadinessResult result) : IReadinessProbe
+    {
+        public ReadinessCheckKind Kind => kind;
+
+        public Task<ReadinessResult> CheckAsync(ReadinessContext context, CancellationToken cancellationToken) => Task.FromResult(result);
+    }
+
+    private static List<Button> PlanningButtons(Control shell) => shell.GetVisualDescendants().OfType<Button>()
+        .Where(b => b.Classes.Contains("planning-option") && b.IsEffectivelyVisible).ToList();
 
     private async Task Checkpoint(string name, Action act, Action check)
     {
@@ -100,6 +367,7 @@ public class FlowPagesRenderTests(FlowRenderSession session)
 
         _checkpoint = name;
         check();
+        session.SaveScreenshot(name);
     }
 
     private string _checkpoint = "";

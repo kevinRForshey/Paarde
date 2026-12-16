@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
+using Paarde.Core.Services;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Models;
@@ -77,6 +78,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     [ObservableProperty]
     private bool flowPrimaryIsNavigationOnly;
 
+    // specs/ease-of-use R8.1: Ctrl+Enter may run it (navigate, draft, run the agent, run checks).
+    [ObservableProperty]
+    private bool flowPrimaryIsKeyboardSafe;
+
     [ObservableProperty]
     private string? flowStatus;
 
@@ -100,6 +105,36 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
     [ObservableProperty]
     private string setupHint = string.Empty;
+
+    // specs/ease-of-use R5.3: nothing detected and nothing saved.
+    [ObservableProperty]
+    private bool isUnrecognized;
+
+    public const string UnrecognizedText = "Paarde doesn't recognize this kind of project. Type the commands you use, or leave both empty to skip checks.";
+
+    private bool SetupIsEmpty => string.IsNullOrWhiteSpace(SetupBuildCommand) && string.IsNullOrWhiteSpace(SetupTestCommand);
+
+    // The primary follows the fields: Skip checks → while both are empty.
+    partial void OnSetupBuildCommandChanged(string value) => UpdateSetupPrimary();
+
+    partial void OnSetupTestCommandChanged(string value) => UpdateSetupPrimary();
+
+    private void UpdateSetupPrimary()
+    {
+        if (!HasChecks && !IsRunning)
+        {
+            UpdatePrimary();
+        }
+    }
+
+    // R5.3: with nothing to run, carry on to Save; the timeline says nothing was tested.
+    [RelayCommand]
+    private void SkipChecks()
+    {
+        Timeline.Insert(0, $"Run {_coordinator.RunNumber} · nothing was tested (no checks set up)");
+        _coordinator.CompleteStep(FlowStep.Test);
+        _coordinator.GoTo(FlowStep.Git, FlowEntryReason.Next);
+    }
 
     [ObservableProperty]
     private bool showOtherOptions;
@@ -134,9 +169,16 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         IDialogService dialogService,
         INavigationService navigationService,
         IPromptResultStore results,
-        ILogger<TestViewModel>? logger = null)
+        ILogger<TestViewModel>? logger = null,
+        IFlowUndoService? undo = null)
     {
         _logger = logger ?? NullLogger<TestViewModel>.Instance;
+        _undo = undo;
+        if (undo is not null)
+        {
+            undo.Changed += (_, _) => UpdatePrimary();
+        }
+
         _coordinator = coordinator;
         _runner = runner;
         _settings = settings;
@@ -196,20 +238,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
     public async Task LoadChecksAsync()
     {
-        var checks = new List<FlowCheck>();
-        var build = await _settings.ReadSettingAsync<string>(BuildTestSettingsKeys.BuildCommand);
-        if (!string.IsNullOrWhiteSpace(build))
-        {
-            checks.Add(new FlowCheck("Build", build.Trim()));
-        }
-
-        var test = await _settings.ReadSettingAsync<string>(BuildTestSettingsKeys.TestCommand);
-        if (!string.IsNullOrWhiteSpace(test))
-        {
-            checks.Add(new FlowCheck("Tests", test.Trim()));
-        }
-
-        checks.AddRange(ParseAdditionalChecks(await _settings.ReadSettingAsync<string>(FlowSettingsKeys.AdditionalChecks)));
+        var checks = await FlowCheckSettings.LoadAsync(_settings);
 
         // Keep the rows (and their results) when the configured checks haven't changed.
         if (!Checks.Select(c => c.Check).SequenceEqual(checks))
@@ -239,26 +268,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
     }
 
-    // "Name: command" or just "command", one per line; blank lines and # comments are skipped.
-    public static IReadOnlyList<FlowCheck> ParseAdditionalChecks(string? text)
-    {
-        var checks = new List<FlowCheck>();
-        foreach (var raw in (text ?? string.Empty).Split('\n'))
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith('#'))
-            {
-                continue;
-            }
-
-            var separator = line.IndexOf(": ", StringComparison.Ordinal);
-            checks.Add(separator > 0 && separator <= 40
-                ? new FlowCheck(line[..separator].Trim(), line[(separator + 2)..].Trim())
-                : new FlowCheck(line, line));
-        }
-
-        return checks;
-    }
+    public static IReadOnlyList<FlowCheck> ParseAdditionalChecks(string? text) => FlowCheckSettings.ParseAdditionalChecks(text);
 
     [RelayCommand(CanExecute = nameof(CanRunChecks))]
     private async Task RunChecksAsync()
@@ -268,7 +278,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             return;
         }
 
-        var timeoutSeconds = await _settings.ReadSettingAsync<int?>(FlowSettingsKeys.CheckTimeoutSeconds) ?? FlowSettingsKeys.DefaultCheckTimeoutSeconds;
+        var timeoutSeconds = (int)(await FlowCheckSettings.TimeoutAsync(_settings)).TotalSeconds;
         var keepGoing = await _settings.ReadSettingAsync<bool?>(FlowSettingsKeys.KeepGoingAfterFailure) ?? false;
 
         _runCancellation = new CancellationTokenSource();
@@ -296,7 +306,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
                 row.SetState(CheckState.Running);
 
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_runCancellation.Token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, timeoutSeconds)));
+                timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
                 try
                 {
                     var result = await _runner.RunAsync(row.Command, _coordinator.WorkingDirectoryPath, timeout.Token);
@@ -356,34 +366,31 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     private void FixAndReimplement()
     {
         var failures = Checks.Where(c => c.IsFailed).Select(c => (c.Name, c.Excerpt)).ToList();
-        var context = _spec.GetBuildContext();
-        var tasks = _spec.GetOpenTasks();
-        var prompt = failures.Count > 0
-            ? FlowPrompts.Fix(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, failures, tasks)
-            : FlowPrompts.Implement(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, tasks, context?.RequirementsText, context?.DesignText);
-        var title = failures.Count > 0
-            ? $"Fix {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}"
-            : "Build the remaining items";
-        var items = failures.Count > 0
-            ? failures.Select(f => $"{f.Name} failed: {FirstLine(f.Excerpt)}").ToList()
-            : tasks.Select(FlowPrompts.SummaryLine).ToList();
+        if (failures.Count == 0)
+        {
+            // Nothing to fix: the Build step loads the next open task (one task per run).
+            _promptLauncher.LoadLaunchRequest(FlowPrompts.NextTaskRequest(_coordinator.WorkingDirectoryPath));
+            Timeline.Insert(0, $"Round {_coordinator.RunNumber} · sent back to build");
+            _coordinator.StartNextRun(FlowEntryReason.Fix, "building the next task");
+            return;
+        }
+
+        var prompt = FlowPrompts.Fix(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, failures, _spec.GetOpenTasks());
+        var title = $"Fix {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}";
+        var items = failures.Select(f => $"{f.Name} failed: {FirstLine(f.Excerpt)}").ToList();
         _promptLauncher.LoadLaunchRequest(new PromptLaunchRequest(prompt, _coordinator.WorkingDirectoryPath, AutoRun: false, title, items));
         Timeline.Insert(0, $"Round {_coordinator.RunNumber} · sent back to fix");
-        _coordinator.StartNextRun(FlowEntryReason.Fix, failures.Count > 0
-            ? $"fixing {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}"
-            : "building the remaining items");
+        _coordinator.StartNextRun(FlowEntryReason.Fix, $"fixing {failures.Count} failed check{(failures.Count == 1 ? "" : "s")}");
     }
 
     [RelayCommand]
     private void NextRun()
     {
-        var context = _spec.GetBuildContext();
-        var open = _spec.GetOpenTasks();
-        var prompt = FlowPrompts.Implement(_spec.OpenSpecPath, _coordinator.WorkingDirectoryPath, open, context?.RequirementsText, context?.DesignText);
-        var title = $"Build the {open.Count} remaining item{(open.Count == 1 ? "" : "s")}";
-        _promptLauncher.LoadLaunchRequest(new PromptLaunchRequest(prompt, _coordinator.WorkingDirectoryPath, AutoRun: false, title, open.Select(FlowPrompts.SummaryLine).ToList()));
-        Timeline.Insert(0, $"Round {_coordinator.RunNumber} · continuing with the open items");
-        _coordinator.StartNextRun(FlowEntryReason.Next, $"building the {open.Count} remaining item{(open.Count == 1 ? "" : "s")}");
+        // One task per run: the Build step loads the next open task when it opens.
+        var next = _spec.GetOpenTasks().FirstOrDefault();
+        _promptLauncher.LoadLaunchRequest(FlowPrompts.NextTaskRequest(_coordinator.WorkingDirectoryPath));
+        Timeline.Insert(0, $"Round {_coordinator.RunNumber} · on to the next task");
+        _coordinator.StartNextRun(FlowEntryReason.Next, next is null ? "building the next task" : $"building {FlowPrompts.SummaryLine(next)}");
     }
 
     [RelayCommand]
@@ -398,7 +405,9 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     [RelayCommand]
     private async Task ContinueToGitAsync()
     {
-        if (Outcome != FlowOutcome.ContinueToGit)
+        // Saving after a passing task, with later tasks still open, is the normal one-task-per-run
+        // path, so only a failing (or unrun) result asks first.
+        if (Outcome is not (FlowOutcome.ContinueToGit or FlowOutcome.NextRun))
         {
             var confirmed = await _dialogService.ConfirmAsync(
                 "Flow_CommitAnywayTitle".Resolve(),
@@ -453,7 +462,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     private void LoadSuggestions()
     {
         Suggestions.Clear();
-        foreach (var suggestion in SuggestedChecks.Detect(_coordinator.WorkingDirectoryPath))
+        foreach (var suggestion in RunConfigurationDetector.DetectChecks(_coordinator.WorkingDirectoryPath))
         {
             Suggestions.Add(suggestion);
         }
@@ -464,9 +473,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             SetupTestCommand = first.TestCommand;
         }
 
+        IsUnrecognized = Suggestions.Count == 0 && SetupIsEmpty;
         SetupHint = Suggestions.Count > 0
             ? $"This looks like a {Suggestions[0].Label} project, so we filled in its usual commands. Change them if you need to."
-            : "Type the commands that build and test your project. Leave one empty to skip it.";
+            : IsUnrecognized ? UnrecognizedText : "Type the commands that build and test your project. Leave one empty to skip it.";
     }
 
     partial void OnHasChecksChanged(bool value) => OnPropertyChanged(nameof(ShowSetup));
@@ -564,6 +574,21 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         UpdatePrimary();
     }
 
+    private readonly IFlowUndoService? _undo;
+
+    // specs/ease-of-use R3.2: take the last apply back out, then rebuild that task.
+    [RelayCommand]
+    private async Task UndoLastApplyAsync()
+    {
+        if (_undo is null || await _undo.UndoAsync() is not { } outcome)
+        {
+            return;
+        }
+
+        _coordinator.GoTo(FlowStep.Implement, FlowEntryReason.Back);
+        FlowStatus = outcome.Message;
+    }
+
     private void UpdatePrimary()
     {
         FlowPrimaryPulse = false;
@@ -573,6 +598,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = "Checking…";
             FlowPrimaryCommand = null;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = false;
             FlowInstruction = "Checking that it works.";
             FlowHelp = ChecksSummary;
             FlowStatus = ChecksSummary;
@@ -581,13 +607,21 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
         if (!HasChecks)
         {
-            FlowPrimaryLabel = "Save and run checks";
-            FlowPrimaryCommand = SaveChecksCommand;
-            FlowPrimaryIsNavigationOnly = false;
+            var skip = SetupIsEmpty;
+            FlowPrimaryLabel = skip ? "Skip checks →" : "Save and run checks";
+            FlowPrimaryCommand = skip ? SkipChecksCommand : SaveChecksCommand;
+            FlowPrimaryIsNavigationOnly = skip;
+            FlowPrimaryIsKeyboardSafe = true;
             FlowInstruction = "How should we check your project?";
-            FlowHelp = "Tell Paarde how to build and test it. You only do this once per project.";
+            FlowHelp = skip
+                ? "Type the commands that build and test it, or skip checks and save your work."
+                : "Tell Paarde how to build and test it. You only do this once per project.";
             FlowStatus = FlowHelp;
-            OtherOptions.Add(new FlowOption("Skip testing and save my work", "Commit without running any checks.", ContinueToGitCommand));
+            if (!skip)
+            {
+                OtherOptions.Add(new FlowOption("Skip testing and save my work", "Commit without running any checks.", ContinueToGitCommand));
+            }
+
             return;
         }
 
@@ -596,6 +630,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = "Run checks";
             FlowPrimaryCommand = RunChecksCommand;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = true;
             FlowInstruction = "Check that it works.";
             FlowHelp = $"Runs {Checks.Count} check{(Checks.Count == 1 ? "" : "s")}: {string.Join(", ", Checks.Select(c => c.Name))}.";
             FlowStatus = ChecksSummary;
@@ -611,6 +646,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
             FlowPrimaryLabel = confirmed > 0 ? Claims.MarkDoneLabel : "Leave them open";
             FlowPrimaryCommand = confirmed > 0 ? Claims.MarkDoneCommand : Claims.DismissCommand;
             FlowPrimaryIsNavigationOnly = false;
+            FlowPrimaryIsKeyboardSafe = false;
             FlowInstruction = failed > 0
                 ? $"{failed} check{(failed == 1 ? "" : "s")} failed. The agent says it finished {Claims.Claims.Count} task{(Claims.Claims.Count == 1 ? "" : "s")}."
                 : $"The agent says it finished {Claims.Claims.Count} task{(Claims.Claims.Count == 1 ? "" : "s")}.";
@@ -627,6 +663,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
 
         FlowPrimaryIsNavigationOnly = true;
+        FlowPrimaryIsKeyboardSafe = true;
         FlowPrimaryPulse = true;
         FlowStatus = OutcomeReason;
         var open = OpenItems.Count;
@@ -639,10 +676,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
                 FlowHelp = "Save your work with a commit.";
                 break;
             case FlowOutcome.NextRun:
-                FlowPrimaryLabel = "Build what's left →";
+                FlowPrimaryLabel = "Build the next task →";
                 FlowPrimaryCommand = NextRunCommand;
-                FlowInstruction = $"The checks passed, but {open} item{(open == 1 ? " is" : "s are")} still open.";
-                FlowHelp = "Send the open items back to the agent, or save what you have.";
+                FlowInstruction = $"The checks passed. {open} task{(open == 1 ? " is" : "s are")} still open.";
+                FlowHelp = "Build the next task, or save this one with a commit first (Other options).";
                 break;
             case FlowOutcome.FixAndReimplement:
                 FlowPrimaryLabel = "Fix it →";
@@ -665,7 +702,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
         if (Outcome != FlowOutcome.NextRun && open > 0 && failed == 0)
         {
-            OtherOptions.Add(new FlowOption("Build what's left", "Send the open spec items back to the agent.", NextRunCommand));
+            OtherOptions.Add(new FlowOption("Build the next task", "Send the next open task to the agent.", NextRunCommand));
         }
 
         if (Outcome != FlowOutcome.ReworkSpec)
@@ -674,152 +711,18 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         }
 
         OtherOptions.Add(new FlowOption("Run the checks again", "Run every check again.", RunChecksCommand));
-        if (Outcome != FlowOutcome.ContinueToGit)
+        if (Outcome == FlowOutcome.NextRun)
+        {
+            OtherOptions.Insert(0, new FlowOption("Save this task →", "Review and commit what's done so far, then build the next task.", ContinueToGitCommand));
+        }
+        else if (Outcome != FlowOutcome.ContinueToGit)
         {
             OtherOptions.Add(new FlowOption("Save my work anyway", "Commit even though it isn't finished.", ContinueToGitCommand));
         }
-    }
-}
 
-// One choice under the Test step's "Other options".
-public sealed record FlowOption(string Label, string Description, ICommand Command);
-
-// Build/test commands Paarde suggests for a project it recognizes.
-public sealed record SuggestedChecks(string Label, string BuildCommand, string TestCommand)
-{
-    public string Display => string.Join("  ·  ", new[] { BuildCommand, TestCommand }.Where(c => c.Length > 0));
-
-    public static IReadOnlyList<SuggestedChecks> Detect(string? folder)
-    {
-        var found = new List<SuggestedChecks>();
-        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        if (_undo?.HasBatch == true)
         {
-            return found;
+            OtherOptions.Add(new FlowOption("Undo the last apply", "Put the files back as they were and untick the task.", UndoLastApplyCommand));
         }
-
-        bool Has(string pattern) => Directory.EnumerateFiles(folder, pattern, SearchOption.TopDirectoryOnly).Any();
-        bool HasDeep(string pattern)
-        {
-            try
-            {
-                return Directory.EnumerateFiles(folder, pattern, new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true }).Any();
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-        }
-
-        if (Has("*.sln") || Has("*.slnx") || HasDeep("*.csproj"))
-        {
-            found.Add(new SuggestedChecks(".NET", "dotnet build", "dotnet test"));
-        }
-
-        if (Has("package.json"))
-        {
-            found.Add(new SuggestedChecks("Node", "npm run build --if-present", "npm test"));
-        }
-
-        if (Has("Cargo.toml"))
-        {
-            found.Add(new SuggestedChecks("Rust", "cargo build", "cargo test"));
-        }
-
-        if (Has("go.mod"))
-        {
-            found.Add(new SuggestedChecks("Go", "go build ./...", "go test ./..."));
-        }
-
-        if (Has("pyproject.toml") || Has("setup.py") || Has("requirements.txt"))
-        {
-            found.Add(new SuggestedChecks("Python", string.Empty, "pytest"));
-        }
-
-        if (Has("pom.xml"))
-        {
-            found.Add(new SuggestedChecks("Maven", "mvn -q compile", "mvn -q test"));
-        }
-
-        if (Has("build.gradle") || Has("build.gradle.kts"))
-        {
-            found.Add(new SuggestedChecks("Gradle", "./gradlew build -x test", "./gradlew test"));
-        }
-
-        return found;
-    }
-}
-
-public sealed partial class CheckRowViewModel(FlowCheck check) : ObservableObject
-{
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateText), nameof(Glyph), nameof(IsFailed), nameof(IsPassed), nameof(IsActive))]
-    private CheckState state = CheckState.Pending;
-
-    [ObservableProperty]
-    private string durationText = string.Empty;
-
-    [ObservableProperty]
-    private string output = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasExcerpt))]
-    private string excerpt = string.Empty;
-
-    [ObservableProperty]
-    private bool isExpanded;
-
-    public FlowCheck Check { get; } = check;
-
-    public string Name => Check.Name;
-
-    public string Command => Check.Command;
-
-    public bool IsFailed => State is CheckState.Failed or CheckState.TimedOut or CheckState.Cancelled;
-
-    public bool IsPassed => State == CheckState.Passed;
-
-    public bool IsActive => State == CheckState.Running;
-
-    public bool HasExcerpt => Excerpt.Length > 0;
-
-    public string Glyph => State switch
-    {
-        CheckState.Passed => "✓",
-        CheckState.Failed or CheckState.TimedOut => "✗",
-        CheckState.Cancelled => "⊘",
-        CheckState.Running => "…",
-        CheckState.Skipped => "–",
-        _ => "○",
-    };
-
-    public string StateText => State switch
-    {
-        CheckState.TimedOut => "Timed out",
-        _ => State.ToString(),
-    };
-
-    public void Reset()
-    {
-        State = CheckState.Pending;
-        DurationText = string.Empty;
-        Output = string.Empty;
-        Excerpt = string.Empty;
-        IsExpanded = false;
-    }
-
-    public void SetState(CheckState newState) => State = newState;
-
-    public void SetResult(CommandResult result)
-    {
-        Output = string.Join('\n', new[] { result.StandardOutput, result.StandardError }.Where(s => !string.IsNullOrEmpty(s)));
-        DurationText = result.Duration.TotalSeconds < 1 ? "<1s" : $"{result.Duration.TotalSeconds:F1}s";
-        State = result.Succeeded ? CheckState.Passed : CheckState.Failed;
-        Excerpt = result.Succeeded ? string.Empty : FailureExcerpt.Build(result.StandardOutput, result.StandardError);
-        if (Excerpt.Length == 0 && !result.Succeeded)
-        {
-            Excerpt = $"Exited with code {result.ExitCode} and no output.";
-        }
-
-        IsExpanded = !result.Succeeded;
     }
 }

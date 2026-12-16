@@ -35,6 +35,25 @@ public class PromptResultStoreTests
         Assert.Contains(nameof(PromptResultStore.WorkingDirectoryPath), raisedProperties);
     }
 
+    // TutorialViewModel reloads its files when Tutorial changes, so they must be in place by then.
+    [Fact]
+    public void SetResult_ChangesTutorialAfterTheFiles()
+    {
+        var store = new PromptResultStore();
+        var filesWhenTutorialChanged = -1;
+        store.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PromptResultStore.Tutorial))
+            {
+                filesWhenTutorialChanged = store.Files.Count;
+            }
+        };
+
+        store.SetResult("tutorial", [new ProposedFileChangeViewModel("a.cs", "x"), new ProposedFileChangeViewModel("b.cs", "y")], "/dir");
+
+        Assert.Equal(2, filesWhenTutorialChanged);
+    }
+
     [Fact]
     public void SetResult_RaisesCollectionChangedOnFiles()
     {

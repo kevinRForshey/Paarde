@@ -10,9 +10,12 @@ public sealed partial class RequirementIndex
     private readonly HashSet<string> _defined;
     private readonly HashSet<string> _known;
 
-    private RequirementIndex(IReadOnlyList<string> ids)
+    private readonly Dictionary<string, string> _texts;
+
+    private RequirementIndex(IReadOnlyList<string> ids, Dictionary<string, string>? texts = null)
     {
         Ids = ids;
+        _texts = texts ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         _defined = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
         _known = new HashSet<string>(ids.SelectMany(SelfAndAncestors), StringComparer.OrdinalIgnoreCase);
         Leaves = ids
@@ -31,6 +34,11 @@ public sealed partial class RequirementIndex
 
     public bool IsDefined(string id) => _defined.Contains(id);
 
+    // specs/enforced-code-review R3.11: the text on the line that defines an ID, without its
+    // Markdown ("**R2.3** The checkbox lives..." → "The checkbox lives..."). Empty when the line is
+    // only the ID.
+    public string TextOf(string id) => _texts.TryGetValue(id, out var text) ? text : string.Empty;
+
     // Defined, or the parent of something defined (R2 when only R2.1 has its own line).
     // Also known: a child of a defined requirement whose own items aren't labelled (### R2 with a
     // numbered list below it, cited as R2.2).
@@ -39,6 +47,7 @@ public sealed partial class RequirementIndex
     public static RequirementIndex Parse(string requirementsMarkdown)
     {
         var ids = new List<string>();
+        var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? fence = null;
 
@@ -69,11 +78,20 @@ public sealed partial class RequirementIndex
             var match = DefinitionPattern().Match(line);
             if (match.Success && seen.Add(Normalize(match.Groups["id"].Value)))
             {
-                ids.Add(Normalize(match.Groups["id"].Value));
+                var id = Normalize(match.Groups["id"].Value);
+                ids.Add(id);
+                texts[id] = CleanText(line[(match.Index + match.Length)..]);
             }
         }
 
-        return new RequirementIndex(ids);
+        return new RequirementIndex(ids, texts);
+    }
+
+    private static string CleanText(string rest)
+    {
+        var text = rest.Replace("**", string.Empty, StringComparison.Ordinal).Trim();
+        text = text.TrimStart('—', '–', '-', ':', '.', ')', '_', ' ').Trim();
+        return text.TrimEnd('_').Trim();
     }
 
     // R5.4: R2.1's parent is R2. AC- and NFR- IDs have no parent.

@@ -54,6 +54,26 @@ public class CommandPaletteViewModelTests
         Assert.Equal(10, sut.Results.Count);
     }
 
+    // specs/passenger-style-shell R5.6: Help moved from the removed Tools menu into the palette, and
+    // running it goes to the Project step, where the How Paarde works card shows.
+    [Fact]
+    public void Help_IsListed_AndGoesToTheProjectStep()
+    {
+        var workingDirectory = new FakeWorkingDirectoryContext();
+        workingDirectory.SetCurrent("/repo");
+        var coordinator = new FlowCoordinator(new FakeNavigationService(), workingDirectory, new FakeLocalSettingsService(), new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
+        var guide = new Paarde.Presentation.ViewModels.Flow.FlowGuideViewModel(coordinator, _navigationService);
+        coordinator.GoTo(Paarde.Core.Flow.FlowStep.Spec);
+        Assert.Equal(Paarde.Core.Flow.FlowStep.Spec, coordinator.CurrentStep);
+        var sut = new CommandPaletteViewModel(_runPanelViewModel, _specTodoViewModel, _navigationService, guide);
+
+        sut.OpenCommand.Execute(null);
+        var help = Assert.Single(sut.Results, c => c.Name == "Help: How Paarde works");
+        help.Execute();
+
+        Assert.Equal(Paarde.Core.Flow.FlowStep.Folder, coordinator.CurrentStep);
+    }
+
     // specs/spec-todo R1.2: shown but disabled while there's nothing to save or reload.
     [Fact]
     public void SpecTodoSaveAndReload_NoSpecOpen_AreListedButDisabled()

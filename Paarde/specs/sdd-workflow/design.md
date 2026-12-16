@@ -243,12 +243,21 @@ document): the `SpecFolder`, the `GateResult` from `spec.json`, the open tasks a
 `GetOpenTasks()` falls back to ID-less titles when there is no context.
 
 `BuildStepViewModel.PrepareFromSpec()`:
-- `Tasks` holds the open `BuildTask`s. The card titled "Build N tasks from {name}" lists each as
+- One task per run (2026-12-10): `Tasks` holds only the first open `BuildTask`, titled
+  "Build T3: {title}" (`FlowPrompts.TaskTitle`), with "N more tasks after this one." below. It shows
   ID, title and requirement chips (`T3 Add item command · R1.1` in plain-text summaries).
-- The prompt (`FlowPrompts.Implement`) lists `- [T3] Add item command (covers R1.1)`, includes the
-  requirements and design contents within `SpecPrompts` cap (or tells the agent to read them from
-  the folder), and, when any task has an ID, ends with: "When you finish a task completely,
-  include its ID in `completedTasks`." `FlowPrompts.Fix` lists the still-open tasks the same way.
+- The prompt (`FlowPrompts.Implement`) asks for that task only (`- [T3] Add item command (covers
+  R1.1)`), lists the rest under "Later tasks (for context only, don't build these now)", includes
+  the requirements and design within the `SpecPrompts` cap (or points at the folder), and asks for
+  the task's ID in `completedTasks`. `FlowPrompts.Fix` only fixes the failed checks and lists the
+  open tasks for context.
+- Applying the changes ticks the task in `tasks.md` (`MarkTasksDoneAsync`). The Applied card then
+  offers **Build the next task: T4 …** (a new round, `StartNextRun`) beside **Test it →**. Test's
+  NextRun primary is **Build the next task →**, with **Save this task →** under Other options (no
+  confirmation, since the checks passed). After a commit with tasks still open, the Save step's
+  primary is **Build the next task →**; **Finish this spec for now** stops early. Test and Save
+  start the round with an empty request (`FlowPrompts.NextTaskRequest`), so Build loads the next
+  task itself.
 - When the gate says `!CanBuild`, `BlockedReason` is set, the card reads "Nothing to build yet"
   with a warning InfoBar, and the primary becomes **← Back to Spec** (`BackToSpecCommand`).
 

@@ -5,6 +5,8 @@ using Paarde.Core.SpecTodo;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Services;
 
+using Paarde.Presentation.ViewModels.Review;
+
 namespace Paarde.Presentation.ViewModels.Flow;
 
 // specs/sdd-workflow T9, T11: the spec open in the Spec step. Holds its spec.json status and gate
@@ -49,7 +51,7 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
             phase.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName is nameof(SpecPhaseViewModel.IsEditing) or nameof(SpecPhaseViewModel.ProposedText)
-                    or nameof(SpecPhaseViewModel.DraftError))
+                    or nameof(SpecPhaseViewModel.DraftError) or nameof(SpecPhaseViewModel.ApprovalCheck))
                 {
                     Changed?.Invoke(this, EventArgs.Empty);
                 }
@@ -71,6 +73,9 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
     public event EventHandler? Changed;
 
     public SpecFolder Spec { get; }
+
+    // specs/ease-of-use R9.6: opens the task list in the checklist editor (the Spec step sets it).
+    public System.Windows.Input.ICommand? OpenTaskEditor { get; init; }
 
     public SpecStatus Status { get; private set; } = new();
 
@@ -100,6 +105,10 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
     }
 
     public SpecPhaseViewModel this[SpecPhase phase] => Phases[(int)phase];
+
+    // specs/enforced-code-review R4.2: asks a question before Approve when code review is enforced.
+    // Null when there's no review (tests, hosts without it).
+    public SpecApprovalChecks? ApprovalChecks { get; init; }
 
     // Runs drafts and revisions; null where there's no agent (then only Write it myself is offered).
     public SpecDraftRunner? Drafter { get; init; }
@@ -289,6 +298,11 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
             return false;
         }
 
+        if (NeedsApprovalQuestion(phase, path, text))
+        {
+            return false;
+        }
+
         var title = SpecPhaseViewModel.PhaseTitle(phase);
         var changedUpstream = Gate.Phases.Where(p => p.Phase < phase && p.Status == PhaseStatus.Changed).ToList();
         if (changedUpstream.Count > 0)
@@ -325,6 +339,43 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
         }
 
         Reload();
+        return true;
+    }
+
+    // specs/enforced-code-review R4.2, R4.3: shows the phase's quiz in place of Approve until it's
+    // passed for this content. specs/clean-flow-ui R4.4: a pass brings Approve back; the user approves.
+    private bool NeedsApprovalQuestion(SpecPhase phase, string path, string text)
+    {
+        var vm = this[phase];
+        if (ApprovalChecks is not { } checks || !checks.IsRequired(path, phase, text))
+        {
+            vm.ApprovalCheck = null;
+            return false;
+        }
+
+        if (vm.ApprovalCheck?.ContentHash == SpecApprovalChecks.HashOf(phase, text))
+        {
+            vm.ApprovalCheck.FocusCommand.Execute(null);
+            return true;
+        }
+
+        var project = ProjectFolder ?? Path.GetDirectoryName(path)!;
+        var relative = Path.GetRelativePath(project, path).Replace('\\', '/');
+        var check = new SpecApprovalCheckViewModel(checks, phase, path, relative, text, project, () =>
+        {
+            vm.NotifyApprovalCheckPassed();
+            Changed?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        });
+        check.Quiz.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ReviewQuizViewModel.IsLoading) or nameof(ReviewQuizViewModel.Length) or nameof(ReviewQuizViewModel.IsBlocked))
+            {
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+        };
+        vm.ApprovalCheck = check;
+        _ = check.Quiz.LoadAsync();
         return true;
     }
 

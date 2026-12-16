@@ -7,7 +7,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:helpers="using:Paarde.WinUI.Helpers"
-    xmlns:views="using:Paarde.WinUI.Views">
+    xmlns:views="using:Paarde.WinUI.Views"
+    xmlns:rv="using:Paarde.WinUI.Views.Review">
 
     <Page.Resources>
         <Style x:Key="FlowCardStyle" TargetType="Border">
@@ -22,11 +23,17 @@
     <Grid Margin="24,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- specs/enforced-code-review R8.6: a project review policy that couldn't be read. -->
+        <InfoBar Grid.Row="0" Severity="Warning" IsClosable="False" Title="Project review policy problem"
+                 Message="{x:Bind ViewModel.CodeReview.PolicyProblem, Mode=OneWay}"
+                 IsOpen="{x:Bind helpers:BindingFunctions.IsNotEmpty(ViewModel.CodeReview.PolicyProblem), Mode=OneWay, FallbackValue=False}" />
+
         <!-- Ready: the request summary. -->
-        <Border Grid.Row="0" Style="{StaticResource FlowCardStyle}" MaxWidth="860"
+        <Border Grid.Row="1" Style="{StaticResource FlowCardStyle}" MaxWidth="860"
                 Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsReady), Mode=OneWay}">
             <StackPanel Spacing="10">
                 <TextBlock Text="{x:Bind ViewModel.SummaryTitle, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -44,6 +51,7 @@
                 <Button Content="Edit request" Command="{x:Bind ViewModel.EditRequestCommand}" HorizontalAlignment="Left"
                         Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.HasSummary), Mode=OneWay}" />
                 <TextBox Text="{x:Bind ViewModel.Prompt.PromptText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Request"
                          Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsEditingRequest), Mode=OneWay}"
                          AcceptsReturn="True"
                          TextWrapping="Wrap"
@@ -55,7 +63,7 @@
         </Border>
 
         <!-- Applied. -->
-        <Border Grid.Row="0" Style="{StaticResource FlowCardStyle}" MaxWidth="860"
+        <Border Grid.Row="1" Style="{StaticResource FlowCardStyle}" MaxWidth="860"
                 Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsApplied), Mode=OneWay}">
             <StackPanel Spacing="8" HorizontalAlignment="Center">
                 <TextBlock Text="✓" FontSize="40" HorizontalAlignment="Center" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
@@ -65,7 +73,7 @@
         </Border>
 
         <!-- Running / NoChanges: what the agent is saying. -->
-        <Border Grid.Row="1" Style="{StaticResource FlowCardStyle}"
+        <Border Grid.Row="2" Style="{StaticResource FlowCardStyle}"
                 Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowOutput), Mode=OneWay}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -98,10 +106,30 @@
             </Grid>
         </Border>
 
-        <!-- Review: the proposed changes (Apply is the footer's big button). -->
-        <views:ReviewPanelControl Grid.Row="1"
-                                  DataContext="{x:Bind ViewModel.Review}"
-                                  ShowApplyButton="False"
-                                  Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsReview), Mode=OneWay}" />
+        <!-- Review: the proposed changes (Apply is the footer's big button). specs/enforced-code-review
+             W2: the code review sits beside the changes, or above them when the page is narrow
+             (ApplyWidth in code-behind). -->
+        <Grid x:Name="ChangesGrid" Grid.Row="2"
+              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.IsReview), Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <rv:CodeReviewView x:Name="CodeReviewHost"
+                               Grid.RowSpan="2"
+                               Width="360"
+                               Margin="0,0,12,0"
+                               DataContext="{x:Bind ViewModel.CodeReview}"
+                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.ShowCodeReview), Mode=OneWay}" />
+            <views:ReviewPanelControl x:Name="ChangesHost"
+                                      Grid.Column="1"
+                                      Grid.RowSpan="2"
+                                      DataContext="{x:Bind ViewModel.Review}"
+                                      ShowApplyButton="False" />
+        </Grid>
     </Grid>
 </Page>

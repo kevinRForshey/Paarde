@@ -1,0 +1,57 @@
+<!-- specs/passenger-style-shell R7: the status bar - where you are on the left, the latest run
+     message in the middle, and project facts on the right. Each fact opens the window that holds
+     its detail. The Problems window's badge description doubles as the problems count here. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paarde.Avalonia.ViewModels"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             xmlns:icons="using:Paarde.Presentation.Icons"
+             xmlns:conv="using:Avalonia.Data.Converters"
+             x:Class="Paarde.Avalonia.Views.Workbench.StatusBar"
+             x:DataType="vm:ShellViewModel">
+    <Border Classes="status-bar">
+        <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0">
+            <!-- R7.1: project › current tab. -->
+            <StackPanel Grid.Column="0" Name="StatusStart" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                        AutomationProperties.Name="Location">
+                <TextBlock Text="{Binding Toolbar.ProjectName}" />
+                <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.ChevronRight}" />
+                <TextBlock Name="CurrentTabText" Text="{Binding Documents.Selected.Title}" />
+            </StackPanel>
+
+            <!-- R7.2 -->
+            <TextBlock Grid.Column="1" Margin="24,0" TextTrimming="CharacterEllipsis"
+                       Text="{Binding RunPanelViewModel.StatusMessage}" />
+
+            <!-- R7.3 -->
+            <StackPanel Grid.Column="2" Name="StatusEnd" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <!-- R7.5: the agent token indicator (usability-improvement) goes here. -->
+                <ContentControl Name="TokenIndicatorSlot" />
+                <Button Name="ProblemsButton" Classes="status-item" Click="OnProblemsClick"
+                        x:DataType="wb:ToolWindowViewModel"
+                        IsVisible="{Binding HasBadge, FallbackValue=False}"
+                        ToolTip.Tip="Open Problems" AutomationProperties.Name="{Binding BadgeDescription}">
+                    <TextBlock Text="{Binding BadgeDescription}" />
+                </Button>
+                <Button Classes="status-item" Click="OnChangesClick"
+                        IsVisible="{Binding StatusBarViewModel.GitBranchName, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="Open Changes">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.Branch}" />
+                        <TextBlock Text="{Binding StatusBarViewModel.GitBranchName}" />
+                        <TextBlock Text="{Binding StatusBarViewModel.DirtyFileCount, StringFormat='· {0} changed'}" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Margin="6,0" Text="{Binding StatusBarViewModel.LanguageServerStatus}"
+                           IsVisible="{Binding StatusBarViewModel.LanguageServerStatus, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                <Button Classes="status-item" Click="OnRunClick"
+                        IsVisible="{Binding StatusBarViewModel.RunConfigurationName, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}"
+                        ToolTip.Tip="Open Run">
+                    <TextBlock Text="{Binding StatusBarViewModel.RunConfigurationName}" />
+                </Button>
+                <TextBlock Margin="6,0" Text="{Binding StatusBarViewModel.CaretPositionText}"
+                           IsVisible="{Binding StatusBarViewModel.CaretPositionText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

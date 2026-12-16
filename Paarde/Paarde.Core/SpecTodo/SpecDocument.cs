@@ -257,10 +257,11 @@ public sealed class SpecDocument(SpecItem root, string lineSeparator, bool trail
 
     public IEnumerable<SpecItem> AllItems() => Root.Descendants();
 
+    // Kept for existing callers; the counting rule lives in SpecProgressCalculator.
     public (int Done, int Total) Progress()
     {
-        var checkable = AllItems().Where(i => i.HasOwnCheckbox).ToList();
-        return (checkable.Count(i => i.Checked == true), checkable.Count);
+        var progress = SpecProgressCalculator.Calculate(this);
+        return (progress.Done, progress.Total);
     }
 
     internal static SpecItem NewRoot() =>

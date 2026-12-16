@@ -1,0 +1,347 @@
+<!-- specs/passenger-style-shell §7: the workbench shell's control styles - toolbar buttons, strip
+     pills, tool window frames, centre and bottom tabs, tree rows and the status bar. Colours and
+     sizes come from Styles/Workbench.axaml's tokens only (R8.2). -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Paarde.Avalonia.Controls"
+        xmlns:icons="using:Paarde.Presentation.Icons"
+        xmlns:conv="using:Avalonia.Data.Converters">
+    <Styles.Resources>
+        <!-- R3.1: title, header slot, ⋮ and —, then the content. -->
+        <ControlTheme x:Key="{x:Type controls:ToolWindowFrame}" TargetType="controls:ToolWindowFrame">
+            <Setter Property="Background" Value="{DynamicResource ChromeBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ChromeForegroundBrush}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <DockPanel Background="{TemplateBinding Background}">
+                        <Grid DockPanel.Dock="Top"
+                              Height="{DynamicResource ToolWindowHeaderHeight}"
+                              Margin="12,0,4,0"
+                              ColumnDefinitions="Auto,*,Auto,Auto">
+                            <TextBlock Grid.Column="0"
+                                       Name="PART_Header"
+                                       Text="{TemplateBinding Header}"
+                                       FontWeight="SemiBold"
+                                       FontSize="{DynamicResource ChromeFontSize}"
+                                       Foreground="{DynamicResource PanelHeaderForegroundBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0"
+                                       IsVisible="{Binding $parent[controls:ToolWindowFrame].Header, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                            <ContentPresenter Grid.Column="1"
+                                              Content="{TemplateBinding HeaderContent}"
+                                              VerticalAlignment="Stretch" />
+                            <Button Grid.Column="2"
+                                    Name="PART_Options"
+                                    Classes="chrome-icon"
+                                    Flyout="{TemplateBinding OptionsMenu}"
+                                    IsVisible="{Binding $parent[controls:ToolWindowFrame].OptionsMenu, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    ToolTip.Tip="Options"
+                                    AutomationProperties.Name="Options">
+                                <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.More}" />
+                            </Button>
+                            <Button Grid.Column="3"
+                                    Name="PART_Hide"
+                                    Classes="chrome-icon"
+                                    Command="{TemplateBinding HideCommand}"
+                                    IsVisible="{Binding $parent[controls:ToolWindowFrame].HideCommand, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    ToolTip.Tip="Hide"
+                                    AutomationProperties.Name="{Binding $parent[controls:ToolWindowFrame].Header, StringFormat='Hide {0}'}">
+                                <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Minimize}" />
+                            </Button>
+                        </Grid>
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="Stretch"
+                                          VerticalContentAlignment="Stretch" />
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- R6.1: a centre tab or a bottom-panel tab. An accent underline marks the selected one,
+             not colour alone: the selected tab's text is also bold. -->
+        <ControlTheme x:Key="WorkbenchTabItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource TabForegroundBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontSize" Value="{DynamicResource ChromeFontSize}" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="MinHeight" Value="{DynamicResource TabHeight}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PART_Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent"
+                            BorderThickness="0,0,0,2"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource TabHoverBackgroundBrush}" />
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Foreground" Value="{DynamicResource TabSelectedForegroundBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style Selector="^:selected /template/ Border#PART_Root">
+                <Setter Property="BorderBrush" Value="{DynamicResource TabSelectedUnderlineBrush}" />
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_Root">
+                <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+            </Style>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <!-- A Material Symbols glyph at chrome size. -->
+    <Style Selector="TextBlock.glyph">
+        <Setter Property="FontFamily" Value="{StaticResource MaterialSymbolsFont}" />
+        <Setter Property="FontSize" Value="{DynamicResource ChromeIconSize}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.glyph.small">
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+
+    <!-- A small icon button on chrome (tool window header, tabs, status bar). -->
+    <Style Selector="Button.chrome-icon">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource ChromeSecondaryForegroundBrush}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Width" Value="26" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chrome-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource StripHoverBrush}" />
+    </Style>
+    <Style Selector="Button.chrome-icon.tab-close">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+    </Style>
+
+    <!-- R1.2: the coloured toolbar band and its buttons. -->
+    <Style Selector="Border.main-toolbar">
+        <Setter Property="Background" Value="{DynamicResource ToolbarBackgroundBrush}" />
+        <Setter Property="Height" Value="{DynamicResource ToolbarHeight}" />
+    </Style>
+    <Style Selector="Border.main-toolbar TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="FontSize" Value="{DynamicResource ChromeFontSize}" />
+    </Style>
+    <!-- The rule above out-ranks TextBlock.glyph, so toolbar glyphs need their size back. -->
+    <Style Selector="Border.main-toolbar TextBlock.glyph">
+        <Setter Property="FontSize" Value="{DynamicResource ChromeIconSize}" />
+    </Style>
+    <Style Selector="Border.main-toolbar TextBlock.glyph.small">
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="Button.toolbar">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="MinWidth" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.toolbar:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ToolbarHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.toolbar:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ToolbarPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.toolbar:disabled">
+        <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="Button.toolbar:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.toolbar TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+    </Style>
+
+    <!-- R1.3.1: the project badge. -->
+    <Style Selector="Border.project-badge">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="Border.project-badge > TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ProjectBadgeForegroundBrush}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- R5.1: the stepper on the toolbar. Markers keep the rail's shapes: filled for done and
+         current, outlined for not started, dashed-looking (muted) for waiting. -->
+    <Style Selector="Border.main-toolbar Button.flow-step">
+        <Setter Property="Opacity" Value="0.8" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="Height" Value="32" />
+    </Style>
+    <Style Selector="Border.main-toolbar Button.flow-step.current">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Border.main-toolbar Button.flow-step:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ToolbarHoverBrush}" />
+    </Style>
+    <Style Selector="Border.main-toolbar Border.flow-marker">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ToolbarForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.main-toolbar Border.flow-marker > TextBlock">
+        <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Border.main-toolbar Button.flow-step.current Border.flow-marker, Border.main-toolbar Button.flow-step.done Border.flow-marker">
+        <Setter Property="Background" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ToolbarForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.main-toolbar Button.flow-step.current Border.flow-marker > TextBlock, Border.main-toolbar Button.flow-step.done Border.flow-marker > TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.main-toolbar Border.flow-connector">
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Background" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="Border.main-toolbar Border.flow-loop">
+        <Setter Property="BorderBrush" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="Padding" Value="8,1" />
+    </Style>
+    <Style Selector="Border.main-toolbar ComboBox">
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="FontSize" Value="{DynamicResource ChromeFontSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- R2: the tool window strips and their pill buttons. -->
+    <Style Selector="Border.tool-strip">
+        <Setter Property="Background" Value="{DynamicResource ChromeBackgroundBrush}" />
+        <Setter Property="Width" Value="{DynamicResource StripWidth}" />
+    </Style>
+    <Style Selector="ToggleButton.strip">
+        <Setter Property="Width" Value="{DynamicResource StripButtonSize}" />
+        <Setter Property="Height" Value="{DynamicResource StripButtonSize}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0,2" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource StripIconBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.strip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource StripHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource StripIconBrush}" />
+    </Style>
+    <!-- R2.4: the open window's icon sits on a filled accent pill. -->
+    <Style Selector="ToggleButton.strip:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource StripPillBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource StripIconActiveBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.strip:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource StripPillBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource StripIconActiveBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.strip:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource StripPillBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource StripIconActiveBrush}" />
+    </Style>
+    <!-- R2.5: a count or dot in the icon's corner. Small and pushed out past the glyph's corner,
+         as in mockup.svg: at 14 px and 3 px out it covered most of an 18 px icon. -->
+    <Style Selector="Border.strip-badge">
+        <Setter Property="Background" Value="{DynamicResource BadgeBackgroundBrush}" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="MinWidth" Value="12" />
+        <Setter Property="Height" Value="12" />
+        <Setter Property="Padding" Value="2,0" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="0,-6,-8,0" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.strip-badge > TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource BadgeForegroundBrush}" />
+        <Setter Property="FontSize" Value="8" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Splitters between the sides and the centre: a 1 px line with a wider grab area. -->
+    <Style Selector="GridSplitter.workbench">
+        <Setter Property="Background" Value="{DynamicResource SeparatorBrush}" />
+        <Setter Property="MinWidth" Value="1" />
+        <Setter Property="MinHeight" Value="1" />
+    </Style>
+
+    <!-- R8.4: dense 28 px rows in the tool windows' trees. -->
+    <Style Selector="TreeView.dense TreeViewItem">
+        <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+        <Setter Property="FontSize" Value="{DynamicResource ChromeFontSize}" />
+    </Style>
+    <Style Selector="TreeView.dense TreeViewItem.blocked">
+        <Setter Property="Opacity" Value="0.55" />
+    </Style>
+
+    <!-- R7: the status bar. -->
+    <Style Selector="Border.status-bar">
+        <Setter Property="Background" Value="{DynamicResource StatusBarBackgroundBrush}" />
+        <Setter Property="Height" Value="{DynamicResource StatusBarHeight}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="Border.status-bar TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource StatusBarForegroundBrush}" />
+        <Setter Property="FontSize" Value="{DynamicResource StatusFontSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.status-item">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.status-item:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource StripHoverBrush}" />
+    </Style>
+
+    <!-- Pages reused inside a tool window lose their page margins (§7). -->
+    <Style Selector="UserControl.in-tool-window">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <!-- R5.4: the step tab's action bar. -->
+    <Style Selector="Border.action-bar">
+        <Setter Property="MinHeight" Value="{DynamicResource ActionBarHeight}" />
+        <Setter Property="Padding" Value="24,6" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="Background" Value="{DynamicResource CentreBackgroundBrush}" />
+    </Style>
+</Styles>

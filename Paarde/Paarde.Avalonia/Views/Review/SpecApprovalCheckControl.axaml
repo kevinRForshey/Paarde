@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:review="using:Paarde.Presentation.ViewModels.Review"
+             xmlns:rv="using:Paarde.Avalonia.Views.Review"
+             x:Class="Paarde.Avalonia.Views.Review.SpecApprovalCheckControl"
+             x:DataType="review:SpecApprovalCheckViewModel">
+
+    <!-- specs/enforced-code-review T20, specs/clean-flow-ui T17: the review card, a short quiz asked
+         before a spec phase is approved (R4.2–R4.4). -->
+    <Border Classes="card" Name="ReviewCard"
+            BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !IsPassed}"
+                       Text="Code review is on, so each spec document gets a short quiz before it's approved." />
+            <rv:ReviewQuizControl Name="Quiz" DataContext="{Binding Quiz}" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsPassed}"
+                       Text="Approve it with the button at the bottom of the page." />
+        </StackPanel>
+    </Border>
+</UserControl>

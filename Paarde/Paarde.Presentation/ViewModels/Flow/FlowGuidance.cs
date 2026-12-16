@@ -33,18 +33,40 @@ public static class FlowGuidance
     // R9.1: the How Paarde works card - the five steps, with the three spec phases under Spec.
     public static IReadOnlyList<HowItWorksLine> HowItWorks { get; } =
     [
-        new("1", "Project", "Open the folder the agent works in.", false),
-        new("2", "Spec", "Write down what to build, in three phases you approve:", false),
+        new("1", FlowNames.Project, "Open the folder the agent works in.", false),
+        new("2", FlowNames.Spec, "Write down what to build, in three phases you approve:", false),
         new("·", "Requirements", "what it must do and why.", true),
         new("·", "Design", "how it will be built.", true),
         new("·", "Tasks", "small steps, each tied to the requirements it covers.", true),
-        new("3", "Build", "The agent works through the open tasks and ticks them off.", false),
-        new("4", "Test", "Checks confirm it works. A failure loops back to Build.", false),
-        new("5", "Save", "Commit the result, then start the next spec.", false),
+        new("3", FlowNames.Build, "The agent works through the open tasks and ticks them off.", false),
+        new("4", FlowNames.Test, "Checks confirm it works. A failure loops back to Build.", false),
+        new("5", FlowNames.Save, "Commit the result, then start the next spec.", false),
+    ];
+
+    // specs/ease-of-use R8.4: the flow's keyboard shortcuts, listed under How Paarde works.
+    public static IReadOnlyList<HowItWorksLine> Shortcuts { get; } =
+    [
+        new("", "Ctrl+Enter", "Run the big button when it drafts, runs the agent, runs checks or moves on. Applying, approving and saving still need a click.", false),
+        new("", "Alt+1 … Alt+5", "Go to Project, Spec, Build, Test or Save.", false),
+        new("", "Ctrl+Alt+← / →", "Previous or next step.", false),
+        new("", "Ctrl+Shift+P", "Command palette.", false),
+        new("", "Ctrl+P", "Open a file by name.", false),
     ];
 
     // R9.4: the rail's line under Spec. "Design · 2/3" while the earlier phases are open,
     // "Tasks 3/8" (done of total) on the task list; null with no spec open.
+    // specs/ease-of-use R4.1, R4.3: why Build is waiting, for the rail. Null when it can run, or
+    // when every task is done (then there's nothing to wait for, just nothing left to build).
+    public static string? BuildWaitingReason(GateResult? gate) => gate switch
+    {
+        null => "Choose or start a spec first.",
+        { BlockingPhase: null } => null,
+        // The gate's own reason names the phase right before Tasks; the rail names the real blocker.
+        { BlockingPhase: SpecPhase.Requirements } => SpecGate.ApproveRequirementsFirst,
+        { BlockingPhase: SpecPhase.Design } => SpecGate.ApproveDesignFirst,
+        _ => gate.BuildBlockedReason,
+    };
+
     public static string? SpecRailText(SpecWorkspaceViewModel? workspace)
     {
         if (workspace is null)

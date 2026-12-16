@@ -11,6 +11,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // specs/passenger-style-shell §11: Avalonia can't extend the client area into the title bar
+        // on Linux, so there the system keeps its title bar and the main toolbar is the first row
+        // under it.
+        if (OperatingSystem.IsLinux())
+        {
+            ExtendClientAreaToDecorationsHint = false;
+        }
+
         Title = "AppDisplayName".Resolve();
     }
 

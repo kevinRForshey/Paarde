@@ -8,6 +8,7 @@ using Paarde.Core.Specs;
 using Paarde.Core.SpecTodo;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.ViewModels.Flow;
 
@@ -28,6 +29,18 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     public SpecPhase Phase { get; }
 
+    // specs/enforced-code-review R4.2: the question to answer before this phase can be approved.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasApprovalCheck), nameof(ShowApprove))]
+    private SpecApprovalCheckViewModel? approvalCheck;
+
+    public bool HasApprovalCheck => ApprovalCheck is not null;
+
+    // The Approve button, unless a quiz that isn't passed yet stands in its place.
+    public bool ShowApprove => CanApprove && ApprovalCheck is not { IsPassed: false };
+
+    internal void NotifyApprovalCheckPassed() => OnPropertyChanged(nameof(ShowApprove));
+
     public string Title => PhaseTitle(Phase);
 
     public string Purpose => FlowGuidance.PhasePurpose(Phase);
@@ -35,6 +48,9 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     public bool IsTasks => Phase == SpecPhase.Tasks;
 
     public bool IsDocumentPhase => !IsTasks;
+
+    // R9.6: the Tasks phase's ⋯ menu also opens the checklist editor.
+    public System.Windows.Input.ICommand? OpenTaskEditorCommand => IsTasks ? _workspace.OpenTaskEditor : null;
 
     public ObservableCollection<SpecChecklistRow> Checklist { get; } = [];
 
@@ -49,13 +65,13 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? _lastInstruction;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove),
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusChipText), nameof(StatusChipKind), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove),
         nameof(CanUnapprove), nameof(IsMissing), nameof(IsSkipped), nameof(ShowDocument), nameof(CanEdit), nameof(CanDraft),
         nameof(CanRevise), nameof(CanSendRevision))]
     private PhaseStatus status;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(CanEdit), nameof(ShowDocument),
+    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(ShowDocument),
         nameof(CanDraft), nameof(CanRevise), nameof(CanSendRevision))]
     private bool isLocked;
 
@@ -63,30 +79,44 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? lockedReason;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusChipText), nameof(StatusChipKind), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove))]
     private bool needsReview;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusChipText))]
     private PhaseApproval? approval;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DocumentBlocks))]
+    [NotifyPropertyChangedFor(nameof(DocumentBlocks), nameof(DisplayBlocks))]
     private string documentText = string.Empty;
 
     [ObservableProperty]
     private bool isSelected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowDocument), nameof(CanApprove), nameof(CanEdit), nameof(CanDraft), nameof(CanRevise),
+    [NotifyPropertyChangedFor(nameof(ShowDocument), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(CanDraft), nameof(CanRevise),
         nameof(CanSendRevision))]
     private bool isEditing;
 
     [ObservableProperty]
     private string editText = string.Empty;
 
+    // specs/ease-of-use R9.7: one quiet line ("Tasks cover 3 of 8 requirements"); which ones are
+    // missing sits behind a "Show the gaps" expander (CoverageDetails), never a warning banner.
     [ObservableProperty]
     private string? coverageText;
+
+    [ObservableProperty]
+    private string? coverageDetails;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CoverageToggleText))]
+    private bool showCoverageDetails;
+
+    public string CoverageToggleText => ShowCoverageDetails ? "Hide the gaps" : "Show the gaps";
+
+    [RelayCommand]
+    private void ToggleCoverageDetails() => ShowCoverageDetails = !ShowCoverageDetails;
 
     [ObservableProperty]
     private bool hasCoverageGaps;
@@ -106,17 +136,35 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanSendRevision))]
     private string reviseInstruction = string.Empty;
 
+    // specs/clean-flow-ui R3.6: the instruction box is open (Ask for changes), in place of an Expander.
+    [ObservableProperty]
+    private bool isRevising;
+
     // R4.5: why the last draft or revision produced nothing, with Try again / Write it myself.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDraftError))]
     private string? draftError;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasProposal), nameof(ShowDocument), nameof(CanApprove), nameof(CanEdit), nameof(CanDraft),
+    [NotifyPropertyChangedFor(nameof(HasProposal), nameof(ShowDocument), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(CanDraft),
         nameof(CanRevise), nameof(CanSendRevision))]
     private string? proposedText;
 
     public IReadOnlyList<MarkdownBlock> DocumentBlocks => MarkdownBlockParser.Parse(DocumentText);
+
+    // specs/clean-flow-ui R3.4: what the Spec step shows. A leading "# Requirements — todo" only
+    // repeats the headline and the phase tab, so it's left out; the file keeps it.
+    public IReadOnlyList<MarkdownBlock> DisplayBlocks
+    {
+        get
+        {
+            var blocks = DocumentBlocks;
+            return blocks.Count > 0 && blocks[0] is { Kind: MarkdownBlockKind.Heading, Level: 1 } first
+                && SpecPhaseHeading.IsRedundant(Phase, _workspace.Spec.Name, string.Concat(first.Spans.Select(s => s.Text)))
+                ? [.. blocks.Skip(1)]
+                : blocks;
+        }
+    }
 
     public bool IsMissing => Status == PhaseStatus.Missing;
 
@@ -124,7 +172,9 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     public bool ShowDocument => !IsEditing && !IsMissing && !IsSkipped && !HasProposal;
 
-    public bool CanEdit => !IsEditing && !IsSkipped && !IsLocked && !IsMissing && !HasProposal && !_workspace.IsDrafting;
+    // specs/ease-of-use R9.6: editing by hand isn't held back by the phase lock; the lock is about
+    // drafting with the agent and approving, which build on the earlier phases.
+    public bool CanEdit => !IsEditing && !IsSkipped && !IsMissing && !HasProposal && !_workspace.IsDrafting;
 
     public bool HasProposal => ProposedText is not null;
 
@@ -165,6 +215,27 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         PhaseStatus.Approved => ApprovedText,
         PhaseStatus.Changed => $"{ApprovedText} · changed since",
         _ => "Skipped (quick spec)",
+    };
+
+    // specs/clean-flow-ui R3.2: the short status on the phase card's chip; StatusText is its tooltip.
+    public string StatusChipText => Status switch
+    {
+        PhaseStatus.Missing => "Not written",
+        PhaseStatus.Draft => _workspace.Kind == SpecKind.SingleDocument ? "Task list" : "Draft",
+        PhaseStatus.Approved when NeedsReview => "Needs review",
+        PhaseStatus.Approved => Approval is { } a
+            ? "Approved " + a.ApprovedAt.ToLocalTime().ToString("d MMM", CultureInfo.CurrentCulture)
+            : "Approved",
+        PhaseStatus.Changed => "Changed since approval",
+        _ => "Skipped",
+    };
+
+    public StatusChipKind StatusChipKind => Status switch
+    {
+        PhaseStatus.Approved when NeedsReview => StatusChipKind.Caution,
+        PhaseStatus.Approved => StatusChipKind.Success,
+        PhaseStatus.Changed => StatusChipKind.Caution,
+        _ => StatusChipKind.Neutral,
     };
 
     public string StatusGlyph =>
@@ -213,12 +284,21 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         NeedsReview = state.NeedsReview;
         Approval = state.Approval;
         DocumentText = text ?? string.Empty;
+        if (ApprovalCheck is { } check && (check.ContentHash != SpecApprovalChecks.HashOf(Phase, DocumentText) || !CanApprove))
+        {
+            // The question was about content that's gone, or there's nothing to approve now.
+            ApprovalCheck = null;
+        }
+
         OnPropertyChanged(nameof(CanConvertToFull));
         OnPropertyChanged(nameof(CanApprove));
+        OnPropertyChanged(nameof(ShowApprove));
         OnPropertyChanged(nameof(CanDraft));
         OnPropertyChanged(nameof(CanRevise));
         OnPropertyChanged(nameof(CanSendRevision));
         OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(StatusChipText));
+        OnPropertyChanged(nameof(StatusChipKind));
 
         if (!IsTasks)
         {
@@ -238,9 +318,11 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
         UncoveredRequirements.Clear();
         UnknownReferences.Clear();
-        if (report is null || report.RequirementCount == 0 && report.UnknownReferences.Count == 0)
+        // R9.7: a list with no tasks yet has nothing to measure; "0 of 52 covered" only gets in the way.
+        if (report is null || leaves.Count == 0 || report.RequirementCount == 0 && report.UnknownReferences.Count == 0)
         {
             CoverageText = null;
+            CoverageDetails = null;
             HasCoverageGaps = false;
             return;
         }
@@ -256,7 +338,26 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         }
 
         HasCoverageGaps = report.HasGaps;
-        CoverageText = CoverageSummary(report);
+        CoverageText = report.RequirementCount == 0
+            ? null
+            : $"Tasks cover {report.Covered.Count} of {report.RequirementCount} requirements.";
+        CoverageDetails = report.HasGaps ? GapDetails(report) : null;
+    }
+
+    private static string GapDetails(TraceabilityReport report)
+    {
+        var parts = new List<string>();
+        if (report.Uncovered.Count > 0)
+        {
+            parts.Add($"No task yet for: {string.Join(", ", report.Uncovered)}.");
+        }
+
+        if (report.UnknownReferences.Count > 0)
+        {
+            parts.Add($"Tasks refer to requirements that don't exist: {string.Join(", ", report.UnknownReferences.Select(u => u.Reference).Distinct())}.");
+        }
+
+        return string.Join(" ", parts);
     }
 
     internal static string CoverageSummary(TraceabilityReport report)
@@ -330,7 +431,24 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         if (await _workspace.DraftAsync(this, _lastInstruction))
         {
             ReviseInstruction = string.Empty;
+            IsRevising = false;
         }
+    }
+
+    [RelayCommand]
+    private void AskForChanges()
+    {
+        if (CanRevise)
+        {
+            IsRevising = true;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelRevise()
+    {
+        IsRevising = false;
+        ReviseInstruction = string.Empty;
     }
 
     // R4.5: repeats the last draft or revision.
@@ -376,7 +494,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     [RelayCommand]
     private void Edit()
     {
-        if (IsSkipped || IsLocked)
+        if (IsSkipped || IsMissing)
         {
             return;
         }
@@ -411,7 +529,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private void WriteFromTemplate()
     {
         DraftError = null;
-        if (!IsMissing || IsLocked || _workspace.IsDrafting)
+        if (!IsMissing || _workspace.IsDrafting)
         {
             return;
         }
@@ -433,4 +551,12 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     [RelayCommand]
     private void ConvertToFull() => _workspace.ConvertToFull();
+}
+
+// specs/clean-flow-ui R3.2: the colour of a phase's status chip.
+public enum StatusChipKind
+{
+    Neutral,
+    Success,
+    Caution,
 }

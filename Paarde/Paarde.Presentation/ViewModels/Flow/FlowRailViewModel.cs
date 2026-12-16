@@ -13,6 +13,7 @@ namespace Paarde.Presentation.ViewModels.Flow;
 public sealed partial class FlowRailViewModel : ObservableObject
 {
     private readonly IFlowCoordinator _coordinator;
+    private readonly AgentCostLedger? _ledger;
 
     [ObservableProperty]
     private bool isVisible;
@@ -27,14 +28,24 @@ public sealed partial class FlowRailViewModel : ObservableObject
     [ObservableProperty]
     private string contextText = string.Empty;
 
+    // specs/ease-of-use R6.3: the project path, plus what the agent cost in it this session.
+    [ObservableProperty]
+    private string contextToolTip = string.Empty;
+
     [ObservableProperty]
     private bool isFinished;
 
     public ObservableCollection<FlowRailStepViewModel> Steps { get; } = new();
 
-    public FlowRailViewModel(IFlowCoordinator coordinator)
+    public FlowRailViewModel(IFlowCoordinator coordinator, AgentCostLedger? ledger = null)
     {
         _coordinator = coordinator;
+        _ledger = ledger;
+        if (ledger is not null)
+        {
+            ledger.Changed += (_, _) => UpdateContextToolTip();
+        }
+
         foreach (var step in new[] { FlowStep.Folder, FlowStep.Spec, FlowStep.Implement, FlowStep.Test, FlowStep.Git })
         {
             Steps.Add(new FlowRailStepViewModel(step, coordinator));
@@ -53,11 +64,19 @@ public sealed partial class FlowRailViewModel : ObservableObject
         LoopText = ShowLoop ? $"↩  {round}" : string.Empty;
         var folder = _coordinator.WorkingDirectoryPath;
         ContextText = string.IsNullOrWhiteSpace(folder) ? "No project open" : Path.GetFileName(folder.TrimEnd('/', '\\'));
+        UpdateContextToolTip();
         IsFinished = _coordinator.CurrentStep == FlowStep.Done;
         foreach (var step in Steps)
         {
             step.Refresh();
         }
+    }
+
+    private void UpdateContextToolTip()
+    {
+        var folder = _coordinator.WorkingDirectoryPath ?? string.Empty;
+        var cost = _ledger?.ForProject(folder).Display ?? string.Empty;
+        ContextToolTip = cost.Length == 0 ? folder : $"{folder}\nThis session: {cost}";
     }
 }
 
@@ -78,7 +97,15 @@ public sealed partial class FlowRailStepViewModel : ObservableObject
     private bool isBlocked;
 
     [ObservableProperty]
+    private bool isWaiting;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolTipWithShortcut))]
     private string toolTip = string.Empty;
+
+    // specs/ease-of-use R8.2, R8.4: the hover text names the step's Alt+N shortcut. ToolTip stays
+    // shortcut-free because it is also the step's accessible name.
+    public string ToolTipWithShortcut => $"{ToolTip} (Alt+{Number})";
 
     [ObservableProperty]
     private string marker = string.Empty;
@@ -115,15 +142,20 @@ public sealed partial class FlowRailStepViewModel : ObservableObject
         IsCurrent = State == StepState.Current;
         IsDone = State == StepState.Done || (_coordinator.IsStepDone(Step) && IsCurrent);
         IsBlocked = State == StepState.Blocked;
+        IsWaiting = State == StepState.Waiting;
         SubText = Step == FlowStep.Spec ? _coordinator.SpecProgress ?? string.Empty : string.Empty;
-        Marker = IsDone && !IsCurrent ? "✓" : Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Marker = IsDone && !IsCurrent ? "✓" : IsWaiting ? "◷" : Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         ToolTip = State switch
         {
             StepState.Blocked => $"{Title}: {_coordinator.GetBlockedReason(Step)}",
+            StepState.Waiting => $"{Title}: {LowerFirst(_coordinator.BuildWaitingReason)}",
             StepState.Done => $"{Title}: done",
             StepState.Current => $"{Title}: you are here",
             _ => $"Go to {Title}",
         };
         GoCommand.NotifyCanExecuteChanged();
     }
+
+    private static string LowerFirst(string? text) =>
+        string.IsNullOrEmpty(text) ? string.Empty : char.ToLowerInvariant(text[0]) + text[1..].TrimEnd('.');
 }

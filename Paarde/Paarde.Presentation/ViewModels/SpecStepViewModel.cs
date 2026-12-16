@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Text;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -34,6 +33,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private readonly Func<ISpecFolderWatcher> _watcherFactory;
     private readonly ILocalSettingsService _settings;
     private readonly SpecDraftRunner _drafter;
+    private readonly SpecApprovalChecks? _approvalChecks;
     private bool _syncingSelection;
     private bool _justDrafted;
 
@@ -78,6 +78,10 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     [ObservableProperty]
     private bool flowPrimaryIsNavigationOnly;
 
+    // specs/ease-of-use R8.1: Ctrl+Enter may run it (navigate, draft, run the agent, run checks).
+    [ObservableProperty]
+    private bool flowPrimaryIsKeyboardSafe;
+
     [ObservableProperty]
     private string? flowStatus;
 
@@ -102,8 +106,38 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         IUiDispatcher dispatcher,
         Func<ISpecFolderWatcher> watcherFactory,
         ILocalSettingsService settings,
-        ILogger<SpecStepViewModel>? logger = null)
+        SpecApprovalChecks? approvalChecks = null,
+        ILogger<SpecStepViewModel>? logger = null,
+        QuickRunViewModel? quickRun = null,
+        ISpecStepNavigator? navigator = null,
+        IAgentGate? agentGate = null,
+        AgentCostLedger? ledger = null)
     {
+        QuickRun = quickRun;
+        WatchCost(ledger);
+        WatchAgentGate(agentGate);
+        if (navigator is not null)
+        {
+            navigator.PhaseRequested += (_, phase) => ShowPhase(phase);
+        }
+
+        if (quickRun is not null)
+        {
+            quickRun.PropertyChanged += (_, e) => OnQuickRunChanged(quickRun, e.PropertyName);
+            quickRun.Finished += (_, _) => OnNavigatedTo(this);
+            quickRun.HandedOff += (_, handoff) => OnQuickRunHandedOff(handoff);
+        }
+
+        _approvalChecks = approvalChecks;
+        if (approvalChecks is not null)
+        {
+            approvalChecks.PolicyChanged += (_, _) =>
+            {
+                OnPropertyChanged(nameof(ReviewBadgeText));
+                OnPropertyChanged(nameof(ReviewPolicyProblem));
+            };
+        }
+
         _logger = logger ?? NullLogger<SpecStepViewModel>.Instance;
         _coordinator = coordinator;
         _spec = spec;
@@ -122,17 +156,23 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
     public FlowStep FlowStep => FlowStep.Spec;
 
+    // specs/enforced-code-review R1.5, R8.4: "Review enforced · Required" or "Review enforced by project · …".
+    public string? ReviewBadgeText => _approvalChecks?.BadgeText;
+
+    // R8.6: the project's review policy couldn't be read, so Required is enforced.
+    public string? ReviewPolicyProblem => _approvalChecks?.PolicyProblem;
+
     // The agent's live output while it drafts a spec.
     public PromptViewModel Prompt => _prompt;
 
     public ObservableCollection<SpecPickerOption> Specs { get; } = new();
 
-    public bool ShowPicker => HasSpecs && !ShowDescribe && !IsDrafting;
+    public bool ShowPicker => HasSpecs && !ShowDescribe && !IsDrafting && !ShowQuickRun;
 
     public bool HasSpecOpen => Workspace is not null;
 
     // The phase bar and the selected phase's document.
-    public bool ShowWorkspace => Workspace is not null && !ShowDescribe && !IsDrafting;
+    public bool ShowWorkspace => Workspace is not null && !ShowDescribe && !IsDrafting && !ShowQuickRun;
 
     // The open spec's task checklist (the Tasks phase), for hosts that show it on its own.
     public IReadOnlyList<SpecChecklistRow> Checklist => Workspace?[SpecPhase.Tasks].Checklist ?? (IReadOnlyList<SpecChecklistRow>)[];
@@ -143,24 +183,6 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
     public bool IsReworking => _coordinator.LastEntryReason == FlowEntryReason.Rework && _coordinator.CurrentStep == FlowStep.Spec;
 
-    public async void OnNavigatedTo(object parameter)
-    {
-        try
-        {
-            await RefreshAsync();
-        }
-        // Boundary: discovery reads every spec folder and file. Logged, and shown on the page.
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Reading the specs failed.");
-            DraftError = $"Couldn't read the specs: {ex.Message}";
-        }
-    }
-
-    public void OnNavigatedFrom()
-    {
-    }
-
     public void Dispose() => Workspace?.Dispose();
 
     public async Task RefreshAsync()
@@ -170,7 +192,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         if (!HasSpecs)
         {
             CloseWorkspace();
-            ShowDescribe = true;
+            ShowDescribe = !ShowQuickRun;
             UpdatePrimary();
             return;
         }
@@ -243,6 +265,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
     partial void OnSelectedSpecChanged(SpecPickerOption? value)
     {
+        OnPropertyChanged(nameof(SpecCostText));
         if (_syncingSelection || value is null)
         {
             return;
@@ -262,7 +285,9 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             HighlightOpenTasks = IsReworking,
             Drafter = _drafter,
+            ApprovalChecks = _approvalChecks,
             ProjectFolder = string.IsNullOrWhiteSpace(project) ? null : project,
+            OpenTaskEditor = EditSpecCommand,
         };
         workspace.Changed += OnWorkspaceChanged;
         Workspace = workspace;
@@ -412,14 +437,14 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private void CancelDraft() => _drafter.Cancel();
 
     private bool CanDraft() => !IsDrafting && !_prompt.IsRunning && !string.IsNullOrWhiteSpace(FeatureDescription)
-        && !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath);
+        && !string.IsNullOrWhiteSpace(_coordinator.WorkingDirectoryPath) && _agentGate?.IsBlocked != true;
 
     // Has the agent turn the description into specs/<name>/tasks.md (a quick spec), then opens it.
     [RelayCommand(CanExecute = nameof(CanDraft))]
     private async Task DraftSpecAsync()
     {
         var folder = _coordinator.WorkingDirectoryPath;
-        var target = NewSpecPath(folder, NewSpecNameSource);
+        var target = SpecScaffold.NewSpecPath(folder, NewSpecNameSource);
         var relative = Path.GetRelativePath(folder, target).Replace('\\', '/');
 
         DraftError = string.Empty;
@@ -467,7 +492,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     [RelayCommand(CanExecute = nameof(CanDraftRequirements))]
     private async Task DraftRequirementsAsync()
     {
-        var specFolder = Path.GetDirectoryName(NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
+        var specFolder = Path.GetDirectoryName(SpecScaffold.NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
         var description = FeatureDescription;
         try
         {
@@ -502,6 +527,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         SpecName = string.Empty;
         DraftError = string.Empty;
         ShowDescribe = false;
+        _pickedHere = false;
     }
 
     // A new full spec: requirements.md from the template, with the description as its context,
@@ -509,13 +535,13 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     [RelayCommand(CanExecute = nameof(CanWriteMyself))]
     private async Task WriteSpecMyselfAsync()
     {
-        var specFolder = Path.GetDirectoryName(NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
+        var specFolder = Path.GetDirectoryName(SpecScaffold.NewSpecPath(_coordinator.WorkingDirectoryPath, NewSpecNameSource))!;
         try
         {
             var spec = SpecFolder.ForFolder(specFolder);
             var description = FeatureDescription;
             Directory.CreateDirectory(specFolder);
-            await File.WriteAllTextAsync(spec.RequirementsPath, RequirementsStarter(spec.Name, description));
+            await File.WriteAllTextAsync(spec.RequirementsPath, SpecScaffold.RequirementsStarter(spec.Name, description));
             ClearNewSpecForm();
             await OpenNewSpecAsync(specFolder);
             if (Workspace is { } opened)
@@ -550,64 +576,13 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         await OpenAsync(spec, remember: true);
     }
 
-    internal static string RequirementsStarter(string name, string description)
-    {
-        var template = SpecTemplates.Requirements(name);
-        var text = description.Trim();
-        const string marker = "<!-- What problem does this solve, and for whom? What exists today? -->";
-        return text.Length == 0 || !template.Contains(marker) ? template : template.Replace(marker, marker + "\n\n" + text);
-    }
-
-    // specs/<slug>/tasks.md, with -2, -3… when the folder already exists.
-    public static string NewSpecPath(string workingDirectory, string description)
-    {
-        var slug = Slug(description);
-        var path = Path.Combine(workingDirectory, "specs", slug, "tasks.md");
-        for (var i = 2; Directory.Exists(Path.GetDirectoryName(path)); i++)
-        {
-            path = Path.Combine(workingDirectory, "specs", $"{slug}-{i}", "tasks.md");
-        }
-
-        return path;
-    }
-
-    // The first few words, lower-case, joined by dashes ("Add a login page" → "add-a-login-page").
-    public static string Slug(string text)
-    {
-        var words = new List<string>();
-        var current = new StringBuilder();
-        foreach (var c in text.ToLowerInvariant())
-        {
-            if (char.IsAsciiLetterOrDigit(c))
-            {
-                current.Append(c);
-            }
-            else if (current.Length > 0)
-            {
-                words.Add(current.ToString());
-                current.Clear();
-            }
-
-            if (words.Count == 5)
-            {
-                break;
-            }
-        }
-
-        if (current.Length > 0 && words.Count < 5)
-        {
-            words.Add(current.ToString());
-        }
-
-        return words.Count == 0 ? "new-feature" : string.Join('-', words);
-    }
-
     public static string DraftPrompt(string description, string relativePath) => SpecPrompts.QuickTasks(description, relativePath);
 
     private void UpdatePrimary()
     {
         FlowPrimaryPulse = false;
         _coordinator.SetSpecProgress(FlowGuidance.SpecRailText(Workspace));
+        _coordinator.SetBuildWaitingReason(FlowGuidance.BuildWaitingReason(Workspace?.Gate));
         if (IsDrafting)
         {
             Set("Stop", CancelDraftCommand, false);
@@ -616,11 +591,16 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             return;
         }
 
+        if (ShowQuickRun && QuickRun is { } quick)
+        {
+            Set(quick.FooterLabel, quick.FooterCommand, false);
+            (FlowInstruction, FlowHelp) = (quick.FooterInstruction, quick.FooterHelp);
+            return;
+        }
+
         if (ShowDescribe)
         {
-            Set("Draft requirements with agent →", DraftRequirementsCommand, false);
-            FlowInstruction = HasSpecs ? "Describe the new feature." : "Describe the feature you want to build.";
-            FlowHelp = "A few sentences is enough. The agent writes the requirements for you to check, then the design, then the tasks.";
+            UpdateDescribePrimary();
             return;
         }
 
@@ -661,11 +641,43 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             return;
         }
 
+        // specs/enforced-code-review R4.2, specs/clean-flow-ui R4.9: the quiz stands between the user
+        // and Approve. Once it's passed, the usual Approve label below comes back.
+        if (phase.ApprovalCheck is { IsPassed: false } check)
+        {
+            var questions = check.Quiz.Length switch
+            {
+                0 => "the quiz",
+                1 => "1 question",
+                var n => $"{n} questions",
+            };
+            Set($"Answer {questions} to approve", check.FocusCommand, false);
+            FlowInstruction = $"Answer {questions} about the {title} to approve {(phase.IsTasks ? "them" : "it")}.";
+            FlowHelp = check.Quiz.IsBlocked
+                ? check.Quiz.Question.Problem
+                : "Code review is on, so each spec document gets a short quiz before it's approved.";
+            return;
+        }
+
+        // specs/ease-of-use R9.4: never a fake Approve on a locked phase. The button opens the
+        // phase that has to be approved first.
         if (state.IsLocked)
         {
-            Set($"Approve the {title} ✓", null, false);
+            var blocking = ws.VisiblePhases.FirstOrDefault(p => p.Phase < phase.Phase && !ws.Gate[p.Phase].IsApproved
+                && ws.Gate[p.Phase].Status != PhaseStatus.Skipped);
+            if (blocking is not null)
+            {
+                Set($"Open the {blocking.Title.ToLowerInvariant()} →", blocking.SelectCommand, true);
+            }
+            else
+            {
+                Set($"Approve the {title} ✓", null, false);
+            }
+
             FlowInstruction = $"The {title} for {name} {(phase.IsTasks ? "have" : "has")} to wait.";
-            FlowHelp = state.LockedReason;
+            FlowHelp = blocking?.Phase == SpecPhase.Requirements && phase.IsTasks
+                ? "Approve the requirements first, then the design."
+                : state.LockedReason;
             return;
         }
 
@@ -678,17 +690,17 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
         switch (state.Status)
         {
-            case PhaseStatus.Missing when phase.CanDraft:
+            case PhaseStatus.Missing when phase.CanDraft && _agentGate?.IsBlocked != true:
                 Set(phase.HasDraftError ? "Try again" : $"Draft the {title} with agent →",
-                    phase.HasDraftError ? phase.TryAgainCommand : phase.DraftCommand, false);
+                    phase.HasDraftError ? phase.TryAgainCommand : phase.DraftCommand, false, keyboardSafe: true);
                 FlowInstruction = $"Write the {title} for {name}.";
                 FlowHelp = phase.DraftError ?? phase.Purpose;
                 return;
 
             case PhaseStatus.Missing:
-                Set($"Write the {title} →", phase.WriteFromTemplateCommand, false);
+                Set($"Write the {title} →", phase.WriteFromTemplateCommand, false, keyboardSafe: true);
                 FlowInstruction = $"Write the {title} for {name}.";
-                FlowHelp = phase.Purpose;
+                FlowHelp = (phase.CanDraft ? _agentGate?.Reason : null) ?? phase.Purpose;
                 return;
 
             case PhaseStatus.Draft:
@@ -718,7 +730,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             if (next.IsMissing && next.CanDraft)
             {
-                Set($"Draft the {next.Title.ToLowerInvariant()} with agent →", DraftNextPhaseCommand, false);
+                Set($"Draft the {next.Title.ToLowerInvariant()} with agent →", DraftNextPhaseCommand, false, keyboardSafe: true);
                 FlowInstruction = $"{phase.Title} approved.";
                 FlowHelp = $"Next, the agent drafts the {next.Title.ToLowerInvariant()} from the approved {title}.";
                 return;
@@ -740,7 +752,8 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         if (gate.CanBuild)
         {
             var open = gate.OpenTaskCount;
-            Set($"Build {open} task{(open == 1 ? "" : "s")} →", BuildCommand, true);
+            // One task per run: each Build round builds the next open task only.
+            Set("Build the next task →", BuildCommand, true);
             FlowPrimaryPulse = _justDrafted;
             if (IsReworking)
             {
@@ -755,7 +768,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
                     ? "An earlier phase changed after you approved the tasks. Check they still fit, or build anyway."
                     : tasks.Status == PhaseStatus.Changed
                         ? "The tasks changed since you approved them. Approve them again, or build anyway."
-                        : $"{open} task{(open == 1 ? " is" : "s are")} left to build.";
+                        : $"{open} task{(open == 1 ? " is" : "s are")} left to build, one at a time. You can test and save after each.";
             }
 
             return;
@@ -774,64 +787,13 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         FlowHelp = gate.BuildBlockedReason;
     }
 
-    private void Set(string label, ICommand? command, bool navigationOnly)
+    private void Set(string label, ICommand? command, bool navigationOnly, bool keyboardSafe = false)
     {
         FlowPrimaryLabel = label;
         FlowPrimaryCommand = command;
         FlowPrimaryIsNavigationOnly = navigationOnly;
+        FlowPrimaryIsKeyboardSafe = navigationOnly || keyboardSafe;
     }
 
     partial void OnFlowHelpChanged(string? value) => FlowStatus = value;
-}
-
-// One entry in the Spec step's picker: the spec's name and a compact phase summary (R1.3).
-public sealed partial class SpecPickerOption : ObservableObject
-{
-    [ObservableProperty]
-    private string summary = string.Empty;
-
-    public SpecPickerOption(SpecFolder spec, GateResult gate)
-    {
-        Spec = spec;
-        Key = SpecStepViewModel.SpecKey(spec);
-        Update(gate);
-    }
-
-    public SpecFolder Spec { get; }
-
-    internal string Key { get; }
-
-    public string Name => Spec.Name;
-
-    // Kept for hosts that bind the picker's text by this name.
-    public string DisplayPath => Name;
-
-    public string FullPath => Spec.FolderPath ?? Spec.TasksPath;
-
-    public void Update(GateResult gate) => Summary = Summarize(gate);
-
-    // "Requirements ✓ · Design ● · Tasks 3/8"; a single document is just "3/8 done".
-    public static string Summarize(GateResult gate)
-    {
-        var tasks = gate.TaskCount > 0 ? $" {gate.DoneTaskCount}/{gate.TaskCount}" : string.Empty;
-        if (gate.Kind == SpecKind.SingleDocument)
-        {
-            return gate.TaskCount > 0 ? $"{gate.DoneTaskCount}/{gate.TaskCount} done" : "No tasks";
-        }
-
-        var parts = gate.Phases
-            .Where(p => p.Status != PhaseStatus.Skipped)
-            .Select(p => SpecPhaseViewModel.PhaseTitle(p.Phase) + " " + Glyph(p.Status) + (p.Phase == SpecPhase.Tasks ? tasks : string.Empty));
-        return (gate.Kind == SpecKind.Quick ? "Quick · " : string.Empty) + string.Join(" · ", parts);
-    }
-
-    public override string ToString() => Name;
-
-    private static string Glyph(PhaseStatus status) => status switch
-    {
-        PhaseStatus.Approved => "✓",
-        PhaseStatus.Changed => "!",
-        PhaseStatus.Draft => "●",
-        _ => "○",
-    };
 }

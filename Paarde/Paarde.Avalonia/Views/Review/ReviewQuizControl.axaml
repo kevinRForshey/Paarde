@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:review="using:Paarde.Presentation.ViewModels.Review"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="Paarde.Avalonia.Views.Review.ReviewQuizControl"
+             x:DataType="review:ReviewQuizViewModel"
+             Focusable="True">
+
+    <!-- specs/clean-flow-ui T17: the review card's quiz (R4.3–R4.7, R4.11). One question at a time,
+         progress dots, and Check answer / Next question / Show in document. Keys 1–4 pick an option;
+         Enter checks the answer, and Enter again goes to the next question. -->
+    <UserControl.Styles>
+        <Style Selector="Ellipse.dot">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="Fill" Value="{DynamicResource ControlStrongFillColorDisabledBrush}" />
+        </Style>
+        <Style Selector="Ellipse.dot.current">
+            <Setter Property="Fill" Value="Transparent" />
+            <Setter Property="Stroke" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="StrokeThickness" Value="2" />
+        </Style>
+        <Style Selector="Ellipse.dot.done">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="10">
+        <DockPanel>
+            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Dots}" VerticalAlignment="Center"
+                          AutomationProperties.AccessibilityView="Raw">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="6" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="review:QuizDot">
+                        <Ellipse Classes="dot" Classes.done="{Binding IsDone}" Classes.current="{Binding IsCurrent}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Name="ProgressText" Text="{Binding ProgressText}" Classes="muted" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+
+        <TextBlock Text="{Binding ShortDocumentNote}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsShortDocument}" />
+
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsLoading}">
+            <ui:ProgressRing IsIndeterminate="True" Width="16" Height="16" />
+            <TextBlock Text="Writing questions…" Opacity="0.75" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <ui:InfoBar IsOpen="{Binding IsBlocked}" IsClosable="False" Severity="Warning"
+                    Title="No questions yet" Message="{Binding Question.Problem}">
+            <ui:InfoBar.ActionButton>
+                <Button Content="Try again" Command="{Binding Question.TryAgainCommand}" />
+            </ui:InfoBar.ActionButton>
+        </ui:InfoBar>
+
+        <StackPanel Spacing="10" DataContext="{Binding Question}" x:DataType="review:ReviewQuestionViewModel">
+            <StackPanel.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="Current" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                    <Binding Path="$parent[UserControl].((review:ReviewQuizViewModel)DataContext).IsPassed" Converter="{x:Static BoolConverters.Not}" />
+                </MultiBinding>
+            </StackPanel.IsVisible>
+            <TextBlock Text="{Binding QuestionText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ListBox Name="OptionList" ItemsSource="{Binding Options}"
+                     SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                     ItemTemplate="{StaticResource ReviewOptionTemplate}"
+                     AutomationProperties.Name="{Binding QuestionText, StringFormat='Answers to: {0}'}">
+                <ListBox.IsEnabled>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="!IsPassed" />
+                        <Binding Path="!IsAwaitingNext" />
+                    </MultiBinding>
+                </ListBox.IsEnabled>
+            </ListBox>
+            <TextBlock Text="Paarde wrote this question from the document itself because the agent couldn't."
+                       Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsLocal}" />
+        </StackPanel>
+
+        <TextBlock Name="FeedbackText" Text="{Binding Question.Feedback}" TextWrapping="Wrap"
+                   IsVisible="{Binding Question.HasFeedback}" AutomationProperties.LiveSetting="Polite" />
+
+        <WrapPanel Orientation="Horizontal" IsVisible="{Binding !IsPassed}">
+            <Button Content="Check answer" Classes="accent" Command="{Binding Question.SubmitCommand}" Margin="0,0,8,4"
+                    IsVisible="{Binding !CanGoNext}" />
+            <Button Name="NextButton" Content="Next question" Classes="accent" Command="{Binding NextCommand}" Margin="0,0,8,4"
+                    IsVisible="{Binding CanGoNext}" />
+            <Button Content="Show in document" Command="{Binding Question.ShowLinesCommand}" Margin="0,0,8,4"
+                    IsVisible="{Binding CanShowInDocument}" />
+            <Button Content="Ask the agent again" Command="{Binding Question.TryAgainCommand}" Margin="0,0,8,4"
+                    IsVisible="{Binding Question.IsLocal}" />
+        </WrapPanel>
+    </StackPanel>
+</UserControl>

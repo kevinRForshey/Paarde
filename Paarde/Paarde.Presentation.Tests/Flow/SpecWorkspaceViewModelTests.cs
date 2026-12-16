@@ -31,6 +31,23 @@ public class SpecWorkspaceViewModelTests : IDisposable
 
     private static Task Approve(SpecPhaseViewModel phase) => phase.ApproveCommand.ExecuteAsync(null);
 
+    // specs/clean-flow-ui T10 (R3.4).
+    [Theory]
+    [InlineData("# Requirements — todo\n### R1 — List\n", 1)]
+    [InlineData("# Requirements\n### R1 — List\n", 1)]
+    [InlineData("# Requirements — Todo list v2\n### R1 — List\n", 2)]
+    [InlineData("### R1 — List\n", 1)]
+    public void DisplayBlocks_LeaveOutALeadingHeadingThatOnlyNamesThePhase(string text, int shown)
+    {
+        Write(SpecPhase.Requirements, text);
+        using var ws = Open();
+        var req = ws[SpecPhase.Requirements];
+
+        Assert.Equal(shown, req.DisplayBlocks.Count);
+        Assert.Equal("R1 — List", req.DisplayBlocks[^1].Spans[0].Text);
+        Assert.Equal(text, File.ReadAllText(Spec.PathFor(SpecPhase.Requirements)!));
+    }
+
     [Fact]
     public async Task ApprovingWritesSpecJsonAndUnlocksTheNextPhase()
     {
@@ -44,6 +61,8 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.Equal("●", req.StatusGlyph);
         Assert.Equal("Requirements, draft", req.AccessibleName);
         Assert.Equal("Draft – not approved yet", req.StatusText);
+        Assert.Equal("Draft", req.StatusChipText);
+        Assert.Equal(StatusChipKind.Neutral, req.StatusChipKind);
         Assert.True(req.CanApprove);
         Assert.False(req.CanUnapprove);
         Assert.True(ws[SpecPhase.Design].IsLocked);
@@ -60,6 +79,9 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.Equal("✓", req.StatusGlyph);
         Assert.Equal("Requirements, approved", req.AccessibleName);
         Assert.StartsWith("Approved ", req.StatusText);
+        Assert.Equal("Approved " + Now.ToLocalTime().ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture), req.StatusChipText);
+        Assert.Equal(StatusChipKind.Success, req.StatusChipKind);
+        Assert.Equal("Not written", ws[SpecPhase.Design].StatusChipText);
         Assert.False(ws[SpecPhase.Design].IsLocked);
         Assert.True(ws[SpecPhase.Design].IsMissing);
         Assert.Equal("○", ws[SpecPhase.Design].StatusGlyph);
@@ -98,6 +120,8 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.Equal("!", ws[SpecPhase.Design].StatusGlyph);
         Assert.EndsWith("changed since", ws[SpecPhase.Design].StatusText);
         Assert.Equal("Design, changed since approval", ws[SpecPhase.Design].AccessibleName);
+        Assert.Equal("Changed since approval", ws[SpecPhase.Design].StatusChipText);
+        Assert.Equal(StatusChipKind.Caution, ws[SpecPhase.Design].StatusChipKind);
 
         _dialog.ConfirmResultToReturn = false;
         Assert.False(await ws.ApproveAsync(SpecPhase.Tasks));
@@ -148,7 +172,8 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.True(t2.HasReferences);
         Assert.Equal("R1.2 R9", t2.ReferencesText);
         Assert.True(tasks.HasCoverageGaps);
-        Assert.Equal("2 of 2 requirements covered. Unknown references: R9.", tasks.CoverageText);
+        Assert.Equal("Tasks cover 2 of 2 requirements.", tasks.CoverageText);
+        Assert.Equal("Tasks refer to requirements that don't exist: R9.", tasks.CoverageDetails);
         Assert.Empty(tasks.UncoveredRequirements);
         Assert.Equal(["R9 (in “T2 Add _(R1.2, R9)_”)"], tasks.UnknownReferences);
 
@@ -156,6 +181,19 @@ public class SpecWorkspaceViewModelTests : IDisposable
 
         Assert.True(tasks.Checklist.Single(r => r.Title.StartsWith("T2")).IsHighlighted);
         Assert.True(await ws.ApproveAsync(SpecPhase.Tasks) is false);
+    }
+
+    // specs/ease-of-use R9.7: no tasks yet, so no "0 of N covered" in the way.
+    [Fact]
+    public void TaskListWithoutTasksShowsNoCoverage()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Tasks, "Just a note, no tasks yet.\n");
+        using var ws = Open();
+
+        Assert.Null(ws[SpecPhase.Tasks].CoverageText);
+        Assert.Null(ws[SpecPhase.Tasks].CoverageDetails);
+        Assert.False(ws[SpecPhase.Tasks].HasCoverageGaps);
     }
 
     [Fact]
@@ -226,10 +264,53 @@ public class SpecWorkspaceViewModelTests : IDisposable
         Assert.Equal("# Mine\n", File.ReadAllText(Spec.RequirementsPath));
         Assert.True(changes >= 4);
 
-        ws[SpecPhase.Design].EditCommand.Execute(null);
-        Assert.False(ws[SpecPhase.Design].IsEditing);
-        ws[SpecPhase.Design].WriteFromTemplateCommand.Execute(null);
-        Assert.False(File.Exists(Spec.DesignPath));
+        // specs/ease-of-use R9.6: a locked phase can still be written by hand.
+        var design = ws[SpecPhase.Design];
+        Assert.True(design.IsLocked);
+        design.EditCommand.Execute(null);
+        Assert.False(design.IsEditing);
+        design.WriteFromTemplateCommand.Execute(null);
+        Assert.True(File.Exists(Spec.DesignPath));
+        Assert.True(design.IsEditing);
+    }
+
+    // specs/ease-of-use T24a (R9.6): the task list is edited in place as Markdown, even while it's
+    // locked behind unapproved requirements and design; drafting and approving stay locked.
+    [Fact]
+    public void LockedTasks_CanBeEditedByHand()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Design, Design);
+        Write(SpecPhase.Tasks, Tasks);
+        using var ws = Open();
+        var tasks = ws[SpecPhase.Tasks];
+
+        Assert.True(tasks.IsLocked);
+        Assert.False(tasks.CanApprove);
+        Assert.True(tasks.CanEdit);
+
+        tasks.EditCommand.Execute(null);
+        Assert.True(tasks.IsEditing);
+        Assert.Equal(Tasks, tasks.EditText);
+
+        tasks.EditText = Tasks + "- [ ] T3 Remove _(R1.2)_\n";
+        tasks.SaveEditCommand.Execute(null);
+
+        Assert.False(tasks.IsEditing);
+        Assert.Contains("T3 Remove", File.ReadAllText(Spec.TasksPath));
+        Assert.Contains(tasks.Checklist, r => r.Title.Contains("Remove"));
+        Assert.True(tasks.IsLocked);
+    }
+
+    // R9.6: the ⋯ menu's "Open in task editor" is only on the Tasks phase.
+    [Fact]
+    public void OpenTaskEditor_IsOnlyOnTheTasksPhase()
+    {
+        var command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { });
+        using var ws = new SpecWorkspaceViewModel(Spec, _dialog, _dispatcher, _watcher, () => Now) { OpenTaskEditor = command };
+
+        Assert.Same(command, ws[SpecPhase.Tasks].OpenTaskEditorCommand);
+        Assert.Null(ws[SpecPhase.Requirements].OpenTaskEditorCommand);
     }
 
     [Fact]

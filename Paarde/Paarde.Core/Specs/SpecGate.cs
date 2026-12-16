@@ -29,6 +29,12 @@ public sealed record GateResult(
     public PhaseState this[SpecPhase phase] => Phases[(int)phase];
 
     public int DoneTaskCount => TaskCount - OpenTaskCount;
+
+    // specs/ease-of-use R4.2: the phase to open so the spec can be built: the first phase that
+    // isn't approved, or Tasks when the approved list has no tasks. Null when the spec can be
+    // built, or when every task is done (nothing is blocking, there's just nothing left).
+    public SpecPhase? BlockingPhase =>
+        CanBuild || (TaskCount > 0 && OpenTaskCount == 0) ? null : SuggestedPhase;
 }
 
 // specs/sdd-workflow R2, R3.2: the state machine behind every Spec-step button. A pure function of

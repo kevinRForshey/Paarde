@@ -298,7 +298,7 @@ public class PromptViewModelTests
         await sut.RunPromptCommand.ExecuteAsync(null);
 
         Assert.False(sut.IsRunning);
-        Assert.Equal("Timed out after 0 second(s). You can increase the timeout on the Settings page.", sut.StatusMessage);
+        Assert.Equal("Stopped: the agent sent nothing for 0 second(s). Raise \"Timeout (seconds)\" in the prompt options to wait longer.", sut.StatusMessage);
         Assert.Equal(NotificationSeverity.Warning, sut.StatusSeverity);
         Assert.True(_llmRunner.LastCancellationToken.IsCancellationRequested);
     }
@@ -860,7 +860,7 @@ public class PromptViewModelTests
 
         await sut.RunPromptCommand.ExecuteAsync(null);
 
-        Assert.Contains("0.0030", sut.UsageSummary);
+        Assert.Contains("<$0.01", sut.UsageSummary);
         Assert.Contains("30", sut.UsageSummary);
         Assert.Contains("13", sut.UsageSummary);
     }
@@ -959,6 +959,40 @@ public class PromptViewModelTests
 
         sut.CancelPromptCommand.Execute(null);
         await run;
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_WhileRunning_ShowsWhatTheAgentSaysItsToolCallsAndTheFileItIsWriting()
+    {
+        var dispatcher = new FakeUiDispatcher();
+        var sut = new PromptViewModel(_llmRunner, _localSettingsService, _folderPickerService, _filePickerService, _promptResultStore, _promptTemplateProvider, _runSessionStore, _codebaseIndexService, _workingDirectoryContext, dispatcher);
+        sut.PromptText = "Draft the requirements";
+        _llmRunner.CompleteImmediately = false;
+        _llmRunner.TextDeltasToEmit = new[]
+        {
+            "Checking the existing specs.",
+            "{\"responseType\":\"development\",\"tutorial\":\"Drafts it.\",\"files\":[{\"path\":\"specs/a/requirements.md\",",
+            "\"content\":\"# Requirements\\n\\n- R1 Add",
+        };
+        _llmRunner.ToolActivitiesToEmit = new[] { "Read specs/a/design.md" };
+
+        var run = sut.RunPromptCommand.ExecuteAsync(null);
+        for (var i = 0; i < 500 && (_llmRunner.CallCount == 0 || dispatcher.PendingCount < 2); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        dispatcher.RunPending();
+
+        Assert.StartsWith("Checking the existing specs.\n\nDrafts it.\n\n── specs/a/requirements.md ──\n# Requirements\n\n- R1 Add", sut.AgentOutputText);
+        Assert.EndsWith("› Read specs/a/design.md\n", sut.AgentOutputText);
+        Assert.DoesNotContain("responseType", sut.AgentOutputText);
+
+        sut.CancelPromptCommand.Execute(null);
+        await run;
+
+        // A stopped run keeps what the agent had said so far.
+        Assert.StartsWith("Checking the existing specs.", sut.AgentOutputText);
     }
 
     [Fact]
@@ -1076,9 +1110,7 @@ public class PromptViewModelTests
 
         await sut.RunPromptCommand.ExecuteAsync(null);
 
-        Assert.Contains("0.0056", sut.UsageSummary);
-        Assert.Contains("10", sut.UsageSummary);
-        Assert.Contains("5", sut.UsageSummary);
+        Assert.Equal("<$0.01 · 10 in / 5 out · 1 s", sut.UsageSummary);
     }
 
     [Fact]
@@ -1352,5 +1384,67 @@ public class PromptViewModelTests
         await sut.RunPromptCommand.ExecuteAsync(null);
 
         Assert.Equal(["T1"], _promptResultStore.CompletedTasks);
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_AgentKeepsStreamingPastTheTimeout_IsNotStopped()
+    {
+        var sut = CreateSut();
+        sut.PromptText = "Write a long design";
+        sut.TimeoutSeconds = 1;
+        _llmRunner.TextDeltasToEmit = ["a", "b", "c", "d"];
+        _llmRunner.DelayBeforeEachDelta = TimeSpan.FromMilliseconds(450);
+        _llmRunner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "answer", "answer": "done"}""" };
+
+        await sut.RunPromptCommand.ExecuteAsync(null);
+
+        Assert.Equal(NotificationSeverity.Success, sut.StatusSeverity);
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_SpecDraft_LeavesOutPresetDepthAttachmentsAndAsksForNoWalkthrough()
+    {
+        var sut = CreateSut();
+        sut.SelectedPreset = PromptPreset.Feature;
+        sut.SelectedDepth = TutorialDepth.Detailed;
+        var attached = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(attached, "ATTACHED-CONTENT");
+            sut.AttachedPaths.Add(attached);
+            sut.LoadLaunchRequest(new PromptLaunchRequest("Write the design", "/work", AutoRun: false, Kind: RunKind.SpecDraft));
+
+            await sut.RunPromptCommand.ExecuteAsync(null);
+
+            Assert.DoesNotContain(_promptTemplateProvider.GetPresetInstruction(PromptPreset.Feature), _llmRunner.LastPrompt);
+            Assert.DoesNotContain(_promptTemplateProvider.GetDepthInstruction(TutorialDepth.Detailed), _llmRunner.LastPrompt);
+            Assert.DoesNotContain("ATTACHED-CONTENT", _llmRunner.LastPrompt);
+            Assert.Contains(PromptViewModel.SpecDraftResponseNote, _llmRunner.LastPrompt);
+            Assert.Equal(RunKind.SpecDraft, _runSessionStore.LastRecordedKind);
+        }
+        finally
+        {
+            File.Delete(attached);
+        }
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_SpecDraft_NeitherResumesNorReplacesThePreviousSession()
+    {
+        var sut = CreateSut();
+        sut.PromptText = "First turn";
+        _llmRunner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "answer", "answer": "done"}""", SessionId = "session-1" };
+        await sut.RunPromptCommand.ExecuteAsync(null);
+        sut.ContinuePreviousConversation = true;
+
+        _llmRunner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "answer", "answer": "done"}""", SessionId = "draft-session" };
+        sut.LoadLaunchRequest(new PromptLaunchRequest("Write the design", sut.WorkingDirectoryPath, AutoRun: false, Kind: RunKind.SpecDraft));
+        await sut.RunPromptCommand.ExecuteAsync(null);
+        Assert.Null(_llmRunner.LastResumeSessionId);
+
+        sut.PromptText = "Follow-up turn";
+        await sut.RunPromptCommand.ExecuteAsync(null);
+        Assert.Equal("session-1", _llmRunner.LastResumeSessionId);
+        Assert.Equal(RunKind.Build, _runSessionStore.LastRecordedKind);
     }
 }

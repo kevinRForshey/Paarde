@@ -1,0 +1,142 @@
+<!-- specs/passenger-style-shell R1, R5.1: the main toolbar, which is also the window's title bar.
+     Empty parts of the band drag the window and double-clicking them maximizes it (code-behind).
+     Left: project badge and menu, branch, Back/Forward. Centre: the flow stepper. Right: search,
+     settings and the run group. MainToolbarViewModel.Density decides what gives way (R1.6). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
+             xmlns:icons="using:Paarde.Presentation.Icons"
+             xmlns:helpers="using:Paarde.Avalonia.Helpers"
+             xmlns:models="using:Paarde.Core.Models"
+             x:Class="Paarde.Avalonia.Views.Workbench.MainToolbar"
+             x:DataType="wb:MainToolbarViewModel">
+    <Border Name="ToolbarBand" Classes="main-toolbar" PointerPressed="OnBandPointerPressed">
+        <Grid Name="ToolbarGrid" ColumnDefinitions="Auto,*,Auto" Margin="8,0">
+            <!-- Left -->
+            <StackPanel Grid.Column="0" Name="ToolbarStart" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button Name="ProjectButton"
+                        Classes="toolbar"
+                        Padding="4,0,8,0"
+                        ToolTip.Tip="{Binding ProjectPath}"
+                        AutomationProperties.Name="{Binding ProjectName, StringFormat='Project: {0}'}">
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnProjectMenuOpening" />
+                    </Button.Flyout>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Classes="project-badge"
+                                Background="{Binding BadgeColorIndex, Converter={x:Static helpers:ProjectBadgeBrushConverter.Instance}}">
+                            <TextBlock Text="{Binding BadgeInitials}" />
+                        </Border>
+                        <TextBlock Text="{Binding ProjectName}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   MaxWidth="200" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding ShowProjectName}" />
+                        <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.ExpandMore}" IsVisible="{Binding ShowProjectName}" />
+                    </StackPanel>
+                </Button>
+                <Button Name="BranchButton"
+                        Classes="toolbar"
+                        IsVisible="{Binding ShowBranch}"
+                        Click="OnBranchClick"
+                        ToolTip.Tip="{Binding BranchName, StringFormat='Branch {0}: open the Changes tool window'}"
+                        AutomationProperties.Name="{Binding BranchName, StringFormat='Branch {0}'}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.Branch}" />
+                        <TextBlock Text="{Binding BranchName}" VerticalAlignment="Center" MaxWidth="160" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.ExpandMore}" />
+                    </StackPanel>
+                </Button>
+                <Button Name="BackButton" Classes="toolbar" Margin="6,0,0,0"
+                        Command="{Binding History.GoBackCommand}"
+                        ToolTip.Tip="Back" AutomationProperties.Name="Back">
+                    <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Back}" />
+                </Button>
+                <Button Name="ForwardButton" Classes="toolbar"
+                        Command="{Binding History.GoForwardCommand}"
+                        ToolTip.Tip="Forward" AutomationProperties.Name="Forward">
+                    <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Forward}" />
+                </Button>
+            </StackPanel>
+
+            <!-- Centre: the stepper (R5.1), the same FlowRailViewModel the rail used. -->
+            <StackPanel Grid.Column="1" Name="ToolbarCentre" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0">
+                <ItemsControl Name="Stepper" ItemsSource="{Binding FlowRail.Steps}" IsVisible="{Binding FlowRail.IsVisible}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="flow:FlowRailStepViewModel">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Classes="flow-step toolbar"
+                                        Classes.current="{Binding IsCurrent}"
+                                        Classes.done="{Binding IsDone}"
+                                        Classes.waiting="{Binding IsWaiting}"
+                                        Command="{Binding GoCommand}"
+                                        ToolTip.Tip="{Binding ToolTipWithShortcut}"
+                                        AutomationProperties.Name="{Binding ToolTip}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Border Classes="flow-marker">
+                                            <TextBlock Text="{Binding Marker}" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center"
+                                                    IsVisible="{Binding $parent[ItemsControl].((wb:MainToolbarViewModel)DataContext).ShowStepTitles}">
+                                            <TextBlock Text="{Binding Title}" />
+                                            <TextBlock Text="{Binding SubText}" IsVisible="{Binding HasSubText}" FontSize="10" Opacity="0.8" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Button>
+                                <Border Classes="flow-connector" IsVisible="{Binding !IsLast}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="flow-loop" Margin="10,0,0,0" VerticalAlignment="Center"
+                        IsVisible="{Binding FlowRail.ShowLoop}"
+                        ToolTip.Tip="The flow looped back: test found something to fix, so this is another round.">
+                    <TextBlock Text="{Binding FlowRail.LoopText}" />
+                </Border>
+            </StackPanel>
+
+            <!-- Right: search, settings, run group (R1.5). -->
+            <StackPanel Grid.Column="2" Name="ToolbarEnd" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button Name="SearchButton" Classes="toolbar" Command="{Binding SearchCommand}"
+                        ToolTip.Tip="Search commands and files (Ctrl+Shift+P)" AutomationProperties.Name="Search">
+                    <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Search}" />
+                </Button>
+                <Button Name="SettingsButton" Classes="toolbar" Command="{Binding OpenSettingsCommand}"
+                        ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
+                    <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Settings}" />
+                </Button>
+                <ComboBox Name="RunConfigurationBox"
+                          Margin="8,0,2,0"
+                          Width="180"
+                          IsVisible="{Binding ShowRunConfiguration}"
+                          ItemsSource="{Binding RunPanel.Configurations}"
+                          SelectedItem="{Binding RunPanel.SelectedConfiguration}"
+                          PlaceholderText="No run configuration"
+                          ToolTip.Tip="Run configuration (add one on the Settings page)"
+                          AutomationProperties.Name="Run configuration">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:RunConfiguration">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Name="BuildButton" Classes="toolbar" Command="{Binding RunPanel.BuildCommand}"
+                        ToolTip.Tip="Build" AutomationProperties.Name="Build">
+                    <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Build}" />
+                </Button>
+                <Button Name="RunButton" Classes="toolbar" Command="{Binding RunPanel.RunCommand}"
+                        ToolTip.Tip="Run" AutomationProperties.Name="Run">
+                    <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Run}" />
+                </Button>
+                <Button Name="StopButton" Classes="toolbar" Command="{Binding RunPanel.StopCommand}"
+                        ToolTip.Tip="Stop" AutomationProperties.Name="Stop">
+                    <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Stop}" />
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

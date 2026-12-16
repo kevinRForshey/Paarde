@@ -31,7 +31,7 @@ public class AssistantPanelViewModelTests
     private AssistantPanelViewModel CreateSut()
     {
         var compose = new PromptViewModel(_llmRunner, _localSettingsService, _folderPickerService, _filePickerService, _promptResultStore, _promptTemplateProvider, _runSessionStore, _codebaseIndexService, _workingDirectoryContext, new FakeUiDispatcher());
-        var review = new TutorialViewModel(_promptResultStore, _applyOrchestrationService, _applyHistoryLog, _dialogService, _llmRunner, _promptTemplateProvider, _fileSavePickerService, _localSettingsService, _buildTestRunner);
+        var review = new TutorialViewModel(_promptResultStore, _applyOrchestrationService, _applyHistoryLog, _dialogService, _llmRunner, _promptTemplateProvider, _fileSavePickerService, _localSettingsService, _buildTestRunner, new FakeFileChangeApplyService());
 
         return new AssistantPanelViewModel(compose, review, _promptResultStore);
     }
@@ -61,7 +61,7 @@ public class AssistantPanelViewModelTests
     public void Constructor_ComposeAndReviewExposeTheGivenInstances()
     {
         var compose = new PromptViewModel(_llmRunner, _localSettingsService, _folderPickerService, _filePickerService, _promptResultStore, _promptTemplateProvider, _runSessionStore, _codebaseIndexService, _workingDirectoryContext, new FakeUiDispatcher());
-        var review = new TutorialViewModel(_promptResultStore, _applyOrchestrationService, _applyHistoryLog, _dialogService, _llmRunner, _promptTemplateProvider, _fileSavePickerService, _localSettingsService, _buildTestRunner);
+        var review = new TutorialViewModel(_promptResultStore, _applyOrchestrationService, _applyHistoryLog, _dialogService, _llmRunner, _promptTemplateProvider, _fileSavePickerService, _localSettingsService, _buildTestRunner, new FakeFileChangeApplyService());
 
         var sut = new AssistantPanelViewModel(compose, review, _promptResultStore);
 

@@ -1,3 +1,4 @@
+using Paarde.Core.Review;
 using Paarde.Core.Models;
 using Paarde.Core.Services;
 using Paarde.Core.ViewModels;
@@ -346,5 +347,45 @@ public class RunSessionStoreTests : IDisposable
 
         Assert.Empty(_promptResultStore.Files);
         Assert.Empty(_applyHistoryLog.Entries);
+    }
+
+    // specs/enforced-code-review R7.1.
+    [Fact]
+    public void AttachReview_SavesTheRecordOnTheActiveSession_AndRestoreKeepsIt()
+    {
+        _store.RecordRun("prompt", "raw", "user");
+        var record = new ReviewRecord(ReviewMode.SuperStrict, true, false, [new ReviewRecordFile("a.cs", ReviewItemKind.CodeFile, true, false, 2, 1, QuestionSource.Llm)], 1);
+
+        _store.AttachReview(record);
+        _store.RestoreLastSession();
+        _store.Resave();
+
+        var saved = ReadOnlySessionFile().Review;
+        Assert.NotNull(saved);
+        Assert.Equal(ReviewMode.SuperStrict, saved.Mode);
+        Assert.Equal(record.Summary(), saved.Summary());
+    }
+
+    [Fact]
+    public void AttachReview_WithNoSession_WritesNothing()
+    {
+        _store.AttachReview(new ReviewRecord(ReviewMode.Required, false, false, []));
+
+        Assert.Empty(SessionFiles());
+    }
+
+    [Fact]
+    public void SessionFileFromBeforeReviews_StillLoads()
+    {
+        _store.RecordRun("prompt", "raw", "user");
+        var path = Assert.Single(SessionFiles());
+        var json = File.ReadAllText(path);
+        Assert.Contains("\"Review\"", json);
+        File.WriteAllText(path, System.Text.RegularExpressions.Regex.Replace(json, @",\s*""Review""\s*:\s*null", string.Empty));
+
+        var session = ReadOnlySessionFile();
+
+        Assert.Null(session.Review);
+        Assert.Equal("user", session.UserPromptText);
     }
 }

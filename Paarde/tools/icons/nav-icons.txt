@@ -21,3 +21,17 @@ save
 play_arrow
 stop
 search
+# specs/passenger-style-shell §6: workbench toolbar, strips and tool windows
+account_tree
+build
+error
+warning
+arrow_back
+arrow_forward
+more_vert
+remove
+smart_toy
+call_split
+chevron_right
+expand_more
+close

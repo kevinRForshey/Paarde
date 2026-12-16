@@ -20,4 +20,23 @@
     <x:String x:Key="NavIcon.Settings">&#xE8B8;</x:String>
     <x:String x:Key="NavIcon.Test">&#xF0C5;</x:String>
     <x:String x:Key="NavIcon.Git">&#xEAF5;</x:String>
+
+    <!-- specs/passenger-style-shell §6: toolbar, strips and tool windows. -->
+    <x:String x:Key="NavIcon.Flow">&#xE97A;</x:String>
+    <x:String x:Key="NavIcon.Folder">&#xE2C7;</x:String>
+    <x:String x:Key="NavIcon.Build">&#xF8CD;</x:String>
+    <x:String x:Key="NavIcon.Run">&#xE037;</x:String>
+    <x:String x:Key="NavIcon.Stop">&#xE047;</x:String>
+    <x:String x:Key="NavIcon.Search">&#xEF7A;</x:String>
+    <x:String x:Key="NavIcon.Error">&#xF8B6;</x:String>
+    <x:String x:Key="NavIcon.Warning">&#xF083;</x:String>
+    <x:String x:Key="NavIcon.Back">&#xE5C4;</x:String>
+    <x:String x:Key="NavIcon.Forward">&#xE5C8;</x:String>
+    <x:String x:Key="NavIcon.More">&#xE5D4;</x:String>
+    <x:String x:Key="NavIcon.Minimize">&#xE15B;</x:String>
+    <x:String x:Key="NavIcon.Assistant">&#xF06C;</x:String>
+    <x:String x:Key="NavIcon.Branch">&#xE0B6;</x:String>
+    <x:String x:Key="NavIcon.ChevronRight">&#xE5CC;</x:String>
+    <x:String x:Key="NavIcon.ExpandMore">&#xE5CF;</x:String>
+    <x:String x:Key="NavIcon.Close">&#xE5CD;</x:String>
 </ResourceDictionary>

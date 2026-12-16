@@ -1,0 +1,45 @@
+<!-- specs/passenger-style-shell §5: the Specs tool window - the task editor's spec file tree, on the
+     left side. The same SpecTodoViewModel singleton backs both, so picking a file here opens it in
+     the task editor, which comes forward in the step tab. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:icons="using:Paarde.Presentation.Icons"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="Paarde.Avalonia.Views.Workbench.SpecFilesToolWindow"
+             x:DataType="vm:SpecTodoViewModel">
+    <Grid RowDefinitions="Auto,Auto,*" Margin="8,0,8,8">
+        <TextBox Grid.Row="0" Watermark="Filter files…" Text="{Binding Files.SpecFileFilter}"
+                 AutomationProperties.Name="Filter spec files" />
+        <Grid Grid.Row="1" Margin="2,6,0,4" ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="{Binding Files.SpecFileCountText}" FontSize="12"
+                       Foreground="{DynamicResource ChromeSecondaryForegroundBrush}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="chrome-icon" Command="{Binding Files.RefreshSpecFilesCommand}"
+                    ToolTip.Tip="Look for new or removed files" AutomationProperties.Name="Refresh spec files">
+                <ui:SymbolIcon Symbol="Refresh" FontSize="14" />
+            </Button>
+        </Grid>
+        <TreeView Grid.Row="2" Name="SpecFilesTree"
+                  Classes="dense"
+                  AutomationProperties.Name="Spec files"
+                  ItemsSource="{Binding Files.SpecTree}"
+                  SelectedItem="{Binding Files.SelectedSpecNode}"
+                  Tapped="OnTreeTapped"
+                  KeyDown="OnTreeKeyDown">
+            <TreeView.Styles>
+                <Style Selector="TreeViewItem" x:DataType="vm:SpecFileNodeViewModel">
+                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                </Style>
+            </TreeView.Styles>
+            <TreeView.ItemTemplate>
+                <TreeDataTemplate x:DataType="vm:SpecFileNodeViewModel" ItemsSource="{Binding Children}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding ToolTip}">
+                        <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.Folder}" IsVisible="{Binding IsFolder}" />
+                        <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.Specs}" IsVisible="{Binding IsFile}" />
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+    </Grid>
+</UserControl>

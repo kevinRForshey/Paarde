@@ -193,10 +193,14 @@ public class SpecDraftingTests : IDisposable
         var req = ws[SpecPhase.Requirements];
 
         Assert.False(req.CanSendRevision);
+        req.AskForChangesCommand.Execute(null);
+        Assert.True(req.IsRevising);
         req.ReviseInstruction = "Add adding";
         Assert.True(req.CanSendRevision);
 
         await req.ReviseCommand.ExecuteAsync(null);
+
+        Assert.False(req.IsRevising);
 
         Assert.Contains("Revise the requirements", _llm.LastPrompt);
         Assert.Contains("Add adding", _llm.LastPrompt);
@@ -212,6 +216,27 @@ public class SpecDraftingTests : IDisposable
         Assert.Equal(revised, File.ReadAllText(PathOf(SpecPhase.Requirements)));
         Assert.False(req.HasProposal);
         Assert.Empty(req.ProposalDiff);
+    }
+
+    // specs/clean-flow-ui T11 (R3.6).
+    [Fact]
+    public void AskForChanges_OpensTheBox_CancelClosesAndClearsIt()
+    {
+        File.WriteAllText(PathOf(SpecPhase.Requirements), Requirements);
+        using var ws = Open();
+        var req = ws[SpecPhase.Requirements];
+
+        req.AskForChangesCommand.Execute(null);
+        req.ReviseInstruction = "Shorter";
+        req.CancelReviseCommand.Execute(null);
+
+        Assert.False(req.IsRevising);
+        Assert.Equal(string.Empty, req.ReviseInstruction);
+        Assert.Equal(Requirements, File.ReadAllText(PathOf(SpecPhase.Requirements)));
+
+        var design = ws[SpecPhase.Design];
+        design.AskForChangesCommand.Execute(null);
+        Assert.False(design.IsRevising);
     }
 
     [Fact]

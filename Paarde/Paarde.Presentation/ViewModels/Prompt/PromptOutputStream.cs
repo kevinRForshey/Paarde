@@ -1,20 +1,17 @@
 using System.Text;
 
-using Paarde.Core.Helpers;
-
 namespace Paarde.Presentation.ViewModels.Prompt;
 
-// A prompt run's live output, split out of PromptViewModel. Text deltas arrive on a background
-// thread, often many per UI frame: Append buffers them and says when a UI flush needs posting, so
-// a burst of tokens costs one string rebuild and one TextBox relayout instead of one per token.
-// ReadableText pulls the response's "tutorial" (or "answer") field out of the raw JSON as it
-// grows, on the UI thread.
+// A prompt run's live output, split out of PromptViewModel. Text deltas and tool calls arrive on
+// the runner's background thread, often many per UI frame: Append buffers them and says when a UI
+// flush needs posting, so a burst of tokens costs one UI update instead of one per token. The
+// readable transcript ("Show output") is built here too, under the same lock, so a tool call
+// lands between the text before and after it, and the UI thread only copies text out.
 internal sealed class PromptOutputStream
 {
-    private static readonly string[] ReadableFieldKeys = ["tutorial", "answer"];
-
     private readonly object _lock = new();
     private readonly StringBuilder _pending = new();
+    private readonly LiveTranscript _transcript = new();
     private bool _flushPosted;
 
     // Raw characters received so far this run, and where the current attempt (the first try, or
@@ -22,11 +19,6 @@ internal sealed class PromptOutputStream
     // exactly with the deltas around it.
     private int _rawLength;
     private int _attemptStart;
-
-    // UI-thread state for the readable-field search.
-    private int _extractAttemptStart;
-    private int _extractScanFrom;
-    private int _extractValueStart = -1;
 
     public void Reset()
     {
@@ -36,11 +28,8 @@ internal sealed class PromptOutputStream
             _flushPosted = false;
             _rawLength = 0;
             _attemptStart = 0;
+            _transcript.Reset();
         }
-
-        _extractAttemptStart = 0;
-        _extractScanFrom = 0;
-        _extractValueStart = -1;
     }
 
     // Any thread. True when the caller should post a flush (none is pending yet).
@@ -50,22 +39,28 @@ internal sealed class PromptOutputStream
         {
             _pending.Append(text);
             _rawLength += text.Length;
-            if (_flushPosted)
-            {
-                return false;
-            }
+            _transcript.Append(text);
+            return RequestFlush();
+        }
+    }
 
-            _flushPosted = true;
-            return true;
+    // Any thread: a finished tool call, as a line of its own in the transcript.
+    public bool AppendActivity(string description)
+    {
+        lock (_lock)
+        {
+            _transcript.AppendActivity(description);
+            return RequestFlush();
         }
     }
 
     // The schema-retry starts a fresh JSON object from here on.
-    public void StartRetry()
+    public void StartRetry(string note)
     {
         lock (_lock)
         {
             _attemptStart = _rawLength;
+            _transcript.BeginRetry(note);
         }
     }
 
@@ -89,29 +84,23 @@ internal sealed class PromptOutputStream
         }
     }
 
-    // The readable field decoded so far, or null while its key hasn't arrived. A retry restarts the
-    // search at its own attempt; until the retry's field arrives the caller keeps showing the
-    // first attempt's text rather than blanking.
-    public string? ReadableText(string raw, int attemptStart)
+    // The end of the readable transcript, at most maxChars long.
+    public string TranscriptTail(int maxChars)
     {
-        if (attemptStart != _extractAttemptStart)
+        lock (_lock)
         {
-            _extractAttemptStart = attemptStart;
-            _extractScanFrom = attemptStart;
-            _extractValueStart = -1;
+            return _transcript.Tail(maxChars);
+        }
+    }
+
+    private bool RequestFlush()
+    {
+        if (_flushPosted)
+        {
+            return false;
         }
 
-        if (_extractValueStart < 0)
-        {
-            _extractValueStart = StreamingJsonFieldReader.FindStringValueStart(raw, _extractScanFrom, ReadableFieldKeys);
-            if (_extractValueStart < 0)
-            {
-                // Back off a little so a key split across two flushes is still found next time.
-                _extractScanFrom = Math.Max(_extractAttemptStart, raw.Length - 64);
-                return null;
-            }
-        }
-
-        return StreamingJsonFieldReader.DecodePartialString(raw, _extractValueStart);
+        _flushPosted = true;
+        return true;
     }
 }

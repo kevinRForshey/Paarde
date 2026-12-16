@@ -138,13 +138,19 @@ jobs:
       # If a release for this tag was already created by hand (e.g. in the GitHub UI while the
       # build was running), attach the binaries to it and leave its title/notes alone rather than
       # failing with "a release with the same tag name already exists".
+      # A tag with a suffix (v1.10.0-dev.1, from Development via scripts/release.sh) is a development
+      # build: publish it as a pre-release so it never becomes the "Latest" release.
       - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          prerelease=()
+          if [[ "${{ github.ref_name }}" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
           if gh release view "${{ github.ref_name }}" > /dev/null 2>&1; then
             echo "Release ${{ github.ref_name }} already exists - uploading assets to it."
             gh release upload "${{ github.ref_name }}" artifacts/* --clobber
           else
-            gh release create "${{ github.ref_name }}" artifacts/* --notes-file changelog.md
+            gh release create "${{ github.ref_name }}" artifacts/* --notes-file changelog.md "${prerelease[@]}"
           fi

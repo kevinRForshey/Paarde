@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paarde.Core.Models;
 using Paarde.Core.Contracts.Services;
+using Paarde.Core.ViewModels;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Strings;
 using Paarde.Presentation.ViewModels;
@@ -74,10 +75,12 @@ public sealed class SpecDraftRunner(PromptViewModel prompt, IPromptResultStore r
     }
 
     // The proposal for the target file if there is one, otherwise the first Markdown proposal.
-    private string? Pick(string workingDirectory, string targetPath)
+    private string? Pick(string workingDirectory, string targetPath) => PickDraft(results.Files, workingDirectory, targetPath);
+
+    public static string? PickDraft(IEnumerable<ProposedFileChangeViewModel> files, string workingDirectory, string targetPath)
     {
         var target = Path.GetFullPath(targetPath);
-        var markdown = results.Files
+        var markdown = files
             .Where(f => f.FilePath.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(f.ProposedContent))
             .ToList();
         var file = markdown.FirstOrDefault(f => string.Equals(Path.GetFullPath(Path.Combine(workingDirectory, f.FilePath)), target,

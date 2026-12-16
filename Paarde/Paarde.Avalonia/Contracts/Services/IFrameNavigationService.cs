@@ -15,4 +15,11 @@ public interface IFrameNavigationService : INavigationService
     {
         get; set;
     }
+
+    // specs/passenger-style-shell R6.2: set by the shell. Navigating to a tools page opens it as a
+    // centre tab here instead of replacing the step page in the frame.
+    IWorkbenchDocuments? Documents
+    {
+        get; set;
+    }
 }

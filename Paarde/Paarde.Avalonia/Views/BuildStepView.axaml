@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:views="using:Paarde.Avalonia.Views"
+             xmlns:review="using:Paarde.Presentation.ViewModels.Review"
+             xmlns:rv="using:Paarde.Avalonia.Views.Review"
              xmlns:specs="using:Paarde.Core.Specs"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:Class="Paarde.Avalonia.Views.BuildStepView"
@@ -10,35 +12,16 @@
     <!-- The guided flow's Build step: the request in plain words (Ready), the agent's live output
          (Running), the proposed changes (Review), then "Test it →" (Applied). -->
     <UserControl.Styles>
-        <Style Selector="Border.card">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="20" />
-        </Style>
-        <Style Selector="Border.chip">
-            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="9" />
-            <Setter Property="Padding" Value="7,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-        <Style Selector="Border.chip > TextBlock">
-            <Setter Property="FontSize" Value="11" />
-        </Style>
-        <Style Selector="TextBlock.taskid">
-            <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,monospace" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Opacity" Value="0.8" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
     </UserControl.Styles>
 
-    <Grid Margin="24,16" RowDefinitions="Auto,*">
+    <Grid Margin="{StaticResource FlowPageMargin}" RowDefinitions="Auto,Auto,*">
+        <!-- specs/enforced-code-review R8.6: a project review policy that couldn't be read. -->
+        <ui:InfoBar Grid.Row="0" Severity="Warning" IsClosable="False" Title="Project review policy problem"
+                    Message="{Binding CodeReview.PolicyProblem}"
+                    IsOpen="{Binding CodeReview.PolicyProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
         <!-- Ready / Applied: the request summary. -->
-        <Border Grid.Row="0" Classes="card" IsVisible="{Binding IsReady}" MaxWidth="860">
+        <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsReady}" MaxWidth="{StaticResource FlowColumnWidth}">
             <StackPanel Spacing="10">
                 <TextBlock Text="{Binding SummaryTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <!-- T20: the spec's open tasks with their IDs and the requirements they cover. -->
@@ -80,6 +63,8 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Text="{Binding LaterTasksText}" Opacity="0.75" TextWrapping="Wrap"
+                           IsVisible="{Binding LaterTasksText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <Button Content="Edit request" Command="{Binding EditRequestCommand}" HorizontalAlignment="Left"
                         IsVisible="{Binding HasSummary}" />
                 <ui:InfoBar IsOpen="{Binding IsBlocked}" IsClosable="False" Severity="Warning"
@@ -95,16 +80,26 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="0" Classes="card" IsVisible="{Binding IsApplied}" MaxWidth="860">
+        <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsApplied}" MaxWidth="{StaticResource FlowColumnWidth}">
             <StackPanel Spacing="8" HorizontalAlignment="Center">
                 <TextBlock Text="✓" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
                 <TextBlock Text="Changes applied." FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock Text="Click Test it → to build the project and run its tests." Opacity="0.75" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding TaskDoneText}" Opacity="0.75" HorizontalAlignment="Center" TextWrapping="Wrap"
+                           IsVisible="{Binding TaskDoneText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="Click Test it → to build the project, run its tests, review and commit." Opacity="0.75"
+                           HorizontalAlignment="Center" TextWrapping="Wrap" />
+                <!-- One task per run: the next open task, without testing first. -->
+                <Button Content="{Binding NextTaskLabel}" Command="{Binding BuildNextTaskCommand}"
+                        IsVisible="{Binding HasNextTask}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                <!-- specs/ease-of-use R3.1: take the changes back out (and untick the task). -->
+                <Button Name="UndoChangesButton" Classes="subtle" Content="Undo these changes" Command="{Binding UndoChangesCommand}"
+                        IsVisible="{Binding CanUndoChanges}" HorizontalAlignment="Center"
+                        ToolTip.Tip="Put the files back as they were before Apply, and untick the task." />
             </StackPanel>
         </Border>
 
         <!-- Running / NoChanges: what the agent is saying. -->
-        <Border Grid.Row="1" Classes="card" IsVisible="{Binding ShowOutput}" Margin="0,0,0,0">
+        <Border Grid.Row="2" Classes="card" IsVisible="{Binding ShowOutput}" Margin="0,0,0,0">
             <Grid RowDefinitions="Auto,Auto,*">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="What the agent is doing" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -114,25 +109,31 @@
                     </StackPanel>
                 </Grid>
                 <ProgressBar Grid.Row="1" Margin="0,8" IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
-                <TextBox Grid.Row="2" Margin="0,8,0,0"
-                         Text="{Binding Prompt.AgentOutputText, Mode=OneWay}"
-                         IsReadOnly="True"
-                         TextWrapping="Wrap"
-                         AcceptsReturn="True"
-                         TextChanged="OnOutputTextChanged" />
+                <views:AgentRunStatusControl Grid.Row="2" Margin="0,8,0,0" x:Name="RunStatus"
+                                             Run="{Binding Prompt}" ShowOutputWhenIdle="True" />
             </Grid>
         </Border>
 
         <!-- Review: the proposed changes (Apply is the footer's big button). -->
-        <Panel Grid.Row="1" IsVisible="{Binding ShowChanges}">
-            <!-- A template, so the review panel never sees this page's view model as its own. -->
-            <ContentControl Content="{Binding Review}" IsVisible="{Binding IsReview}">
+        <!-- specs/enforced-code-review T17: the code review sits beside the changes, or above them
+             when the window is narrow (see BuildStepView.axaml.cs). -->
+        <Grid Grid.Row="2" Name="ChangesGrid" IsVisible="{Binding ShowChanges}" ColumnDefinitions="Auto,*" RowDefinitions="Auto,*">
+            <ContentControl Name="CodeReviewHost" Content="{Binding CodeReview}" IsVisible="{Binding ShowCodeReview}"
+                            Width="360" Margin="0,0,12,0">
                 <ContentControl.ContentTemplate>
-                    <DataTemplate x:DataType="vm:TutorialViewModel">
-                        <views:ReviewPanelControl ShowApplyButton="False" />
+                    <DataTemplate x:DataType="review:CodeReviewViewModel">
+                        <rv:CodeReviewView />
                     </DataTemplate>
                 </ContentControl.ContentTemplate>
             </ContentControl>
-        </Panel>
+            <!-- A template, so the review panel never sees this page's view model as its own. -->
+            <ContentControl Name="ChangesHost" Grid.Column="1" Grid.RowSpan="2" Content="{Binding Review}" IsVisible="{Binding IsReview}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:TutorialViewModel">
+                        <views:ReviewPanelControl ShowApplyButton="False" ShowUndoButtons="False" />
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+        </Grid>
     </Grid>
 </UserControl>

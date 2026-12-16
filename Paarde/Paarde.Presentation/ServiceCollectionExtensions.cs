@@ -4,12 +4,16 @@ using Microsoft.Extensions.Options;
 
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Git;
+using Paarde.Core.Readiness;
 using Paarde.Core.Services;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
-using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
+using Paarde.Presentation.ViewModels.Workbench;
+using Paarde.Presentation.ViewModels.Readiness;
+using Paarde.Presentation.ViewModels.Review;
+using Paarde.Presentation.ViewModels;
 
 namespace Paarde.Presentation;
 
@@ -38,13 +42,19 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(sp => new AnthropicApiRunner(sp.GetRequiredService<AnthropicApiOptionsProvider>().GetOptionsAsync));
         // HeadroomRoutingRunner sits outside the selector so routing applies to whichever runner is
         // picked (specs/headroom-setup-flow R3).
-        services.AddSingleton<ILlmRunner>(sp => new HeadroomRoutingRunner(
-            sp.GetRequiredService<ILocalSettingsService>(),
-            sp.GetRequiredService<IHeadroomProxyManager>(),
-            new LlmRunnerSelector(
+        // CostRecordingRunner is outermost so every run, whoever starts it, reaches the ledger
+        // (specs/ease-of-use T21). The spec source is resolved per run: it depends on ILlmRunner.
+        services.AddSingleton<AgentCostLedger>();
+        services.AddSingleton<ILlmRunner>(sp => new CostRecordingRunner(
+            new HeadroomRoutingRunner(
                 sp.GetRequiredService<ILocalSettingsService>(),
-                sp.GetRequiredService<ClaudeCliRunner>(),
-                sp.GetRequiredService<AnthropicApiRunner>())));
+                sp.GetRequiredService<IHeadroomProxyManager>(),
+                new LlmRunnerSelector(
+                    sp.GetRequiredService<ILocalSettingsService>(),
+                    sp.GetRequiredService<ClaudeCliRunner>(),
+                    sp.GetRequiredService<AnthropicApiRunner>())),
+            sp.GetRequiredService<AgentCostLedger>(),
+            () => sp.GetService<IFlowSpecSource>()));
         services.AddSingleton<IPromptResultStore, PromptResultStore>();
         services.AddSingleton<IPromptTemplateProvider, PromptTemplateProvider>();
         services.AddTransient<IFileChangeApplyService, FileChangeApplyService>();
@@ -120,6 +130,11 @@ public static class ServiceCollectionExtensions
         // one must not stop or report status for whatever's running in the other.
         services.AddKeyedSingleton<IPtyProcessManager, PtyProcessManager>(TerminalViewModel.PtyProcessManagerKey);
         services.AddSingleton<IWorkingDirectoryContext, WorkingDirectoryContext>();
+
+        // specs/enforced-code-review: one policy for the whole app, and one question cache.
+        services.AddSingleton<IReviewPolicyProvider, ReviewPolicyProvider>();
+        services.AddSingleton<IReviewQuestionService, ReviewQuestionService>();
+        services.AddSingleton<SpecApprovalChecks>();
         services.AddSingleton<IActiveEditorContext, ActiveEditorContext>();
         services.AddSingleton<RunPanelViewModel>();
         services.AddSingleton<StatusBarViewModel>();
@@ -157,6 +172,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Func<ISpecFolderWatcher>>(sp => sp.GetRequiredService<ISpecFolderWatcher>);
 
         // ViewModels
+        services.AddTransient<CodeReviewSettingsViewModel>();
         services.AddTransient<SettingsViewModel>();
         // AddSingleton rather than AddTransient - the Assistant panel must be
         // reachable from HistoryViewModel's Fork/Rerun without depending on the Explorer page ever
@@ -179,6 +195,16 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IGitCli, GitCli>();
         services.AddSingleton<IGitService, GitService>();
         services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
+        services.AddSingleton<IFlowUndoService, FlowUndoService>();
+        services.AddSingleton<ISpecStepNavigator, SpecStepNavigator>();
+
+        // specs/ease-of-use R1: the Ready to go card's probes, and the agent gate built on them.
+        services.AddSingleton<IReadinessProbe>(sp => new AgentProbe(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddSingleton<IReadinessProbe>(sp => new SignedInProbe(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddSingleton<IReadinessProbe>(sp => new GitProbe(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddSingleton<IReadinessProbe, ChecksProbe>();
+        services.AddSingleton<ReadinessViewModel>();
+        services.AddSingleton<IAgentGate>(sp => sp.GetRequiredService<ReadinessViewModel>());
         services.AddSingleton<IPromptLauncher>(sp => sp.GetRequiredService<PromptViewModel>());
         services.AddSingleton<IFlowPageAdapterFactory, FlowPageAdapterFactory>();
         services.AddSingleton<FlowCoordinator>();
@@ -189,8 +215,27 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FlowGuideViewModel>();
         services.AddSingleton<TestViewModel>();
         services.AddSingleton<GitViewModel>();
+        services.AddSingleton<IQuickRunAgent, PromptQuickRunAgent>();
+        services.AddSingleton<QuickRunViewModel>();
         services.AddSingleton<SpecStepViewModel>();
+        services.AddSingleton<CodeReviewViewModel>();
         services.AddSingleton<BuildStepViewModel>();
+
+        // specs/passenger-style-shell: the workbench shell's model. IWorkbenchDocuments is mapped
+        // by a front end that hosts tools pages as tabs (Avalonia); without it the Tools menu
+        // navigates the frame as before (WinUI until that spec's T23).
+        services.AddSingleton<IRecentProjects, RecentProjectsService>();
+        services.AddSingleton(sp => new WorkbenchLayoutViewModel(
+            sp.GetRequiredService<ILocalSettingsService>(), sp.GetRequiredService<IUiDispatcher>(), sp));
+        services.AddSingleton<WorkbenchDocumentsViewModel>();
+        services.AddSingleton<ToolWindowBadges>();
+        services.AddSingleton<NavigationHistoryViewModel>();
+        services.AddSingleton<MainToolbarViewModel>();
+        services.AddSingleton<IFlowTreeSource, SpecTreeSource>();
+        services.AddSingleton<IFlowTreeSource, BuildTreeSource>();
+        services.AddSingleton<IFlowTreeSource, TestTreeSource>();
+        services.AddSingleton<IFlowTreeSource, SaveTreeSource>();
+        services.AddSingleton<FlowTreeViewModel>();
 
         return services;
     }

@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
+using Paarde.Core.Models;
 using Paarde.Presentation.ViewModels;
 
 namespace Paarde.WinUI.Views;

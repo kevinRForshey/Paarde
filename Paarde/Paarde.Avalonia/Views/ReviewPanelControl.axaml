@@ -40,6 +40,7 @@
                      destructive-action signal a second channel beyond color (WCAG 1.4.1). -->
                 <Button Command="{Binding UndoLastApplyCommand}" HorizontalAlignment="Stretch"
                          Classes="danger"
+                         IsVisible="{Binding $parent[views:ReviewPanelControl].ShowUndoButtons}"
                          ToolTip.Tip="Restore the files from the most recent apply to their content from right before it.">
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <ui:SymbolIcon Symbol="RotateCounterClockwise" FontSize="14" />
@@ -48,6 +49,7 @@
                 </Button>
                 <Button Command="{Binding RevertAllAppliedCommand}" HorizontalAlignment="Stretch"
                          Classes="danger"
+                         IsVisible="{Binding $parent[views:ReviewPanelControl].ShowUndoButtons}"
                          ToolTip.Tip="Restore every file this session has applied a change to back to its content from before this session.">
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <ui:SymbolIcon Symbol="Restore" FontSize="14" />

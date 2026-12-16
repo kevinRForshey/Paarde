@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="using:Avalonia.Data.Converters"
+             xmlns:models="using:Paarde.Core.Models"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
@@ -10,30 +11,6 @@
     <!-- Epic 35 R5: the Test step. One column: checks setup (first time only), the checks, and
          "Other options". The recommended way forward is the footer's big button. -->
     <UserControl.Styles>
-        <Style Selector="Border.card">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="20" />
-        </Style>
-        <Style Selector="Border.chip">
-            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="9" />
-            <Setter Property="Padding" Value="7,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-        <Style Selector="Border.chip > TextBlock">
-            <Setter Property="FontSize" Value="11" />
-        </Style>
-        <Style Selector="TextBlock.taskid">
-            <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,monospace" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Opacity" Value="0.8" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
         <Style Selector="TextBlock.glyph">
             <Setter Property="FontSize" Value="16" />
             <Setter Property="Width" Value="20" />
@@ -48,7 +25,7 @@
     </UserControl.Styles>
 
     <ScrollViewer>
-        <StackPanel Margin="24,16" Spacing="16" MaxWidth="860" HorizontalAlignment="Stretch">
+        <StackPanel Classes="flow-page">
 
             <!-- First time: how to check this project. -->
             <Border Classes="card" IsVisible="{Binding ShowSetup}">
@@ -61,7 +38,7 @@
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SuggestedChecks">
+                            <DataTemplate x:DataType="models:SuggestedChecks">
                                 <Button Margin="0,0,8,8"
                                         Command="{Binding $parent[UserControl].((vm:TestViewModel)DataContext).UseSuggestionCommand}"
                                         CommandParameter="{Binding}"

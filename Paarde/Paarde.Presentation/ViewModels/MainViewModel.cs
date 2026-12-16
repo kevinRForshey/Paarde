@@ -11,6 +11,7 @@ using Paarde.Core.Git;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Contracts.ViewModels;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels.Readiness;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -19,14 +20,10 @@ namespace Paarde.Presentation.ViewModels;
 // recent projects under them. Once a project is open the big button pulses "Continue →".
 public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlowStepPage
 {
-    private const int MaxRecentProjects = 6;
-
-    private readonly IRunSessionStore _runSessionStore;
-    private readonly ILocalSettingsService _localSettingsService;
-    private readonly PromptViewModel _promptViewModel;
     private readonly IFlowCoordinator _coordinator;
     private readonly IFolderPickerService _folderPicker;
     private readonly IGitService _git;
+    private readonly IRecentProjects _recentProjects;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NewProjectPath))]
@@ -71,7 +68,11 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
     [ObservableProperty]
     private bool flowPrimaryPulse;
 
-    public ObservableCollection<string> RecentProjects { get; } = new();
+    // Shared with the toolbar's project menu (specs/passenger-style-shell R1.3.2).
+    public ObservableCollection<string> RecentProjects => _recentProjects.Items;
+
+    // specs/ease-of-use R1: the Ready to go card, shown once a project is open.
+    public ReadinessViewModel? Readiness { get; }
 
     private readonly ILogger<MainViewModel> _logger;
 
@@ -83,13 +84,14 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
         IFolderPickerService folderPicker,
         IGitService git,
         HowItWorksViewModel howItWorks,
-        ILogger<MainViewModel>? logger = null)
+        ILogger<MainViewModel>? logger = null,
+        ReadinessViewModel? readiness = null,
+        IRecentProjects? recentProjects = null)
     {
+        _recentProjects = recentProjects ?? new RecentProjectsService(runSessionStore, localSettingsService, promptViewModel, folderPicker);
         _logger = logger ?? NullLogger<MainViewModel>.Instance;
+        Readiness = readiness;
         HowItWorks = howItWorks;
-        _runSessionStore = runSessionStore;
-        _localSettingsService = localSettingsService;
-        _promptViewModel = promptViewModel;
         _coordinator = coordinator;
         _folderPicker = folderPicker;
         _git = git;
@@ -129,19 +131,8 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
     public void OnNavigatedTo(object parameter)
     {
         ErrorMessage = string.Empty;
-        RecentProjects.Clear();
         _ = HowItWorks.LoadAsync();
-
-        // Newest first: the prompt panel's recent folders, then folders past runs used.
-        var paths = _promptViewModel.RecentWorkingDirectories
-            .Concat(_runSessionStore.ListSessions().Select(s => s.WorkingDirectoryPath))
-            .Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p))
-            .Distinct(StringComparer.Ordinal)
-            .Take(MaxRecentProjects);
-        foreach (var path in paths)
-        {
-            RecentProjects.Add(path);
-        }
+        _recentProjects.Refresh();
 
         UpdatePrimary();
     }
@@ -226,8 +217,7 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
 
     private async Task SetProjectAsync(string path)
     {
-        _promptViewModel.WorkingDirectoryPath = path;
-        await _localSettingsService.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, path);
+        await _recentProjects.OpenAsync(path);
         UpdatePrimary();
     }
 

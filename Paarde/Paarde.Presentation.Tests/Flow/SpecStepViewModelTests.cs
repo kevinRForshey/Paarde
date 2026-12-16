@@ -7,6 +7,7 @@ using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
+using Paarde.Presentation.ViewModels.Planning;
 
 namespace Paarde.Presentation.Tests.Flow;
 
@@ -51,25 +52,96 @@ public class SpecStepViewModelTests : IDisposable
 
     private sealed record Harness(SpecStepViewModel Sut, FlowCoordinator Coordinator, SpecTodoViewModel Spec, PromptViewModel Prompt, BuildStepViewModel Build);
 
-    private async Task<Harness> CreateAsync(bool workingDirectory = true)
+    private async Task<Harness> CreateAsync(bool workingDirectory = true, SpecApprovalChecks? approvalChecks = null, bool withQuickRun = false, FakeAgentGate? gate = null, FakeReviewPolicyProvider? quickRunReview = null)
     {
+        SpecStepViewModel.SuggestDelay = TimeSpan.Zero;
         if (workingDirectory)
         {
             await _settings.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, _root);
         }
 
         var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
-        var tutorial = new TutorialViewModel(_results, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner());
+        var tutorial = new TutorialViewModel(_results, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
         var spec = new SpecTodoViewModel(new FakeSpecFileService(), () => new FakeSpecFileWatcher(), _settings, _workingDirectory, new FakeFilePickerService(), new FakeFolderPickerService(), _dialog, _navigation, new FakeUiDispatcher());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
-        var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results);
-        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings);
+        _navigator = new SpecStepNavigator(coordinator);
+        var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results, specNavigator: _navigator);
+        var quickRun = withQuickRun
+            ? new QuickRunViewModel(coordinator, new PromptQuickRunAgent(prompt, _results), new FakeApplyOrchestrationService(), new FakeBuildTestRunner(), new FakeGitService(), _settings, quickRunReview)
+            : null;
+        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks, quickRun: quickRun, navigator: _navigator, agentGate: gate);
         if (workingDirectory)
         {
             _workingDirectory.SetCurrent(_root);
         }
 
         return new Harness(sut, coordinator, spec, prompt, build);
+    }
+
+    private SpecStepNavigator? _navigator;
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++)
+        {
+            await Task.Delay(10);
+        }
+    }
+
+    // specs/ease-of-use T9 (R4.2): "Open the design →" on a blocked Build lands on that phase,
+    // after the refresh that navigating to the Spec step starts.
+    [Fact]
+    public async Task ShowPhase_FromBuild_SelectsThatPhase()
+    {
+        var folder = Path.Combine(_root, "specs", "todo");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "requirements.md"), "# R\n### R1 — List\n- **R1.1** Show items.\n");
+        File.WriteAllText(Path.Combine(folder, "tasks.md"), "# Tasks\n- [ ] T1 Show _(R1.1)_\n");
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+        var ws = h.Sut.Workspace!;
+        ws.SelectedPhase = ws[SpecPhase.Tasks];
+
+        // Design, not the suggested Requirements, so a refresh that resets the pick can't pass this.
+        _navigator!.ShowPhase(SpecPhase.Design);
+        h.Sut.OnNavigatedTo(null!);
+        await WaitUntilAsync(() => h.Sut.Workspace?.SelectedPhase.Phase == SpecPhase.Design);
+
+        Assert.Equal(SpecPhase.Design, h.Sut.Workspace!.SelectedPhase.Phase);
+    }
+
+    // specs/quick-run T5: the Quick prompt card replaces the picker and workspace while it's open,
+    // and the footer drives the run.
+    [Fact]
+    public async Task QuickRun_OpenHidesThePickerAndDrivesTheFooter()
+    {
+        WriteSpec();
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        Assert.True(h.Sut.ShowPicker);
+
+        h.Sut.QuickRun!.OpenCommand.Execute(null);
+
+        Assert.True(h.Sut.ShowQuickRun);
+        Assert.False(h.Sut.ShowPicker);
+        Assert.False(h.Sut.ShowWorkspace);
+        Assert.False(h.Sut.ShowDescribe);
+        Assert.Equal("Plan, build, test and push →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.QuickRun.StartCommand, h.Sut.FlowPrimaryCommand);
+
+        h.Sut.QuickRun.CloseCommand.Execute(null);
+
+        Assert.False(h.Sut.ShowQuickRun);
+        Assert.True(h.Sut.ShowPicker);
+    }
+
+    [Fact]
+    public async Task QuickRun_NotRegistered_HasNoCard()
+    {
+        var h = await CreateAsync();
+
+        Assert.False(h.Sut.HasQuickRun);
+        Assert.False(h.Sut.ShowQuickRun);
     }
 
     [Fact]
@@ -83,7 +155,8 @@ public class SpecStepViewModelTests : IDisposable
         Assert.True(h.Sut.ShowDescribe);
         Assert.False(h.Sut.ShowPicker);
         Assert.False(h.Sut.ShowChecklist);
-        Assert.Equal("Draft requirements with agent →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Draft requirements →", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.FlowPrimaryIsKeyboardSafe);
         Assert.Same(h.Sut.DraftRequirementsCommand, h.Sut.FlowPrimaryCommand);
         Assert.Equal("Describe the feature you want to build.", h.Sut.FlowInstruction);
         Assert.False(h.Sut.DraftSpecCommand.CanExecute(null));
@@ -93,6 +166,227 @@ public class SpecStepViewModelTests : IDisposable
 
         Assert.True(h.Sut.DraftSpecCommand.CanExecute(null));
         Assert.True(h.Sut.DraftRequirementsCommand.CanExecute(null));
+    }
+
+    // specs/ease-of-use T16 (R2.2, R2.3): the planning choice follows the description, and the
+    // footer follows the choice.
+    [Fact]
+    public async Task Planning_SuggestsFromTheDescription_AndTheFooterFollows()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        Assert.Equal(PlanningLevel.FullSpec, h.Sut.SelectedPlanning);
+
+        h.Sut.FeatureDescription = "Fix the typo in the --help text";
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal(PlanningLevel.JustDoIt, h.Sut.SuggestedPlanning);
+        Assert.Equal(PlanningLevel.JustDoIt, h.Sut.SelectedPlanning);
+        Assert.True(h.Sut.PlanningOptions[2].IsSuggested && h.Sut.PlanningOptions[2].IsSelected);
+        Assert.Equal("Start quick run →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.StartJustDoItCommand, h.Sut.FlowPrimaryCommand);
+
+        h.Sut.FeatureDescription = "Add an option to pick which columns go into the JSON output";
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal(PlanningLevel.TaskList, h.Sut.SelectedPlanning);
+        Assert.Equal("Draft tasks →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.DraftSpecCommand, h.Sut.FlowPrimaryCommand);
+
+        h.Sut.FeatureDescription = string.Join(' ', Enumerable.Repeat("word", 61));
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal("Draft requirements →", h.Sut.FlowPrimaryLabel);
+        Assert.Same(h.Sut.DraftRequirementsCommand, h.Sut.FlowPrimaryCommand);
+    }
+
+    // Design §2: a pick made in the card wins over later suggestions, and is remembered per project.
+    [Fact]
+    public async Task Planning_AnExplicitPickSticks_AndIsRemembered()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+
+        h.Sut.PlanningOptions[1].SelectCommand.Execute(null);
+        h.Sut.FeatureDescription = string.Join(' ', Enumerable.Repeat("word", 80));
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal(PlanningLevel.TaskList, h.Sut.SelectedPlanning);
+        Assert.Equal(PlanningLevel.FullSpec, h.Sut.SuggestedPlanning);
+        await WaitUntilAsync(() => _settings.Contains(FlowSettingsKeys.LastPlanningByFolder));
+        var saved = await _settings.ReadSettingAsync<Dictionary<string, string>>(FlowSettingsKeys.LastPlanningByFolder);
+        Assert.Equal("TaskList", saved![_root]);
+    }
+
+    // R2.3: with nothing typed, the project's last pick; once there's text, the suggestion.
+    [Fact]
+    public async Task Planning_UsesTheLastPick_UntilThereIsText()
+    {
+        await _settings.SaveSettingAsync(FlowSettingsKeys.LastPlanningByFolder, new Dictionary<string, string> { [_root] = "TaskList" });
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        await WaitUntilAsync(() => h.Sut.SelectedPlanning == PlanningLevel.TaskList);
+
+        h.Sut.FeatureDescription = string.Join(' ', Enumerable.Repeat("word", 80));
+        await h.Sut.SuggestionUpdate;
+
+        Assert.Equal(PlanningLevel.FullSpec, h.Sut.SelectedPlanning);
+    }
+
+    // R2.4: Just do it is off under enforced review, with the quick run's reason, and isn't suggested.
+    [Fact]
+    public async Task Planning_JustDoItIsOff_WhenReviewIsEnforced()
+    {
+        var review = new FakeReviewPolicyProvider();
+        review.Set(Paarde.Core.Review.ReviewMode.Required);
+        var h = await CreateAsync(withQuickRun: true, quickRunReview: review);
+        await h.Sut.RefreshAsync();
+
+        h.Sut.FeatureDescription = "Fix the typo in the --help text";
+        await h.Sut.SuggestionUpdate;
+
+        var justDoIt = h.Sut.PlanningOptions[2];
+        Assert.False(justDoIt.IsEnabled);
+        Assert.StartsWith("Code review is enforced", justDoIt.HelpText);
+        Assert.False(justDoIt.SelectCommand.CanExecute(null));
+        Assert.Equal(PlanningLevel.TaskList, h.Sut.SelectedPlanning);
+        Assert.False(h.Sut.StartJustDoItCommand.CanExecute(null));
+    }
+
+    // Design §2: Just do it hands the description to the quick run, which shows the run.
+    [Fact]
+    public async Task Planning_JustDoIt_StartsTheQuickRun()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        h.Sut.FeatureDescription = "Fix the typo in the --help text";
+        await h.Sut.SuggestionUpdate;
+
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.True(h.Sut.ShowQuickRun);
+        Assert.False(h.Sut.ShowDescribe);
+        Assert.Equal("Fix the typo in the --help text", h.Sut.QuickRun!.RunPrompt);
+        Assert.Equal(string.Empty, h.Sut.QuickRun.Prompt);
+        await h.Sut.QuickRun.Completion;
+        Assert.True(h.Sut.QuickRun.IsFinished);
+    }
+
+    // specs/quick-run T9 (R7.2, R7.4): a prompt too long for a quick run becomes a full spec whose
+    // requirements the agent drafts, and the page says why.
+    [Fact]
+    public async Task QuickRun_LongPrompt_OpensAFullSpecDraftingRequirements()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        var description = "Add an import wizard " + string.Join(' ', Enumerable.Repeat("with steps", 35));
+        var folder = Path.GetDirectoryName(SpecScaffold.NewSpecPath(_root, description))!;
+        var relative = Path.GetRelativePath(_root, Path.Combine(folder, "requirements.md")).Replace('\\', '/');
+        AgentWrites(relative, "# Import\n### R1 — Wizard\n- **R1.1** Show the steps.\n");
+        var quick = h.Sut.QuickRun!;
+        quick.OpenCommand.Execute(null);
+        quick.Prompt = description;
+
+        await quick.StartCommand.ExecuteAsync(null);
+        await h.Sut.HandoffCompletion;
+
+        Assert.Equal(QuickRunStage.HandedOff, quick.Stage);
+        Assert.False(h.Sut.ShowQuickRun);
+        Assert.True(File.Exists(Path.Combine(folder, "requirements.md")));
+        Assert.Contains("Add an import wizard", _llm.LastPrompt);
+        Assert.Equal(SpecPhase.Requirements, h.Sut.Workspace!.SelectedPhase.Phase);
+        Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.HasHandoffNote);
+        Assert.Equal(string.Empty, h.Sut.FeatureDescription);
+    }
+
+    // specs/quick-run T9 (R7.3): a plan with more tasks than a quick run builds opens on the Spec
+    // step for review, unapproved, and nothing is built.
+    [Fact]
+    public async Task QuickRun_BigPlan_OpensTheTasksPhaseForReview()
+    {
+        var h = await CreateAsync(withQuickRun: true);
+        await h.Sut.RefreshAsync();
+        const string Prompt = "Add an export command";
+        var tasksPath = SpecScaffold.NewSpecPath(_root, Prompt);
+        var plan = "# Export\n\n## Tasks\n\n" + string.Concat(Enumerable.Range(1, QuickRunViewModel.MaxQuickTasks + 1).Select(i => $"- [ ] Step {i}\n"));
+        AgentWrites(Path.GetRelativePath(_root, tasksPath).Replace('\\', '/'), plan);
+        var quick = h.Sut.QuickRun!;
+        quick.OpenCommand.Execute(null);
+        quick.Prompt = Prompt;
+
+        await quick.StartCommand.ExecuteAsync(null);
+        await h.Sut.HandoffCompletion;
+
+        Assert.Equal(QuickRunStage.HandedOff, quick.Stage);
+        Assert.False(h.Sut.ShowQuickRun);
+        Assert.Null(SpecStatusFile.Read(Path.GetDirectoryName(tasksPath)!).GetApproval(SpecPhase.Tasks));
+        Assert.Equal(SpecPhase.Tasks, h.Sut.Workspace!.SelectedPhase.Phase);
+        Assert.StartsWith("Approve", h.Sut.FlowPrimaryLabel);
+        Assert.Contains($"{QuickRunViewModel.MaxQuickTasks + 1} tasks", h.Sut.HandoffNote);
+
+        quick.OpenCommand.Execute(null);
+        Assert.False(h.Sut.HasHandoffNote);
+    }
+
+    // specs/ease-of-use T12 (R1.4): drafting is off while the agent can't be reached, and says why.
+    [Fact]
+    public async Task AgentGateBlocked_TurnsDraftingOff_AndSaysWhy()
+    {
+        var gate = new FakeAgentGate();
+        var h = await CreateAsync(gate: gate);
+        await h.Sut.RefreshAsync();
+        h.Sut.FeatureDescription = "A CSV to JSON converter";
+
+        gate.Block();
+
+        Assert.False(h.Sut.DraftSpecCommand.CanExecute(null));
+        Assert.False(h.Sut.DraftRequirementsCommand.CanExecute(null));
+        Assert.Equal("Fix the agent setup on the Project step.", h.Sut.FlowHelp);
+
+        gate.Unblock();
+
+        Assert.True(h.Sut.DraftRequirementsCommand.CanExecute(null));
+    }
+
+    // specs/enforced-code-review T19 (R4.2).
+    [Fact]
+    public async Task EnforcedReview_ApproveShowsAQuestion_AndThePrimaryPointsAtIt()
+    {
+        WriteSpec();
+        var policy = new FakeReviewPolicyProvider();
+        policy.Set(Paarde.Core.Review.ReviewMode.Required);
+        var llm = new FakeLlmRunner { ResultToReturn = new() { Success = true, Output = Review.ReviewTestData.QuestionJson("specs/demo/tasks.md") } };
+        var h = await CreateAsync(approvalChecks: new SpecApprovalChecks(policy, new ReviewQuestionService(llm)));
+        await h.Sut.RefreshAsync();
+
+        await ApproveSelectedAsync(h);
+
+        var check = h.Sut.Workspace!.SelectedPhase.ApprovalCheck;
+        Assert.NotNull(check);
+        // The test data has 2 questions per file, so the quiz is short (specs/clean-flow-ui R4.7, R4.9).
+        Assert.Equal("Answer 2 questions to approve", h.Sut.FlowPrimaryLabel);
+        Assert.Same(check.FocusCommand, h.Sut.FlowPrimaryCommand);
+        Assert.Equal("Answer 2 questions about the tasks to approve them.", h.Sut.FlowInstruction);
+
+        for (var i = 0; i < 2; i++)
+        {
+            if (check.Quiz.NextCommand.CanExecute(null))
+            {
+                await check.Quiz.NextCommand.ExecuteAsync(null);
+            }
+
+            check.Quiz.Question.Choose(check.Quiz.Question.Current!.CorrectIndex);
+            await check.Quiz.Question.SubmitCommand.ExecuteAsync(null);
+        }
+
+        // R4.4: a passed quiz brings back Approve; it doesn't approve by itself.
+        Assert.StartsWith("Approve", h.Sut.FlowPrimaryLabel);
+        Assert.Equal(PhaseStatus.Draft, h.Sut.Workspace.SelectedPhase.Status);
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)h.Sut.FlowPrimaryCommand!).ExecuteAsync(null);
+
+        Assert.Null(h.Sut.Workspace.SelectedPhase.ApprovalCheck);
+        Assert.Equal(PhaseStatus.Approved, h.Sut.Workspace.SelectedPhase.Status);
     }
 
     private static async Task ApproveSelectedAsync(Harness h) =>
@@ -117,6 +411,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal("2 of 4 done", h.Sut.ProgressText);
         Assert.Equal("Tasks 2/4", h.Coordinator.SpecProgress);
         Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.FlowPrimaryIsKeyboardSafe); // specs/ease-of-use R8.1
         Assert.False(h.Sut.FlowPrimaryIsNavigationOnly);
         Assert.Equal("Review the tasks for demo.", h.Sut.FlowInstruction);
         Assert.Contains(h.Sut.Checklist, r => r.Title == "Tasks" && r.IsHeading);
@@ -127,7 +422,7 @@ public class SpecStepViewModelTests : IDisposable
         await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)h.Sut.FlowPrimaryCommand!).ExecuteAsync(null);
 
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(path)!, "spec.json")));
-        Assert.Equal("Build 2 tasks →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", h.Sut.FlowPrimaryLabel);
         Assert.True(h.Sut.FlowPrimaryIsNavigationOnly);
         Assert.Equal("Ready to build demo.", h.Sut.FlowInstruction);
         Assert.Equal("Quick · Tasks ✓ 2/4", h.Sut.SelectedSpec?.Summary);
@@ -135,7 +430,7 @@ public class SpecStepViewModelTests : IDisposable
         await h.Sut.BuildCommand.ExecuteAsync(null);
 
         Assert.Equal(FlowStep.Implement, h.Coordinator.CurrentStep);
-        Assert.Equal("Build 2 tasks from demo", h.Build.SummaryTitle);
+        Assert.StartsWith("Build ", h.Build.SummaryTitle);
         Assert.Contains("Pick columns", h.Prompt.PromptText);
     }
 
@@ -153,22 +448,30 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal("Requirements ● · Design ○ · Tasks ● 0/1", h.Sut.SelectedSpec?.Summary);
         Assert.Equal(SpecPhase.Requirements, ws.SelectedPhase.Phase);
         Assert.Equal("Requirements · 1/3", h.Coordinator.SpecProgress);
+        // specs/ease-of-use T8 (R4.1): the rail names the real blocker, not the gate's "design".
+        Assert.Equal(SpecGate.ApproveRequirementsFirst, h.Coordinator.BuildWaitingReason);
         Assert.Equal("Approve requirements ✓", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.FlowPrimaryIsKeyboardSafe);
         Assert.Equal(FlowGuidance.PhasePurpose(SpecPhase.Requirements), h.Sut.FlowHelp);
 
         await ApproveSelectedAsync(h);
 
         Assert.Equal("Requirements approved.", h.Sut.FlowInstruction);
         Assert.Equal("Draft the design with agent →", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.FlowPrimaryIsKeyboardSafe);
         Assert.Equal("Next, the agent drafts the design from the approved requirements.", h.Sut.FlowHelp);
 
         ws.SelectedPhase = ws[SpecPhase.Tasks];
 
         Assert.Equal("Tasks 0/1", h.Coordinator.SpecProgress);
+        Assert.Equal(SpecGate.ApproveDesignFirst, h.Coordinator.BuildWaitingReason);
         Assert.Equal("The tasks for todo have to wait.", h.Sut.FlowInstruction);
-        Assert.Equal("Approve the tasks ✓", h.Sut.FlowPrimaryLabel);
-        Assert.Null(h.Sut.FlowPrimaryCommand);
+        // specs/ease-of-use R9.4: a locked phase offers the phase that unblocks it, not a dead Approve.
+        Assert.Equal("Open the design →", h.Sut.FlowPrimaryLabel);
+        Assert.True(h.Sut.FlowPrimaryIsNavigationOnly);
         Assert.Equal(SpecGate.ApproveDesignFirst, h.Sut.FlowHelp);
+        h.Sut.FlowPrimaryCommand!.Execute(null);
+        Assert.Same(ws[SpecPhase.Design], ws.SelectedPhase);
 
         // The agent writes nothing (FakeLlmRunner returns no files): Try again, or write it.
         ws.SelectedPhase = ws[SpecPhase.Requirements];
@@ -193,7 +496,7 @@ public class SpecStepViewModelTests : IDisposable
         h.Sut.NextPhaseCommand.Execute(null);
 
         Assert.Equal("Approve tasks ✓", h.Sut.FlowPrimaryLabel);
-        Assert.Equal("1 of 2 requirements covered. Not covered: R1.2.", h.Sut.FlowHelp);
+        Assert.Equal("Tasks cover 1 of 2 requirements.", h.Sut.FlowHelp);
 
         _dialog.ConfirmResultQueue.Enqueue(false);
         await ApproveSelectedAsync(h);
@@ -203,7 +506,7 @@ public class SpecStepViewModelTests : IDisposable
 
         await ApproveSelectedAsync(h);
 
-        Assert.Equal("Build 1 task →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", h.Sut.FlowPrimaryLabel);
         Assert.Equal("Requirements ✓ · Design ✓ · Tasks ✓ 0/1", h.Sut.SelectedSpec?.Summary);
     }
 
@@ -218,7 +521,7 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal(SpecKind.SingleDocument, h.Sut.Workspace!.Kind);
         Assert.Equal("ROADMAP.md", h.Sut.SelectedSpec?.Name);
         Assert.Equal("0/1 done", h.Sut.SelectedSpec?.Summary);
-        Assert.Equal("Build 1 task →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Build the next task →", h.Sut.FlowPrimaryLabel);
         Assert.False(h.Sut.Workspace.SelectedPhase.CanApprove);
     }
 
@@ -367,13 +670,6 @@ public class SpecStepViewModelTests : IDisposable
     }
 
     [Fact]
-    public void RequirementsStarter_KeepsTheTemplateWhenThereIsNoDescription()
-    {
-        Assert.Equal(SpecTemplates.Requirements("x"), SpecStepViewModel.RequirementsStarter("x", "  "));
-        Assert.Contains("Because.", SpecStepViewModel.RequirementsStarter("x", "Because."));
-    }
-
-    [Fact]
     public async Task DraftSpec_WritesTheAgentsSpecAndPulsesBuild()
     {
         var h = await CreateAsync();
@@ -513,6 +809,7 @@ public class SpecStepViewModelTests : IDisposable
         await req.ReviseCommand.ExecuteAsync(null);
 
         Assert.Equal("Accept the changes ✓", h.Sut.FlowPrimaryLabel);
+        Assert.False(h.Sut.FlowPrimaryIsKeyboardSafe);
         Assert.Equal("Check the agent's changes to the requirements for todo.", h.Sut.FlowInstruction);
 
         h.Sut.FlowPrimaryCommand!.Execute(null);
@@ -533,7 +830,7 @@ public class SpecStepViewModelTests : IDisposable
         h.Sut.CancelDraftCommand.Execute(null);
         h.Sut.OnNavigatedFrom();
         Assert.False(h.Sut.DraftRequirementsCommand.CanExecute(null));
-        Assert.Equal("Draft requirements with agent →", h.Sut.FlowPrimaryLabel);
+        Assert.Equal("Draft tasks →", h.Sut.FlowPrimaryLabel);
         h.Sut.Dispose();
     }
 

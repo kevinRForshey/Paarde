@@ -135,7 +135,7 @@
                         <FontIcon Glyph="{StaticResource NavIcon.Test}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Git" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.GitViewModel">
+                <NavigationViewItem Content="Save" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.GitViewModel">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="{StaticResource NavIcon.Git}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </NavigationViewItem.Icon>
@@ -187,7 +187,8 @@
                                                     BorderThickness="0"
                                                     Padding="6,4"
                                                     Opacity="{x:Bind helpers:BindingFunctions.StepOpacity(IsCurrent, IsDone), Mode=OneWay}"
-                                                    ToolTipService.ToolTip="{x:Bind ToolTip, Mode=OneWay}">
+                                                    ToolTipService.ToolTip="{x:Bind ToolTipWithShortcut, Mode=OneWay}"
+                                                    AutomationProperties.Name="{x:Bind ToolTip, Mode=OneWay}">
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <Border Width="24" Height="24" CornerRadius="12" BorderThickness="1"
                                                             Background="{x:Bind helpers:BindingFunctions.StepMarkerBackground(IsCurrent, IsDone), Mode=OneWay}"
@@ -220,6 +221,7 @@
                                     <TextBlock Text="{x:Bind ViewModel.FlowRail.LoopText, Mode=OneWay}" FontSize="12" />
                                 </Border>
                                 <TextBlock Text="{x:Bind ViewModel.FlowRail.ContextText, Mode=OneWay}"
+                                           ToolTipService.ToolTip="{x:Bind ViewModel.FlowRail.ContextToolTip, Mode=OneWay}"
                                            Opacity="0.7"
                                            FontSize="12"
                                            MaxWidth="360"
@@ -289,8 +291,9 @@
                                 Style="{StaticResource AccentButtonStyle}"
                                 Content="{x:Bind ViewModel.FlowFooter.PrimaryLabel, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.FlowFooter.PrimaryCommand, Mode=OneWay}"
+                                IsEnabled="{x:Bind ViewModel.FlowFooter.IsPrimaryEnabled, Mode=OneWay}"
                                 Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(ViewModel.FlowFooter.HasPrimary), Mode=OneWay}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.FlowFooter.Status, Mode=OneWay}">
+                                ToolTipService.ToolTip="{x:Bind ViewModel.FlowFooter.PrimaryToolTip, Mode=OneWay}">
                             <Button.RenderTransform>
                                 <ScaleTransform x:Name="FlowPrimaryScale" ScaleX="1" ScaleY="1" />
                             </Button.RenderTransform>

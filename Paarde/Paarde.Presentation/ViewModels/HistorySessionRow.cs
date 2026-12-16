@@ -19,6 +19,12 @@ public record HistorySessionRow(RunSession Session, string DisplayText)
             ? string.Format("History_SpecDraftRow".Resolve(), timestamp, Excerpt(session.UserPromptText))
             : string.Format("History_SessionRow".Resolve(), timestamp, Excerpt(session.UserPromptText), session.FileCount);
 
+        // specs/enforced-code-review R7.2: one line on how the change was reviewed.
+        if (session.Review is { } review)
+        {
+            displayText += " · " + review.Summary();
+        }
+
         return new HistorySessionRow(session, displayText);
     }
 

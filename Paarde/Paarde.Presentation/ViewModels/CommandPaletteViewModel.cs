@@ -42,7 +42,8 @@ public partial class CommandPaletteViewModel : ObservableObject
 
     public ObservableCollection<PaletteCommand> Results { get; } = new();
 
-    public CommandPaletteViewModel(RunPanelViewModel runPanelViewModel, SpecTodoViewModel specTodoViewModel, INavigationService navigationService)
+    public CommandPaletteViewModel(RunPanelViewModel runPanelViewModel, SpecTodoViewModel specTodoViewModel, INavigationService navigationService,
+        Flow.FlowGuideViewModel? flowGuide = null)
     {
         PaletteCommand GoTo(string name, Type viewModelType) =>
             new($"Go to {name}", () => true, () => navigationService.NavigateTo(viewModelType.FullName!));
@@ -60,6 +61,14 @@ public partial class CommandPaletteViewModel : ObservableObject
             GoTo("History", typeof(HistoryViewModel)),
             GoTo("Settings", typeof(SettingsViewModel)),
         };
+
+        // specs/passenger-style-shell R5.6: the Tools ▾ menu that held Help is gone; the palette
+        // (the toolbar's Search) is where it lives now.
+        if (flowGuide is not null)
+        {
+            ((List<PaletteCommand>)_registry).Add(new("Help: How Paarde works",
+                () => flowGuide.ShowHelpCommand.CanExecute(null), () => flowGuide.ShowHelpCommand.Execute(null)));
+        }
     }
 
     public void AttachQuickOpen(QuickOpenViewModel quickOpenViewModel) => _quickOpenViewModel = quickOpenViewModel;

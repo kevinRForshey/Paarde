@@ -24,6 +24,12 @@ public static class BindingFunctions
 
     public static bool IsNotEmpty(string? value) => !string.IsNullOrEmpty(value);
 
+    // Avalonia's `!` binding negation.
+    public static bool Not(bool value) => !value;
+
+    // Avalonia's StringFormat, for accessible names built from a fixed prefix and a value.
+    public static string Concat(string prefix, string? value) => prefix + value;
+
     public static Visibility VisibleIf(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
     public static Visibility CollapsedIf(bool value) => value ? Visibility.Collapsed : Visibility.Visible;

@@ -57,6 +57,25 @@ public partial class SpecTodoViewModel : IFlowSpecSource
         return ticked;
     }
 
+    public async Task<int> MarkTasksOpenAsync(IReadOnlyList<string> ids)
+    {
+        if (_session.Document is null || _session.Editor is not { } editor || ids.Count == 0)
+        {
+            return 0;
+        }
+
+        var assigner = TaskIdAssigner.Assign(_session.Document);
+        var unticked = ids.Select(assigner.Find).OfType<SpecItem>().Distinct().Count(item => editor.SetChecked(item, false));
+        if (unticked > 0)
+        {
+            Checklist.Refresh();
+            UpdatePendingState();
+            await SaveCoreAsync();
+        }
+
+        return unticked;
+    }
+
     // A readable name for the open spec: its folder for the usual specs/<name>/tasks.md layout,
     // otherwise the file name without extension.
     public string? OpenSpecDisplayName

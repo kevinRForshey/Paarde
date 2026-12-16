@@ -93,15 +93,8 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         GoTo(StartupStep(WorkingDirectoryPath, Directory.Exists));
     }
 
-    public static string DisplayName(FlowStep step) => step switch
-    {
-        FlowStep.Folder => "Project",
-        FlowStep.Spec => "Spec",
-        FlowStep.Implement => "Build",
-        FlowStep.Test => "Test",
-        FlowStep.Git => "Save",
-        _ => "Done",
-    };
+    // specs/usability-improvement R6.1: the step's one name lives in FlowNames.
+    public static string DisplayName(FlowStep step) => FlowNames.Step(step);
 
     public StepState GetStepState(FlowStep step)
     {
@@ -115,7 +108,12 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
             return StepState.Done;
         }
 
-        return GetBlockedReason(step) != null ? StepState.Blocked : StepState.Upcoming;
+        if (GetBlockedReason(step) != null)
+        {
+            return StepState.Blocked;
+        }
+
+        return step == FlowStep.Implement && BuildWaitingReason != null ? StepState.Waiting : StepState.Upcoming;
     }
 
     public string? GetBlockedReason(FlowStep step) =>
@@ -178,7 +176,7 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
     public void StartNextRun(FlowEntryReason reason, string? goal = null)
     {
         RunNumber++;
-        RoundGoal = string.IsNullOrWhiteSpace(goal) ? "build the remaining items" : goal;
+        RoundGoal = string.IsNullOrWhiteSpace(goal) ? "build the next task" : goal;
         _done.Remove(FlowStep.Implement);
         _done.Remove(FlowStep.Test);
         _done.Remove(FlowStep.Git);
@@ -206,6 +204,18 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         {
             SpecProgress = text;
             OnPropertyChanged(nameof(SpecProgress));
+        }
+    }
+
+    public string? BuildWaitingReason { get; private set; }
+
+    public void SetBuildWaitingReason(string? reason)
+    {
+        if (BuildWaitingReason != reason)
+        {
+            BuildWaitingReason = reason;
+            OnPropertyChanged(nameof(BuildWaitingReason));
+            StateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

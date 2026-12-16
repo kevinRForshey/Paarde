@@ -14,6 +14,7 @@ using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.WinUI.Contracts.Services;
 using Paarde.WinUI.Controls;
+using Paarde.WinUI.Helpers;
 using Paarde.WinUI.Services;
 using Paarde.WinUI.ViewModels;
 using Paarde.WinUI.Views;
@@ -85,6 +86,11 @@ public partial class App : Application
             WriteTo.Console().
             WriteTo.Debug().
             WriteTo.File(logFilePath, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14);
+
+            if (SmokeRun.Requested)
+            {
+                loggerConfiguration.WriteTo.Sink(SmokeRun.Errors);
+            }
         }).
         ConfigureServices((context, services) =>
         {
@@ -115,7 +121,12 @@ public partial class App : Application
         Build();
 
         UnhandledException += (_, e) =>
+        {
             GetService<ILogger<App>>().LogCritical(e.Exception, "Unhandled exception on the UI thread.");
+
+            // A smoke run reports the failure through its exit code rather than dying mid-walk.
+            e.Handled = SmokeRun.Requested;
+        };
     }
 
     // The logging setup above runs ahead of DI and so only has IConfiguration to read
@@ -216,6 +227,11 @@ public partial class App : Application
         catch (Exception ex)
         {
             GetService<ILogger<App>>().LogError(ex, "Failed to initialize theme/restore the last session/navigate to the start page on startup.");
+        }
+
+        if (SmokeRun.Requested)
+        {
+            SmokeRun.Start(GetService<IFrameNavigationService>(), GetService<IPageService>(), GetService<ILogger<App>>());
         }
     }
 }

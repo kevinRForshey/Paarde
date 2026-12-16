@@ -2,10 +2,12 @@ using Paarde.Core.Specs;
 using Paarde.Core.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
+using Paarde.Core.Review;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.Tests.Flow;
 
@@ -20,22 +22,48 @@ public class BuildStepViewModelTests
     private readonly FakeApplyOrchestrationService _apply = new();
     private readonly FakeDialogService _dialog = new() { ConfirmResultToReturn = true };
     private readonly FakeFlowSpecSource _spec = new();
+    private FlowUndoService? _undo;
+    private SpecStepNavigator? _navigator;
 
-    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut()
+    private (BuildStepViewModel Sut, FlowCoordinator Coordinator, PromptViewModel Prompt) CreateSut(FakeReviewPolicyProvider? reviewPolicy = null, bool withUndo = false, bool withNavigator = false, FakeAgentGate? gate = null)
     {
         var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
-        var tutorial = new TutorialViewModel(_results, _apply, new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner());
+        var tutorial = new TutorialViewModel(_results, _apply, new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
-        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results);
+        var review = reviewPolicy is null ? null : new CodeReviewViewModel(tutorial, reviewPolicy, new ReviewQuestionService(_llm), _results, new FakeRunSessionStore(), new FakeUiDispatcher());
+        _undo = withUndo ? new FlowUndoService(_apply, _dialog, _spec, coordinator) : null;
+        _navigator = withNavigator ? new SpecStepNavigator(coordinator) : null;
+        var sut = new BuildStepViewModel(coordinator, prompt, tutorial, _spec, _results, review, _undo, _navigator, gate);
         _workingDirectory.SetCurrent("/repo");
         return (sut, coordinator, prompt);
+    }
+
+    // specs/ease-of-use T12 (R1.4): Run agent is off while the agent can't be reached, and says why.
+    [Fact]
+    public void AgentGateBlocked_TurnsRunAgentOff_AndSaysWhy()
+    {
+        var gate = new FakeAgentGate();
+        var (sut, _, prompt) = CreateSut(gate: gate);
+        prompt.PromptText = "Add a --verbose flag";
+        sut.OnNavigatedTo(null!);
+        Assert.True(sut.RunAgentCommand.CanExecute(null));
+
+        gate.Block();
+
+        Assert.False(sut.RunAgentCommand.CanExecute(null));
+        Assert.Equal("Fix the agent setup on the Project step.", sut.FlowHelp);
+
+        gate.Unblock();
+
+        Assert.True(sut.RunAgentCommand.CanExecute(null));
+        Assert.NotEqual("Fix the agent setup on the Project step.", sut.FlowHelp);
     }
 
     [Fact]
     public void WithNothingToBuild_AsksForARequest()
     {
         _spec.OpenSpecPath = null;
-        var (sut, _, _) = CreateSut();
+        var (sut, coordinator, prompt) = CreateSut(withNavigator: true);
 
         sut.OnNavigatedTo(null!);
 
@@ -43,9 +71,19 @@ public class BuildStepViewModelTests
         Assert.True(sut.IsEditingRequest);
         Assert.False(sut.HasSummary);
         Assert.Equal("Your request", sut.SummaryTitle);
-        Assert.Equal("Run agent", sut.FlowPrimaryLabel);
-        Assert.Equal("Tell the agent what to build.", sut.FlowInstruction);
+        // specs/ease-of-use T9 (R4.3): no spec open, so the primary goes to the spec picker.
+        Assert.Equal("Choose or start a spec →", sut.FlowPrimaryLabel);
+        Assert.True(sut.FlowPrimaryIsNavigationOnly);
+        Assert.Equal("No spec is open.", sut.FlowInstruction);
         Assert.False(sut.RunAgentCommand.CanExecute(null));
+
+        prompt.PromptText = "Add a --verbose flag";
+        Assert.Equal("Run agent", sut.FlowPrimaryLabel);
+        Assert.True(sut.FlowPrimaryIsKeyboardSafe);
+        prompt.PromptText = string.Empty;
+
+        sut.FlowPrimaryCommand!.Execute(null);
+        Assert.Equal(FlowStep.Spec, coordinator.CurrentStep);
     }
 
     [Fact]
@@ -59,8 +97,9 @@ public class BuildStepViewModelTests
         Assert.True(sut.IsReady);
         Assert.False(sut.IsEditingRequest);
         Assert.True(sut.HasSummary);
-        Assert.Equal("Build 2 tasks from demo", sut.SummaryTitle);
+        Assert.Equal("Build: Parse the CSV", sut.SummaryTitle);
         Assert.Contains("Parse the CSV", prompt.PromptText);
+        Assert.Equal("1 more task after this one. You'll choose whether to build the next one or test first.", sut.LaterTasksText);
         Assert.Equal("Ready to build.", sut.FlowInstruction);
         Assert.Same(sut.RunAgentCommand, sut.FlowPrimaryCommand);
         Assert.True(sut.RunAgentCommand.CanExecute(null));
@@ -88,6 +127,85 @@ public class BuildStepViewModelTests
         sut.RunAgainCommand.Execute(null);
 
         Assert.True(sut.IsReady);
+    }
+
+    // specs/ease-of-use T15 (R1.5): a run that failed to sign in points at the Project step.
+    [Fact]
+    public async Task SignInFailure_PointsAtTheProjectStep()
+    {
+        _spec.Open.Add("Parse the CSV");
+        _llm.ResultToReturn = new() { Success = false, ExitCode = 1, ErrorMessage = "Invalid API key · Please run /login" };
+        var (sut, coordinator, prompt) = CreateSut();
+        sut.PrepareFromSpec();
+
+        await sut.RunAgentCommand.ExecuteAsync(null);
+
+        Assert.True(sut.IsReady);
+        Assert.True(prompt.IsSignInProblem);
+        Assert.EndsWith(PromptViewModel.SignInProblemText, prompt.StatusMessage);
+        Assert.Equal("Fix sign-in on the Project step →", sut.FlowPrimaryLabel);
+        Assert.True(sut.FlowPrimaryIsNavigationOnly);
+
+        sut.FlowPrimaryCommand!.Execute(null);
+
+        Assert.Equal(FlowStep.Folder, coordinator.CurrentStep);
+    }
+
+    [Fact]
+    public async Task OtherFailures_AreNotSignInProblems()
+    {
+        _spec.Open.Add("Parse the CSV");
+        _llm.ResultToReturn = new() { Success = false, ExitCode = 1, ErrorMessage = "Credit balance is too low" };
+        var (sut, _, prompt) = CreateSut();
+        sut.PrepareFromSpec();
+
+        await sut.RunAgentCommand.ExecuteAsync(null);
+
+        Assert.False(prompt.IsSignInProblem);
+        Assert.Equal("Run agent", sut.FlowPrimaryLabel);
+    }
+
+    [Fact]
+    public async Task EnforcedReview_ShowsTheReview_AndSaysWhyApplyIsDisabled()
+    {
+        var policy = new FakeReviewPolicyProvider();
+        policy.Set(ReviewMode.Required);
+        _spec.Open.Add("Parse the CSV");
+        var (sut, _, _) = CreateSut(policy);
+        sut.PrepareFromSpec();
+        await sut.RunAgentCommand.ExecuteAsync(null);
+        var callsBeforeReview = _llm.CallCount;
+
+        _results.SetResult("tutorial", [new ProposedFileChangeViewModel("a.txt", "proposed", "original")], "/repo");
+        sut.CodeReview!.CanApplyAll();
+
+        Assert.True(sut.ShowCodeReview);
+        Assert.Equal("Apply 1 change", sut.FlowPrimaryLabel);
+        Assert.False(sut.FlowPrimaryIsKeyboardSafe); // specs/ease-of-use R8.1
+        Assert.False(sut.FlowPrimaryCommand!.CanExecute(null));
+        Assert.Equal("Review 1 more file to apply.", sut.FlowHelp);
+        Assert.Equal(callsBeforeReview, _llm.CallCount);
+
+        sut.CodeReview.Items[0].IsReviewed = true;
+
+        Assert.True(sut.FlowPrimaryCommand!.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ReviewOff_LeavesTheBuildStepAsItWas()
+    {
+        _spec.Open.Add("Parse the CSV");
+        var (sut, _, _) = CreateSut(new FakeReviewPolicyProvider());
+        sut.PrepareFromSpec();
+        await sut.RunAgentCommand.ExecuteAsync(null);
+        var calls = _llm.CallCount;
+
+        _results.SetResult("tutorial", [new ProposedFileChangeViewModel("a.txt", "proposed", "original")], "/repo");
+
+        Assert.False(sut.ShowCodeReview);
+        Assert.True(sut.FlowPrimaryCommand!.CanExecute(null));
+        Assert.Equal("Pick a file to see what changed. Untick anything you don't want.", sut.FlowHelp);
+        Assert.Equal(calls, _llm.CallCount);
     }
 
     [Fact]
@@ -154,16 +272,16 @@ public class BuildStepViewModelTests
         sut.PrepareFromSpec();
 
         Assert.True(sut.HasTasks);
-        Assert.Equal(["T3", "#4"], sut.Tasks.Select(t => t.Id));
+        Assert.Equal(["T3"], sut.Tasks.Select(t => t.Id));
         Assert.False(sut.IsBlocked);
-        Assert.Equal("Build 2 tasks from demo", sut.SummaryTitle);
-        Assert.Equal(["T3 Parse the CSV · R1.1, R1.2", "#4 Polish"], prompt.RequestSummaryItems);
+        Assert.Equal("Build T3: Parse the CSV", sut.SummaryTitle);
+        Assert.Equal(["T3 Parse the CSV · R1.1, R1.2"], prompt.RequestSummaryItems);
         Assert.Contains("- [T3] Parse the CSV (covers R1.1, R1.2)", prompt.PromptText);
-        Assert.Contains("- [#4] Polish", prompt.PromptText);
+        Assert.Contains("Later tasks (for context only, don't build these now):\n- [#4] Polish", prompt.PromptText.ReplaceLineEndings("\n"));
         Assert.Contains("The spec's requirements.md and design.md are below for context.", prompt.PromptText);
         Assert.Contains("- **R1.1** Read CSV.", prompt.PromptText);
         Assert.Contains("A parser.", prompt.PromptText);
-        Assert.Contains(FlowPrompts.CompletedTasksInstruction, prompt.PromptText);
+        Assert.Contains("include its ID (T3) in `completedTasks`", prompt.PromptText);
     }
 
     [Fact]
@@ -172,7 +290,10 @@ public class BuildStepViewModelTests
         _spec.Tasks.Add(new("T1", "Parse the CSV", []));
         _spec.CanBuild = false;
         _spec.BuildBlockedReason = "Approve the design first.";
-        var (sut, coordinator, prompt) = CreateSut();
+        _spec.SuggestedPhase = SpecPhase.Design;
+        var (sut, coordinator, prompt) = CreateSut(withNavigator: true);
+        SpecPhase? requested = null;
+        _navigator!.PhaseRequested += (_, phase) => requested = phase;
 
         sut.PrepareFromSpec();
 
@@ -181,13 +302,16 @@ public class BuildStepViewModelTests
         Assert.False(sut.HasTasks);
         Assert.False(sut.IsEditingRequest);
         Assert.Equal(string.Empty, prompt.PromptText);
-        Assert.Equal("← Back to Spec", sut.FlowPrimaryLabel);
+        // specs/ease-of-use T9 (R4.2): straight to the phase that blocks the build.
+        Assert.Equal("Open the design →", sut.FlowPrimaryLabel);
         Assert.Equal("This spec isn't ready to build yet.", sut.FlowInstruction);
         Assert.Equal("Approve the design first.", sut.FlowHelp);
+        Assert.Equal(SpecGate.ApproveDesignFirst, coordinator.BuildWaitingReason);
 
         sut.FlowPrimaryCommand!.Execute(null);
 
         Assert.Equal(FlowStep.Spec, coordinator.CurrentStep);
+        Assert.Equal(SpecPhase.Design, requested);
     }
 
     [Fact]
@@ -201,5 +325,113 @@ public class BuildStepViewModelTests
 
         Assert.False(sut.HasTasks);
         Assert.False(sut.IsBlocked);
+    }
+
+    // specs/ease-of-use R3.1, R3.3: Undo restores the files, unticks the task and goes back to
+    // Ready with the same task.
+    [Fact]
+    public async Task UndoAfterApply_ReturnsToReadyWithTheSameTask()
+    {
+        _spec.Tasks.AddRange([new("T1", "Parse the CSV", []), new("T2", "Write the JSON", [])]);
+        _apply.TryUndoLastApplyResultToReturn = true;
+        _apply.UndoLastApplyRevertResultToReturn = new RevertResult([new RevertFileResult("a.txt", true)]);
+        var (sut, _, _) = CreateSut(withUndo: true);
+        sut.PrepareFromSpec();
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.True(sut.CanUndoChanges);
+        Assert.Equal(["a.txt"], _undo!.Batch!.Files);
+        Assert.Equal(["T1"], _undo.Batch.TaskIds);
+
+        await sut.UndoChangesCommand.ExecuteAsync(null);
+
+        Assert.True(sut.IsReady);
+        Assert.False(sut.CanUndoChanges);
+        Assert.Equal(["T1"], _spec.MarkedOpen);
+        Assert.Equal("T1", Assert.Single(sut.Tasks).Id);
+        Assert.Equal("Undid the changes to 1 file. Unticked T1.", sut.FlowHelp);
+    }
+
+    // One task per run: applying ticks the task, then offers the next task or Test.
+    [Fact]
+    public async Task Apply_TicksTheTask_AndOffersTheNextOne()
+    {
+        _spec.Tasks.AddRange([new("T1", "Parse the CSV", []), new("T2", "Write the JSON", [])]);
+        var (sut, coordinator, prompt) = CreateSut();
+        sut.PrepareFromSpec();
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.Equal(["T1"], _spec.MarkedDone);
+        Assert.StartsWith("Marked T1 done", sut.TaskDoneText);
+        Assert.True(sut.HasNextTask);
+        Assert.Equal("Build the next task: T2 Write the JSON", sut.NextTaskLabel);
+        Assert.Equal("Test it →", sut.FlowPrimaryLabel);
+        Assert.Equal("The changes are in. Build the next task, or test, review and commit first.", sut.FlowInstruction);
+        var run = coordinator.RunNumber;
+
+        sut.BuildNextTaskCommand.Execute(null);
+
+        Assert.Equal(run + 1, coordinator.RunNumber);
+        Assert.Equal(FlowStep.Implement, coordinator.CurrentStep);
+        Assert.True(sut.IsReady);
+        Assert.False(sut.HasNextTask);
+        Assert.Equal("Build T2: Write the JSON", sut.SummaryTitle);
+        Assert.Contains("- [T2] Write the JSON", prompt.PromptText);
+        Assert.DoesNotContain("Parse the CSV", prompt.PromptText);
+        Assert.Null(sut.LaterTasksText);
+    }
+
+    [Fact]
+    public async Task Apply_OfTheLastTask_OffersOnlyTest()
+    {
+        _spec.Tasks.Add(new("T1", "Parse the CSV", []));
+        var (sut, _, _) = CreateSut();
+        sut.PrepareFromSpec();
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.Equal(["T1"], _spec.MarkedDone);
+        Assert.False(sut.HasNextTask);
+        Assert.Equal(string.Empty, sut.NextTaskLabel);
+        Assert.Equal("The changes are in. Now let's check they work.", sut.FlowInstruction);
+    }
+
+    [Fact]
+    public async Task Apply_OfATaskWithoutAnId_TicksNothing()
+    {
+        _spec.Open.AddRange(["Parse the CSV", "Write the JSON"]);
+        var (sut, _, _) = CreateSut();
+        sut.PrepareFromSpec();
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.Empty(_spec.MarkedDone);
+        Assert.Null(sut.TaskDoneText);
+        Assert.True(sut.HasNextTask);
+    }
+
+    [Fact]
+    public async Task Apply_WhenTheTickFails_SaysSo()
+    {
+        _spec.Tasks.Add(new("T1", "Parse the CSV", []));
+        var (sut, _, _) = CreateSut();
+        sut.PrepareFromSpec();
+        _spec.Tasks.Clear();
+        _spec.CanBuild = false;
+        await ApplyOneChangeAsync(sut);
+        await sut.PendingTaskTick;
+
+        Assert.Equal("Couldn't tick T1 in the task list. Tick it on the Spec step instead.", sut.TaskDoneText);
+    }
+
+    private async Task ApplyOneChangeAsync(BuildStepViewModel sut)
+    {
+        await sut.RunAgentCommand.ExecuteAsync(null);
+        _results.SetResult("tutorial", [new ProposedFileChangeViewModel("a.txt", "proposed", "original")], "/repo");
+        _apply.PreviewToReturn = new(1, 1);
+        _apply.ApplySelectedResultToReturn = new ApplyBatchResult([new FileApplyResult("a.txt", FileApplyOutcome.Applied)]);
+        await sut.Review.ApplySelectedCommand.ExecuteAsync(null);
     }
 }

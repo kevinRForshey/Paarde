@@ -19,6 +19,10 @@ public interface IFlowStepPage : INotifyPropertyChanged
     // True when the primary only moves to another page (safe for the Flow: Next Step shortcut).
     bool FlowPrimaryIsNavigationOnly { get; }
 
+    // specs/ease-of-use R8.1: true when Ctrl+Enter may run the primary: it navigates, drafts, runs
+    // the agent or runs checks. Never true for a primary that applies, approves, commits or pushes.
+    bool FlowPrimaryIsKeyboardSafe => FlowPrimaryIsNavigationOnly;
+
     string? FlowStatus { get; }
 
     // One sentence telling the user what to do on this page right now; null = the step's default
@@ -27,6 +31,10 @@ public interface IFlowStepPage : INotifyPropertyChanged
 
     // One short help line under the page header's big sentence; null = none.
     string? FlowHelp => null;
+
+    // specs/passenger-style-shell R5.5: where inside the step the page is, for the step header's
+    // "Spec › Tasks" and the status bar's breadcrumb; null = just the step.
+    string? FlowLocation => null;
 
     // True when the page's work is done and the primary has become "Continue →": the footer
     // pulses it once to draw the eye, instead of moving on by itself.
