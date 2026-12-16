@@ -238,13 +238,20 @@ New `Paarde.Avalonia/Styles/Workbench.axaml`, included after FluentAvaloniaTheme
 | `CentreBackgroundBrush` | `#191A1C` | `#FFFFFF` |
 | `PanelHeaderForegroundBrush` | `#DFE1E5` | `#1E1F22` |
 | `SeparatorBrush` | `#2B2D30` | `#DCDEE3` |
-| `StripPillBrush` | accent at 85% | accent at 85% |
-| `StripIconBrush` / `StripIconActiveBrush` | `#B4B8BF` / `#FFFFFF` | `#4E5157` / `#FFFFFF` |
+| `StripPillBrush` | `SystemAccentColorLight2` | `SystemAccentColorDark1` |
+| `StripIconBrush` / `StripIconActiveBrush` | `#B4B8BF` / on-accent text | `#4E5157` / on-accent text |
 | `RowSelectedBrush` + `RowSelectedEdgeBrush` | accent 22% / accent | accent 14% / accent |
 | `TabSelectedUnderlineBrush` | accent | accent |
 | `StatusBarBackgroundBrush` / `…ForegroundBrush` | `#1E1F22` / `#9DA0A8` | `#F2F3F5` / `#4E5157` |
-| `BadgeBackgroundBrush` | `#DB5C5C` | `#C42B1C` |
+| `BadgeBackgroundBrush` | `#C94545` | `#C42B1C` |
 | `ProjectBadge0…7` | 8 mid-saturation hues with dark initials text | same |
+
+Tuned in T7: the pill and accent edges use FluentAvalonia's own `AccentFillColorDefault` pair
+(`SystemAccentColorDark1` in Light, `SystemAccentColorLight2` in Dark) at full opacity, with
+`TextOnAccentFillColorPrimary` on top, so they stay legible whatever accent the OS gives; the dark
+badge went from `#DB5C5C` (3.7:1 with white) to `#C94545` (4.75:1). Tokens added beyond this table:
+toolbar hover/pressed, chrome foreground and secondary foreground, strip and row hover, tab
+foreground/hover/selected, `StepCurrentBrush`, `BadgeForegroundBrush`, `ProjectBadgeForegroundBrush`.
 
 "Accent" is `AccentFillColorDefaultBrush`, the indigo Paarde's primary buttons already use (R8.3).
 Sizes are `x:Double` resources (`ToolbarHeight` 40, `StripWidth` 40, `RowHeight` 28,

@@ -7,6 +7,10 @@
 
     <Application.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- specs/passenger-style-shell R8: the workbench shell's colour and size tokens. -->
+                <ResourceInclude Source="avares://Paarde.Avalonia/Styles/Workbench.axaml" />
+            </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <!-- Fluent 2 semantic "critical" red, light/dark variants - used by the "danger"
                      button class below (UX pass: distinguish destructive actions like "Revert All

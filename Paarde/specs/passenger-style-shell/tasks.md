@@ -47,9 +47,13 @@ Prerequisite: usability-improvement T1 (`FlowNames`) is committed first. It's st
 
 ## Phase B — Look
 
-- [ ] T7 `Styles/Workbench.axaml` with every §6 token for Light and Dark, size resources, and the
+- [x] T7 `Styles/Workbench.axaml` with every §6 token for Light and Dark, size resources, and the
       new `NavIcons` glyphs (subset script + `NavIconsTests`). Add `ContrastTests`, then tune the
       colours until AA passes. _(R8.1–R8.6)_
+      Done 2026-12-16: `Paarde.Avalonia/Styles/Workbench.axaml` (merged in `App.axaml`).
+      `ContrastTests` (Avalonia.Tests) checks 56 pairs; `ThemeResourceTests` gains a check that
+      every token resolves in both variants. Tuning and extra tokens are in design §6. Glyphs were
+      done with T1.
 
 ## Phase C — Avalonia shell
 

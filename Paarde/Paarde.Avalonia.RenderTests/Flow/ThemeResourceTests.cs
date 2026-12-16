@@ -34,6 +34,35 @@ public partial class ThemeResourceTests(FlowRenderSession session)
         return Task.CompletedTask;
     });
 
+    // specs/passenger-style-shell R8.2/R8.3: every workbench token resolves in both themes, and the
+    // accent-bound brushes really pick up the accent (a broken {DynamicResource} leaves them clear).
+    [Fact]
+    public Task EveryWorkbenchToken_ResolvesToAVisibleColour() => session.RunAsync(() =>
+    {
+        var path = Path.Combine(FindSourceRoot(), "Paarde.Avalonia", "Styles", "Workbench.axaml");
+        var keys = LocalKeyPattern().Matches(File.ReadAllText(path)).Select(m => m.Groups[1].Value)
+            .Where(k => k is not "Light" and not "Dark").Distinct().ToList();
+        var problems = new List<string>();
+        var app = Application.Current!;
+        foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+        {
+            foreach (var key in keys)
+            {
+                if (!app.TryFindResource(key, theme, out var value))
+                {
+                    problems.Add($"{theme}: {key} is missing");
+                }
+                else if (value is global::Avalonia.Media.ISolidColorBrush { Color.A: 0 })
+                {
+                    problems.Add($"{theme}: {key} is transparent");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        return Task.CompletedTask;
+    });
+
     // Keys defined by the views themselves (a page's own Resources) are left out: they resolve
     // from the page, not the application.
     private static List<(string Key, string File)> UsedKeys()

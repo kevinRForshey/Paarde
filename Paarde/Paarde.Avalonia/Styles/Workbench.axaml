@@ -1,0 +1,112 @@
+<!-- specs/passenger-style-shell R8, design §6: the workbench shell's look. Every chrome colour is a
+     token here, for both variants; views never hard-code one (R8.2). Literal colours are checked
+     for WCAG AA by Paarde.Avalonia.Tests' ContrastTests (R8.5). Accent tokens follow
+     FluentAvalonia's own accent pairs (AccentFillColorDefault is SystemAccentColorDark1 in Light and
+     SystemAccentColorLight2 in Dark, with TextOnAccentFillColorPrimary on top), so they stay
+     legible whatever accent the OS hands over (R8.3). -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <!-- Toolbar: the one coloured band (R1.2). -->
+            <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#3C5BA9" />
+            <SolidColorBrush x:Key="ToolbarForegroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ToolbarHoverBrush" Color="#4D6CBA" />
+            <SolidColorBrush x:Key="ToolbarPressedBrush" Color="#33508F" />
+
+            <!-- Strips, tool windows and panels. -->
+            <SolidColorBrush x:Key="ChromeBackgroundBrush" Color="#F2F3F5" />
+            <SolidColorBrush x:Key="ChromeForegroundBrush" Color="#1E1F22" />
+            <SolidColorBrush x:Key="ChromeSecondaryForegroundBrush" Color="#5A5D63" />
+            <SolidColorBrush x:Key="PanelHeaderForegroundBrush" Color="#1E1F22" />
+            <SolidColorBrush x:Key="CentreBackgroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SeparatorBrush" Color="#DCDEE3" />
+
+            <SolidColorBrush x:Key="StripIconBrush" Color="#4E5157" />
+            <SolidColorBrush x:Key="StripHoverBrush" Color="#DFE1E5" />
+            <SolidColorBrush x:Key="StripPillBrush" Color="{DynamicResource SystemAccentColorDark1}" />
+            <SolidColorBrush x:Key="StripIconActiveBrush" Color="{DynamicResource TextOnAccentFillColorPrimary}" />
+
+            <SolidColorBrush x:Key="RowHoverBrush" Color="#E6E8EB" />
+            <SolidColorBrush x:Key="RowSelectedBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.14" />
+            <SolidColorBrush x:Key="RowSelectedEdgeBrush" Color="{DynamicResource SystemAccentColorDark1}" />
+
+            <!-- Centre tabs. -->
+            <SolidColorBrush x:Key="TabForegroundBrush" Color="#4E5157" />
+            <SolidColorBrush x:Key="TabHoverBackgroundBrush" Color="#F2F3F5" />
+            <SolidColorBrush x:Key="TabSelectedForegroundBrush" Color="#1E1F22" />
+            <SolidColorBrush x:Key="TabSelectedUnderlineBrush" Color="{DynamicResource SystemAccentColorDark1}" />
+
+            <!-- The current step's marker in the Flow tree and the step tab (R8.3). -->
+            <SolidColorBrush x:Key="StepCurrentBrush" Color="{DynamicResource SystemAccentColorDark1}" />
+
+            <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#F2F3F5" />
+            <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="#4E5157" />
+
+            <SolidColorBrush x:Key="BadgeBackgroundBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="BadgeForegroundBrush" Color="#FFFFFF" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#2B3A67" />
+            <SolidColorBrush x:Key="ToolbarForegroundBrush" Color="#E8ECF6" />
+            <SolidColorBrush x:Key="ToolbarHoverBrush" Color="#3A4B80" />
+            <SolidColorBrush x:Key="ToolbarPressedBrush" Color="#243159" />
+
+            <SolidColorBrush x:Key="ChromeBackgroundBrush" Color="#1E1F22" />
+            <SolidColorBrush x:Key="ChromeForegroundBrush" Color="#DFE1E5" />
+            <SolidColorBrush x:Key="ChromeSecondaryForegroundBrush" Color="#9DA0A8" />
+            <SolidColorBrush x:Key="PanelHeaderForegroundBrush" Color="#DFE1E5" />
+            <SolidColorBrush x:Key="CentreBackgroundBrush" Color="#191A1C" />
+            <SolidColorBrush x:Key="SeparatorBrush" Color="#2B2D30" />
+
+            <SolidColorBrush x:Key="StripIconBrush" Color="#B4B8BF" />
+            <SolidColorBrush x:Key="StripHoverBrush" Color="#2B2D30" />
+            <SolidColorBrush x:Key="StripPillBrush" Color="{DynamicResource SystemAccentColorLight2}" />
+            <SolidColorBrush x:Key="StripIconActiveBrush" Color="{DynamicResource TextOnAccentFillColorPrimary}" />
+
+            <SolidColorBrush x:Key="RowHoverBrush" Color="#2B2D30" />
+            <SolidColorBrush x:Key="RowSelectedBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.22" />
+            <SolidColorBrush x:Key="RowSelectedEdgeBrush" Color="{DynamicResource SystemAccentColorLight2}" />
+
+            <SolidColorBrush x:Key="TabForegroundBrush" Color="#B4B8BF" />
+            <SolidColorBrush x:Key="TabHoverBackgroundBrush" Color="#1E1F22" />
+            <SolidColorBrush x:Key="TabSelectedForegroundBrush" Color="#DFE1E5" />
+            <SolidColorBrush x:Key="TabSelectedUnderlineBrush" Color="{DynamicResource SystemAccentColorLight2}" />
+
+            <SolidColorBrush x:Key="StepCurrentBrush" Color="{DynamicResource SystemAccentColorLight2}" />
+
+            <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#1E1F22" />
+            <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="#9DA0A8" />
+
+            <!-- Tuned in T7: the design's #DB5C5C gave white count text only 3.7:1. -->
+            <SolidColorBrush x:Key="BadgeBackgroundBrush" Color="#C94545" />
+            <SolidColorBrush x:Key="BadgeForegroundBrush" Color="#FFFFFF" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- R1.3.1: the project badge's eight colours (MainToolbarViewModel.BadgeColorCount), the same
+         in both variants, all mid-saturation with dark initials. -->
+    <SolidColorBrush x:Key="ProjectBadge0Brush" Color="#E8A0A0" />
+    <SolidColorBrush x:Key="ProjectBadge1Brush" Color="#E8B98A" />
+    <SolidColorBrush x:Key="ProjectBadge2Brush" Color="#D9CB7E" />
+    <SolidColorBrush x:Key="ProjectBadge3Brush" Color="#A6D39A" />
+    <SolidColorBrush x:Key="ProjectBadge4Brush" Color="#8FD0C4" />
+    <SolidColorBrush x:Key="ProjectBadge5Brush" Color="#94BEE8" />
+    <SolidColorBrush x:Key="ProjectBadge6Brush" Color="#B3A6E8" />
+    <SolidColorBrush x:Key="ProjectBadge7Brush" Color="#DDA3D3" />
+    <SolidColorBrush x:Key="ProjectBadgeForegroundBrush" Color="#1E1F22" />
+
+    <!-- R8.4: dense chrome. Page body text keeps the theme's 14 px. -->
+    <x:Double x:Key="ToolbarHeight">40</x:Double>
+    <x:Double x:Key="StripWidth">40</x:Double>
+    <x:Double x:Key="StripButtonSize">32</x:Double>
+    <x:Double x:Key="ToolWindowHeaderHeight">32</x:Double>
+    <x:Double x:Key="TabHeight">34</x:Double>
+    <x:Double x:Key="ActionBarHeight">48</x:Double>
+    <x:Double x:Key="RowHeight">28</x:Double>
+    <x:Double x:Key="StatusBarHeight">26</x:Double>
+    <x:Double x:Key="ChromeFontSize">13</x:Double>
+    <x:Double x:Key="StatusFontSize">12</x:Double>
+    <x:Double x:Key="ChromeIconSize">18</x:Double>
+</ResourceDictionary>
