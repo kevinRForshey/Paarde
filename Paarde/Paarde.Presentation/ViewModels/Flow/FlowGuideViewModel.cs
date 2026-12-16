@@ -8,7 +8,7 @@ using Paarde.Presentation.Services;
 
 namespace Paarde.Presentation.ViewModels.Flow;
 
-// The page header while you're in the flow: a small "Step 2 of 5 · Spec" label, one big sentence
+// The page header while you're in the flow: a small "Spec › Tasks" label, one big sentence
 // saying what to do now, one help line, and (after a loop back) "Round 2: fix 2 failed checks".
 // Also owns the single shell's chrome (specs/sdd-workflow R8): IsVisible is true on a flow page,
 // where the nav pane is hidden; the Tools menu (OpenTool) leaves for a tools page, and Back to
@@ -19,6 +19,7 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     private readonly INavigationService _navigationService;
     private readonly HowItWorksViewModel? _howItWorks;
     private readonly RunPanelViewModel? _runPanel;
+    private readonly IWorkbenchDocuments? _documents;
     private IFlowStepPage? _page;
 
     [ObservableProperty]
@@ -48,7 +49,9 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     private string whyText = string.Empty;
 
     // "← Back to Spec": shown whenever the visible page isn't a flow step (Explorer, Terminal,
-    // History, Settings), so the flow is always one click away (R8.3).
+    // History, Settings), so the flow is always one click away (R8.3). specs/passenger-style-shell
+    // R5.6: the Avalonia shell no longer shows it (tools pages are tabs beside the pinned step tab);
+    // WinUI still does until that spec's T23.
     [ObservableProperty]
     private bool showBackToFlow;
 
@@ -60,8 +63,9 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     private bool showRunTools;
 
     public FlowGuideViewModel(IFlowCoordinator coordinator, INavigationService navigationService, HowItWorksViewModel? howItWorks = null,
-        RunPanelViewModel? runPanel = null)
+        RunPanelViewModel? runPanel = null, IWorkbenchDocuments? documents = null)
     {
+        _documents = documents;
         _coordinator = coordinator;
         _navigationService = navigationService;
         _howItWorks = howItWorks;
@@ -128,13 +132,23 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     private void BackToFlow() => _coordinator.GoTo(BackTarget);
 
     // R8.2: the rail's Tools menu. pageKey is a page's view model type name (ExplorerViewModel, ...).
+    // specs/passenger-style-shell R6.2: with a documents host the page opens as a centre tab, so
+    // the step page stays where it was; without one (WinUI until T23) the frame navigates.
     [RelayCommand]
     private void OpenTool(string? pageKey)
     {
-        if (!string.IsNullOrWhiteSpace(pageKey))
+        if (string.IsNullOrWhiteSpace(pageKey))
         {
-            _navigationService.NavigateTo(pageKey);
+            return;
         }
+
+        if (_documents is not null && typeof(FlowGuideViewModel).Assembly.GetType(pageKey) is { } type)
+        {
+            _documents.OpenToolPage(type);
+            return;
+        }
+
+        _navigationService.NavigateTo(pageKey);
     }
 
     // Tools ▸ Help: brings the How Paarde works card back and shows it on the Project step.
@@ -166,14 +180,19 @@ public sealed partial class FlowGuideViewModel : ObservableObject
         }
 
         var finished = _coordinator.CurrentStep == FlowStep.Done;
-        StepLabel = finished
-            ? "Finished"
-            : $"Step {(int)_page.FlowStep + 1} of 5 · {FlowCoordinator.DisplayName(_page.FlowStep)}";
+        StepLabel = StepLabelFor(_page, finished);
         Headline = _page.FlowInstruction ?? FlowGuidance.DefaultInstruction(finished ? FlowStep.Done : _page.FlowStep);
         HelpText = _page.FlowHelp ?? string.Empty;
         WhyText = FlowGuidance.Why(finished ? FlowStep.Done : _page.FlowStep);
         HasHelpText = HelpText.Length > 0;
     }
+
+    // specs/passenger-style-shell R5.5: "Spec › Tasks", or just "Build". The stepper already says
+    // which step of five this is, so the header doesn't repeat "Step 2 of 5".
+    public static string StepLabelFor(IFlowStepPage page, bool finished) =>
+        finished ? "Finished"
+        : page.FlowLocation is { Length: > 0 } location ? $"{FlowNames.Step(page.FlowStep)} › {location}"
+        : FlowNames.Step(page.FlowStep);
 
     // "Round 2: fix 2 failed checks" after a loop back, else empty.
     public static string RoundTextFor(IFlowCoordinator coordinator) =>

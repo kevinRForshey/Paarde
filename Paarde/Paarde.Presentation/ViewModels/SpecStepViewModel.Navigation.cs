@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -10,6 +11,32 @@ public sealed partial class SpecStepViewModel
 {
     private bool _refreshing;
     private SpecPhase? _requestedPhase;
+
+    // specs/passenger-style-shell R5.5: the selected phase, for "Spec › Tasks".
+    public string? FlowLocation => ShowWorkspace ? Workspace?.SelectedPhase?.Title : null;
+
+    partial void OnWorkspaceChanged(SpecWorkspaceViewModel? oldValue, SpecWorkspaceViewModel? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnWorkspaceSelectionChanged;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.PropertyChanged += OnWorkspaceSelectionChanged;
+        }
+
+        OnPropertyChanged(nameof(FlowLocation));
+    }
+
+    private void OnWorkspaceSelectionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SpecWorkspaceViewModel.SelectedPhase))
+        {
+            OnPropertyChanged(nameof(FlowLocation));
+        }
+    }
 
     public async void OnNavigatedTo(object parameter)
     {

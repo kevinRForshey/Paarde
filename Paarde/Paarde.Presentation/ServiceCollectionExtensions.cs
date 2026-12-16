@@ -10,6 +10,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels.Flow;
+using Paarde.Presentation.ViewModels.Workbench;
 using Paarde.Presentation.ViewModels.Readiness;
 using Paarde.Presentation.ViewModels.Review;
 using Paarde.Presentation.ViewModels;
@@ -219,6 +220,21 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<SpecStepViewModel>();
         services.AddSingleton<CodeReviewViewModel>();
         services.AddSingleton<BuildStepViewModel>();
+
+        // specs/passenger-style-shell: the workbench shell's model. IWorkbenchDocuments is mapped
+        // by a front end that hosts tools pages as tabs (Avalonia); without it the Tools menu
+        // navigates the frame as before (WinUI until that spec's T23).
+        services.AddSingleton<IRecentProjects, RecentProjectsService>();
+        services.AddSingleton(sp => new WorkbenchLayoutViewModel(
+            sp.GetRequiredService<ILocalSettingsService>(), sp.GetRequiredService<IUiDispatcher>(), sp));
+        services.AddSingleton<WorkbenchDocumentsViewModel>();
+        services.AddSingleton<NavigationHistoryViewModel>();
+        services.AddSingleton<MainToolbarViewModel>();
+        services.AddSingleton<IFlowTreeSource, SpecTreeSource>();
+        services.AddSingleton<IFlowTreeSource, BuildTreeSource>();
+        services.AddSingleton<IFlowTreeSource, TestTreeSource>();
+        services.AddSingleton<IFlowTreeSource, SaveTreeSource>();
+        services.AddSingleton<FlowTreeViewModel>();
 
         return services;
     }

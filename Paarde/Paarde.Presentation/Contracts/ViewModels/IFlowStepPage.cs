@@ -32,6 +32,10 @@ public interface IFlowStepPage : INotifyPropertyChanged
     // One short help line under the page header's big sentence; null = none.
     string? FlowHelp => null;
 
+    // specs/passenger-style-shell R5.5: where inside the step the page is, for the step header's
+    // "Spec › Tasks" and the status bar's breadcrumb; null = just the step.
+    string? FlowLocation => null;
+
     // True when the page's work is done and the primary has become "Continue →": the footer
     // pulses it once to draw the eye, instead of moving on by itself.
     bool FlowPrimaryPulse => false;

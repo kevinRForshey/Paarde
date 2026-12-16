@@ -24,6 +24,25 @@ public static class NavIcons
     public const string Test = "";        // fact_check
     public const string Git = "";         // commit
 
+    // specs/passenger-style-shell §6: workbench toolbar, tool strips and tool window headers.
+    public const string Flow = "";         // account_tree
+    public const string Folder = "";       // folder
+    public const string Build = "";        // build
+    public const string Run = "";          // play_arrow
+    public const string Stop = "";         // stop
+    public const string Search = "";       // search
+    public const string Error = "";        // error
+    public const string Warning = "";      // warning
+    public const string Back = "";         // arrow_back
+    public const string Forward = "";      // arrow_forward
+    public const string More = "";         // more_vert
+    public const string Minimize = "";     // remove
+    public const string Assistant = "";    // smart_toy
+    public const string Branch = "";       // call_split
+    public const string ChevronRight = ""; // chevron_right
+    public const string ExpandMore = "";   // expand_more
+    public const string Close = "";        // close
+
     // Ligature name for each constant above, used by NavIconsTests to look the codepoint up.
     public static IReadOnlyDictionary<string, string> SymbolNames { get; } = new Dictionary<string, string>
     {
@@ -38,5 +57,22 @@ public static class NavIcons
         [nameof(Settings)] = "settings",
         [nameof(Test)] = "fact_check",
         [nameof(Git)] = "commit",
+        [nameof(Flow)] = "account_tree",
+        [nameof(Folder)] = "folder",
+        [nameof(Build)] = "build",
+        [nameof(Run)] = "play_arrow",
+        [nameof(Stop)] = "stop",
+        [nameof(Search)] = "search",
+        [nameof(Error)] = "error",
+        [nameof(Warning)] = "warning",
+        [nameof(Back)] = "arrow_back",
+        [nameof(Forward)] = "arrow_forward",
+        [nameof(More)] = "more_vert",
+        [nameof(Minimize)] = "remove",
+        [nameof(Assistant)] = "smart_toy",
+        [nameof(Branch)] = "call_split",
+        [nameof(ChevronRight)] = "chevron_right",
+        [nameof(ExpandMore)] = "expand_more",
+        [nameof(Close)] = "close",
     };
 }

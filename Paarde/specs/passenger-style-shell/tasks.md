@@ -1,0 +1,99 @@
+# Implementation tasks — Passenger-style shell
+
+Implements `requirements.md` using `design.md` (proposed Epic 40). Each task ends with the
+requirements it covers. Each phase leaves the app building with 0 warnings and with test pass
+counts not dropping. The wizard works end to end after every phase.
+
+Prerequisite: usability-improvement T1 (`FlowNames`) is committed first. It's staged on
+`Development` as of 2026-12-16.
+
+## Phase A — Presentation model (no UI change yet)
+
+- [x] T1 `ToolWindowSide`, `ToolWindowDescriptor`, `ToolWindowViewModel`, `ToolWindowCatalog` (the
+      ten tool windows, strip order and groups) and `ShellShortcuts`, with tests for unique ids and
+      gestures. _(R2.2, R2.5, R5.8, R9.1)_
+      Done 2026-12-16: `ToolWindowCatalogTests`. The Git and Assistant windows are titled
+      "Changes" and "Agent" (ids stay `git`/`assistant`): "Git" is a retired step name
+      (`FlowNamingTests`) and "Assistant" a retired page (`StaleWordingTests`). T7's glyph part
+      was done here too (subset font, `NavIcons`, WinUI `NavIconResources.xaml`).
+- [x] T2 `ShellLayoutSettingsKeys` and `WorkbenchLayoutViewModel`: one open window per side,
+      toggle/hide, size clamping, debounced persistence, first-start default (Flow open), and
+      one-time migration from `WorkbenchDock.*`. `WorkbenchDockViewModel` routes its build/run
+      auto-open through the layout and keeps its properties as forwarders. _(R2.3, R3.2, R3.3,
+      R4.3, R4.4, R9.4)_
+      Done 2026-12-16: `WorkbenchLayoutViewModelTests`; `WorkbenchDockViewModelTests` now
+      check the layout keys and the migration.
+- [x] T3 `WorkbenchDocument` / `StepDocument` / `ToolPageDocument` and
+      `WorkbenchDocumentsViewModel` (`IWorkbenchDocuments`): step tab pinned first, de-dup,
+      closing selects a neighbour. _(R6.1, R6.2)_
+      Done 2026-12-16: `WorkbenchDocumentsViewModelTests`. `IWorkbenchDocuments` isn't mapped
+      in Avalonia's DI yet: that waits for T9's tab strip, or the Tools menu would open tabs
+      nothing shows.
+- [x] T4 `IRecentProjects` (moved out of `MainViewModel`), `MainToolbarViewModel` (badge initials,
+      FNV-1a colour index, branch, run group, search, settings) and `NavigationHistoryViewModel`.
+      _(R1.3, R1.5)_
+      Done 2026-12-16: `MainToolbarViewModelTests`, history tests in
+      `WorkbenchDocumentsViewModelTests`. History records steps and tabs, not Spec phases yet.
+- [x] T5 `FlowShape` and `FlowTreeViewModel` / `FlowTreeNode`: steps from `FlowRailStepViewModel`,
+      Spec phases and tasks, Build tasks, Test checks, Save files; coalesced rebuilds that keep
+      expansion; blocked rows disabled with the reason. _(R5.1, R5.2)_
+      Done 2026-12-16: `FlowTreeViewModelTests`; sources in `FlowTreeSources.cs`.
+- [x] T6 `StatusBarViewModel`: breadcrumb segments with commands, transient message, error/warning
+      counts, and a token-optimization slot (hidden until usability T19). `FlowGuideViewModel`:
+      `StepLabel` becomes "Spec › Tasks"; `OpenToolCommand` goes through `IWorkbenchDocuments`.
+      _(R5.5, R7.2–R7.5)_
+      Done 2026-12-16: `IFlowStepPage.FlowLocation` (Spec: the selected phase) feeds both the
+      label and the breadcrumb; tests in `StatusBarViewModelTests` and `FlowCoordinatorTests`.
+
+## Phase B — Look
+
+- [ ] T7 `Styles/Workbench.axaml` with every §6 token for Light and Dark, size resources, and the
+      new `NavIcons` glyphs (subset script + `NavIconsTests`). Add `ContrastTests`, then tune the
+      colours until AA passes. _(R8.1–R8.6)_
+
+## Phase C — Avalonia shell
+
+- [ ] T8 `ToolWindowFrame` templated control (header, view switcher slot, ⋮, —, Esc to the centre).
+      _(R3.1, R3.4)_
+- [ ] T9 `ShellView` rewritten as the toolbar/strips/centre/status grid; `NavigationView` removed;
+      the step tab hosts the existing frame; tools pages open as kept-alive tabs. "← Back to step"
+      and Tools ▾ are removed. _(R5.3, R5.6, R5.7, R6.1, R6.2, R9.3)_
+- [ ] T10 `MainWindow` title-bar integration and `MainToolbar`: drag/maximize, caption insets per
+      OS, badge, project and branch menus, Back/Forward, stepper re-styled for the toolbar,
+      search, settings, run group, and the three density levels. Include the Wayland fallback
+      (design §11). _(R1.1–R1.6, R5.1)_
+- [ ] T11 `ToolStrip` (left top/bottom, right) with pills, badges, tooltips and accessible names, plus
+      left/right tool window hosting with splitters. _(R2.1–R2.6, R3.2, R3.5)_
+- [ ] T12 `FlowToolWindow` tree view. _(R5.2)_
+- [ ] T13 `BottomPanel` replacing the Output expander (PTY wiring moves from `ShellView.axaml.cs`),
+      available on every step. _(R4.1–R4.5)_
+- [ ] T14 `StepDocumentView`: breadcrumb, compact 18 px header, frame, action bar with Back/Next;
+      `flow-page` left-aligned. _(R5.4, R5.5, R6.4, R6.5)_
+- [ ] T15 `StatusBar` view, shown everywhere. _(R7.1–R7.4)_
+- [ ] T16 Register `ShellShortcuts` in the shell, including the new tool-window gestures.
+      _(R5.8)_
+
+## Phase D — Verification
+
+- [ ] T17 `FlowRenderSession` hosts the full `ShellView`. Render 5 steps × Light/Dark, 3 toolbar
+      widths and 1024×700, with clipping asserts and `PAARDE_RENDER_SHOTS` output. _(R10.2, R10.4)_
+- [ ] T18 Manual walkthrough on a fresh profile (AC-1, AC-2). Compare the shots with `mockup.svg`
+      (AC-3). Both solutions: 0 warnings; Core tests against the T0 baseline. _(R10.1, R10.3)_
+- [ ] T19 Retake the README screenshots (`todo-cli` demo folder, no Project-step path shot).
+      _(R10.5)_
+
+## Phase E — Explorer split (can follow later)
+
+- [ ] T20 Extract `ExplorerTreeViewModel`; the Project tool window shows the tree.
+      _(R2.2, R6.3)_
+- [ ] T21 `FileDocument`: files open as centre tabs next to the step tab, with Quick Open, Go to
+      Symbol and review links routed to it. _(R6.3, R6.4)_
+- [ ] T22 Assistant and (optionally) Structure on the right strip; retire the Explorer page.
+      _(R2.2)_
+
+## Follow-up — WinUI (checked on Windows)
+
+- [ ] T23 `Styles/Workbench.xaml` tokens; title bar through `AppWindow.TitleBar`; shell grid without
+      `NavigationView`; `TabView` documents; Flow `TreeView`; bottom panel; status bar.
+      _(R1–R8 in WinUI)_
+- [ ] T24 Update `Paarde.WinUI.UiTests` automation names and run them. _(R10.1)_

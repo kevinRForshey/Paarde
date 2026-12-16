@@ -168,4 +168,66 @@ public class StatusBarViewModelTests
 
         Assert.Null(sut.CaretPositionText);
     }
+
+    // specs/passenger-style-shell T6 (R7.2–R7.5).
+    private StatusBarViewModel CreateWorkbenchSut(FakeUiDispatcher dispatcher, Paarde.Presentation.Contracts.Services.IFlowCoordinator? coordinator = null, FakeDiagnosticsAggregator? diagnostics = null) =>
+        new(_workingDirectoryContext, _gitStatusService, _languageServerSessionManager, _runPanelViewModel, _activeEditorContext, _localSettingsService, dispatcher,
+            coordinator: coordinator, diagnostics: diagnostics);
+
+    [Fact]
+    public void ShowMessage_ClearsItselfWhenTheTimerFires()
+    {
+        var dispatcher = new FakeUiDispatcher();
+        var sut = CreateWorkbenchSut(dispatcher);
+
+        sut.ShowMessage("Saved tasks.md");
+        Assert.True(sut.HasMessage);
+
+        var timer = dispatcher.CreatedTimers.Single(t => t.Interval == StatusBarViewModel.MessageDuration);
+        Assert.True(timer.IsRunning);
+        timer.Tick();
+
+        Assert.False(sut.HasMessage);
+        Assert.False(timer.IsRunning);
+    }
+
+    [Fact]
+    public void ProblemCounts_FollowTheDiagnostics()
+    {
+        var dispatcher = new FakeUiDispatcher();
+        var diagnostics = new FakeDiagnosticsAggregator();
+        var sut = CreateWorkbenchSut(dispatcher, diagnostics: diagnostics);
+        Assert.False(sut.HasProblems);
+
+        var at = new LspPosition(0, 0);
+        diagnostics.DiagnosticsToReturn["/repo/a.cs"] =
+        [
+            new LspDiagnostic(at, at, "a", LspDiagnosticSeverity.Error),
+            new LspDiagnostic(at, at, "b", LspDiagnosticSeverity.Error),
+            new LspDiagnostic(at, at, "c", LspDiagnosticSeverity.Warning),
+            new LspDiagnostic(at, at, "d", LspDiagnosticSeverity.Hint),
+        ];
+        diagnostics.RaiseChanged();
+        dispatcher.RunPending();
+
+        Assert.Equal(2, sut.ErrorCount);
+        Assert.Equal(1, sut.WarningCount);
+        Assert.Equal("2 errors, 1 warning", sut.ProblemsText);
+    }
+
+    [Fact]
+    public void Breadcrumb_NamesTheProjectAndStep_WithTheLastOneNotALink()
+    {
+        var workingDirectory = new FakeWorkingDirectoryContext();
+        workingDirectory.SetCurrent("/home/me/todo-cli");
+        var coordinator = new FlowCoordinator(new FakeNavigationService(), workingDirectory, new FakeLocalSettingsService(), new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
+
+        var sut = CreateWorkbenchSut(new FakeUiDispatcher(), coordinator);
+        sut.RefreshBreadcrumb();
+
+        Assert.Equal("todo-cli", sut.Breadcrumb[0].Text);
+        Assert.True(sut.Breadcrumb[0].IsLink);
+        Assert.False(sut.Breadcrumb[^1].IsLink);
+        Assert.False(sut.HasTokenSavings);
+    }
 }

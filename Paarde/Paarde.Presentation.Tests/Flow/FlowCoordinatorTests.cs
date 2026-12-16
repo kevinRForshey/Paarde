@@ -217,12 +217,30 @@ public class FlowCoordinatorTests
 
         Assert.True(guide.IsVisible);
         Assert.False(guide.IsNotInFlow);
-        Assert.Equal("Step 4 of 5 · Test", guide.StepLabel);
+        Assert.Equal("Test", guide.StepLabel);
         Assert.Equal(FlowGuidance.DefaultInstruction(FlowStep.Test), guide.Headline);
         Assert.False(guide.HasHelpText);
 
         coordinator.SetActivePage(new object());
         Assert.False(guide.IsVisible);
+    }
+
+    // specs/passenger-style-shell R5.5
+    [Fact]
+    public void Guide_StepLabel_AddsThePagesLocation()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        var coordinator = Create();
+        var guide = new FlowGuideViewModel(coordinator, _navigation);
+        var vm = new object();
+        var page = new StubPage(FlowStep.Spec);
+        _adapters.Pages[vm] = page;
+        coordinator.SetActivePage(vm);
+        Assert.Equal("Spec", guide.StepLabel);
+
+        page.FlowLocation = "Tasks";
+
+        Assert.Equal("Spec › Tasks", guide.StepLabel);
     }
 
     [Fact]
@@ -615,6 +633,18 @@ public class FlowCoordinatorTests
             {
                 _help = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowHelp)));
+            }
+        }
+
+        private string? _location;
+
+        public string? FlowLocation
+        {
+            get => _location;
+            set
+            {
+                _location = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowLocation)));
             }
         }
 

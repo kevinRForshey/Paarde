@@ -1,6 +1,5 @@
-using Paarde.Presentation.Contracts.Services;
-using Paarde.Presentation.Services;
 using Paarde.Core.Contracts.Services;
+using Paarde.Presentation.ViewModels.Workbench;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -11,8 +10,6 @@ namespace Paarde.Presentation.ViewModels;
 // every page navigation instead of being created and torn down with one page.
 public partial class WorkbenchDockViewModel : ObservableObject
 {
-    private readonly ILocalSettingsService _localSettingsService;
-
     public RunPanelViewModel RunPanelViewModel { get; }
 
     // Promoted to a DI singleton (App.axaml.cs) so this is the
@@ -21,58 +18,87 @@ public partial class WorkbenchDockViewModel : ObservableObject
 
     public IDiagnosticsAggregator DiagnosticsAggregator { get; }
 
-    // "Build" | "Run" | "Problems" | "Terminal" - a string rather than an enum/index because it's
-    // what persists via ILocalSettingsService and what ShellView.axaml.cs's TabControl-index
-    // lookup keys off of.
-    [ObservableProperty]
-    private string activeTabKey = "Run";
+    // "Build" | "Run" | "Problems" | "Terminal". specs/passenger-style-shell R4.4: these forward to
+    // WorkbenchLayoutViewModel's bottom side, which now owns the state and its persistence; they
+    // stay so the WinUI shell (until T23) and the existing tabs keep binding to the same names.
+    public string ActiveTabKey
+    {
+        get => WorkbenchLayoutViewModel.ToDockTabKey(Layout.Bottom?.Id ?? Layout.LastBottomId);
+        set
+        {
+            if (WorkbenchLayoutViewModel.FromDockTabKey(value) is not { } id)
+            {
+                return;
+            }
 
-    [ObservableProperty]
-    private bool isExpanded;
+            if (Layout.IsBottomOpen)
+            {
+                Layout.Open(id);
+            }
+            else
+            {
+                Layout.LastBottomId = id;
+            }
+        }
+    }
+
+    public bool IsExpanded
+    {
+        get => Layout.IsBottomOpen;
+        set
+        {
+            if (value)
+            {
+                Layout.ShowBottom();
+            }
+            else
+            {
+                Layout.Hide(Workbench.ToolWindowSide.Bottom);
+            }
+        }
+    }
+
+    public Workbench.WorkbenchLayoutViewModel Layout { get; }
 
     public WorkbenchDockViewModel(
         RunPanelViewModel runPanelViewModel,
         TerminalViewModel terminalViewModel,
         IDiagnosticsAggregator diagnosticsAggregator,
-        ILocalSettingsService localSettingsService)
+        Workbench.WorkbenchLayoutViewModel layout)
     {
         RunPanelViewModel = runPanelViewModel;
         TerminalViewModel = terminalViewModel;
         DiagnosticsAggregator = diagnosticsAggregator;
-        _localSettingsService = localSettingsService;
+        Layout = layout;
 
         runPanelViewModel.PropertyChanged += OnRunPanelViewModelPropertyChanged;
-
-        _ = RestoreAsync();
+        layout.PropertyChanged += OnLayoutPropertyChanged;
     }
 
-    private async Task RestoreAsync()
+    private void OnLayoutPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        ActiveTabKey = await _localSettingsService.ReadSettingAsync<string>(WorkbenchDockSettingsKeys.ActiveTab) ?? "Run";
-        IsExpanded = await _localSettingsService.ReadSettingAsync<bool?>(WorkbenchDockSettingsKeys.IsExpanded) ?? false;
+        if (e.PropertyName is nameof(Workbench.WorkbenchLayoutViewModel.Bottom) or nameof(Workbench.WorkbenchLayoutViewModel.LastBottomId))
+        {
+            OnPropertyChanged(nameof(ActiveTabKey));
+        }
+
+        if (e.PropertyName == nameof(Workbench.WorkbenchLayoutViewModel.Bottom))
+        {
+            OnPropertyChanged(nameof(IsExpanded));
+        }
     }
 
-    partial void OnActiveTabKeyChanged(string value) =>
-        _ = _localSettingsService.SaveSettingAsync(WorkbenchDockSettingsKeys.ActiveTab, value);
-
-    partial void OnIsExpandedChanged(bool value) =>
-        _ = _localSettingsService.SaveSettingAsync(WorkbenchDockSettingsKeys.IsExpanded, value);
-
-    // R5.2-equivalent: starting an action should bring you to it - the old
-    // RunPanelViewModel.IsOutputExpanded auto-expand-on-build-or-run behavior, now expressed as
-    // "expand the dock and switch to the tab for whatever just started" instead of "expand the
-    // one strip" since there's no longer just one strip.
+    // R5.2-equivalent: starting an action should bring you to it. specs/passenger-style-shell R4.3:
+    // that now means opening the Build or Run window in the bottom panel.
     private void OnRunPanelViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(RunPanelViewModel.IsBuilding) && RunPanelViewModel.IsBuilding)
         {
-            IsExpanded = true;
-            ActiveTabKey = "Build";
+            Layout.Open(Workbench.ToolWindowCatalog.Build);
         }
         else if (e.PropertyName == nameof(RunPanelViewModel.IsRunning) && RunPanelViewModel.IsRunning)
         {
-            IsExpanded = true;
-            ActiveTabKey = "Run";
+            Layout.Open(Workbench.ToolWindowCatalog.Run);
         }
     }
 }
