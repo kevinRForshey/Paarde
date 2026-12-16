@@ -204,15 +204,15 @@ public sealed partial class ShellView : UserControl
     private void OnSplitterDragCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
     {
         var layout = ViewModel.Layout;
-        if (sender == LeftSplitter)
+        if (ReferenceEquals(sender, LeftSplitter))
         {
             layout.LeftWidth = WorkbenchGrid.ColumnDefinitions[LeftColumn].ActualWidth;
         }
-        else if (sender == RightSplitter)
+        else if (ReferenceEquals(sender, RightSplitter))
         {
             layout.RightWidth = WorkbenchGrid.ColumnDefinitions[RightColumn].ActualWidth;
         }
-        else if (sender == BottomSplitter)
+        else if (ReferenceEquals(sender, BottomSplitter))
         {
             layout.BottomHeight = CentreGrid.RowDefinitions[BottomRow].ActualHeight;
         }
@@ -308,7 +308,7 @@ public sealed partial class ShellView : UserControl
         // The popup's origin is row 1's top-left; its Border has a fixed width.
         popup.HorizontalOffset = Math.Max(0, (ActualWidth - PalettePopupWidth) / 2);
         popup.VerticalOffset = 8;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => queryBox.Focus(FocusState.Programmatic));
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => queryBox.Focus(FocusState.Programmatic));
     }
 
     private void OnQuickOpenQueryBoxPreviewKeyDown(object sender, KeyRoutedEventArgs e) =>
