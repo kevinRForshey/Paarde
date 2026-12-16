@@ -95,9 +95,11 @@ public class SpecEngineTests
             var doc = SpecParser.Parse(text);
             Assert.True(text == SpecSerializer.Serialize(doc), $"round trip changed {file}");
 
-            // Setting every checkbox to its current value must not change a byte either.
+            // Setting every checkbox to its current value must not change a byte either. Only leaves:
+            // checking a parent sets its children too, so on a parent with mixed children (an open
+            // task with a done subtask) it is a real edit, not a no-op.
             var editor = new SpecEditor(doc);
-            foreach (var item in doc.AllItems().Where(i => i.HasOwnCheckbox).ToList())
+            foreach (var item in doc.AllItems().Where(i => i.HasOwnCheckbox && i.CheckableItems().Count() == 1).ToList())
             {
                 editor.SetChecked(item, item.Checked == true);
             }
