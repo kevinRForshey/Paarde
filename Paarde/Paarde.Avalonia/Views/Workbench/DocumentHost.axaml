@@ -1,0 +1,47 @@
+<!-- specs/passenger-style-shell R6: the centre - a tab row (the pinned step tab first, then tool
+     pages such as Settings or History) over the selected tab's content. Every open tab's view stays
+     alive so switching tabs keeps scroll positions and unsaved edits (code-behind). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             xmlns:icons="using:Paarde.Presentation.Icons"
+             x:Class="Paarde.Avalonia.Views.Workbench.DocumentHost"
+             x:DataType="wb:WorkbenchDocumentsViewModel">
+    <DockPanel Background="{DynamicResource CentreBackgroundBrush}">
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource ChromeBackgroundBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}"
+                BorderThickness="0,0,0,1">
+            <ListBox Name="TabsList"
+                     ItemsSource="{Binding Documents}"
+                     SelectedItem="{Binding Selected}"
+                     ItemContainerTheme="{StaticResource WorkbenchTabItem}"
+                     Background="Transparent"
+                     AutomationProperties.Name="Open tabs">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="wb:WorkbenchDocument">
+                        <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding Title}">
+                            <TextBlock Classes="glyph small" Text="{Binding Glyph}" />
+                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                            <TextBlock Text="●" FontSize="9" VerticalAlignment="Center" IsVisible="{Binding IsDirty}"
+                                       ToolTip.Tip="Unsaved changes" />
+                            <Button Classes="chrome-icon tab-close"
+                                    IsVisible="{Binding CanClose}"
+                                    Click="OnCloseTabClick"
+                                    ToolTip.Tip="Close"
+                                    AutomationProperties.Name="{Binding Title, StringFormat='Close {0}'}">
+                                <TextBlock Classes="glyph" FontSize="14" Text="{x:Static icons:NavIcons.Close}" />
+                            </Button>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <Panel Name="ContentPanel" />
+    </DockPanel>
+</UserControl>

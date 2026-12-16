@@ -1,0 +1,65 @@
+<!-- specs/passenger-style-shell R5.3-R5.5: the step tab - where-am-I line ("Spec › Tasks"), the
+     headline, one help line with "Why this step?", the step's page in the navigation frame, and
+     the action bar with Back and the primary action at the bottom. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:Paarde.Avalonia.ViewModels"
+             x:Class="Paarde.Avalonia.Views.Workbench.StepDocumentView"
+             x:DataType="vm:ShellViewModel">
+    <DockPanel Background="{DynamicResource CentreBackgroundBrush}">
+        <Border DockPanel.Dock="Top"
+                Classes="flow-guide"
+                DataContext="{Binding FlowGuide}"
+                IsVisible="{Binding IsVisible}">
+            <StackPanel Spacing="2" Margin="24,0">
+                <TextBlock Name="StepLabelText" Text="{Binding StepLabel}" FontSize="12"
+                           Foreground="{DynamicResource ChromeSecondaryForegroundBrush}" />
+                <TextBlock Name="HeadlineText" Text="{Binding Headline}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <WrapPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding HelpText}" IsVisible="{Binding HasHelpText}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource ChromeSecondaryForegroundBrush}"
+                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <Button Name="WhyThisStepButton"
+                            Classes="link"
+                            Content="Why this step?"
+                            AutomationProperties.Name="Why this step?"
+                            VerticalAlignment="Center">
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                                <TextBlock Text="{Binding WhyText}" TextWrapping="Wrap" MaxWidth="420"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- R5.4: Back on the left, the one primary action on the right. -->
+        <Border DockPanel.Dock="Bottom"
+                Classes="action-bar"
+                DataContext="{Binding FlowFooter}"
+                IsVisible="{Binding IsVisible}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Button Grid.Column="0"
+                        Name="FlowBackButton"
+                        Content="{Binding BackLabel}"
+                        Command="{Binding BackCommand}"
+                        IsVisible="{Binding HasBack}"
+                        ToolTip.Tip="Previous step (Ctrl+Alt+Left)" />
+                <Button Grid.Column="2"
+                        Name="FlowPrimaryButton"
+                        Classes="accent flow-primary"
+                        Classes.pulse="{Binding PrimaryPulse}"
+                        Content="{Binding PrimaryLabel}"
+                        Command="{Binding PrimaryCommand}"
+                        IsEnabled="{Binding IsPrimaryEnabled}"
+                        IsVisible="{Binding HasPrimary}"
+                        ToolTip.Tip="{Binding PrimaryToolTip}" />
+            </Grid>
+        </Border>
+
+        <ui:Frame x:Name="NavigationFrame" />
+    </DockPanel>
+</UserControl>

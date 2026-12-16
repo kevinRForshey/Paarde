@@ -5,6 +5,7 @@ using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Paarde.Avalonia.Views;
 using Paarde.Avalonia.Views.Review;
+using Paarde.Avalonia.Views.Workbench;
 using Paarde.Core.Flow;
 using Paarde.Core.Git;
 using Paarde.Core.Readiness;
@@ -14,6 +15,7 @@ using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
 using Paarde.Presentation.ViewModels.Planning;
 using Paarde.Presentation.ViewModels.Readiness;
+using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.RenderTests.Flow;
 
@@ -271,17 +273,17 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             Expect(test.FlowPrimaryLabel == "Skip checks →", $"footer 'Skip checks →', got '{test.FlowPrimaryLabel}'");
             Expect(shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == TestViewModel.UnrecognizedText),
                 "the unrecognized-project text");
-            Expect(!App.GetService<FlowGuideViewModel>().ShowRunTools, "no run strip without a run configuration");
         });
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));
 
-        await Checkpoint("Tools flyout", () =>
+        // specs/passenger-style-shell R5.2: the Flow tool window lists the five steps.
+        await Checkpoint("Flow tool window", () => App.GetService<WorkbenchLayoutViewModel>().Open(ToolWindowCatalog.Flow), () =>
         {
-            var tools = shell.FindDescendant<Button>("ToolsButton")!;
-            tools.Flyout!.ShowAt(tools);
-        }, () => Expect(shell.FindDescendant<Button>("ToolsButton")!.Flyout!.IsOpen, "the Tools menu open"));
-
-        shell.FindDescendant<Button>("ToolsButton")!.Flyout!.Hide();
+            var flow = shell.GetVisualDescendants().OfType<FlowToolWindow>().FirstOrDefault();
+            Expect(flow is { IsEffectivelyVisible: true }, "the Flow tool window");
+            var steps = App.GetService<FlowTreeViewModel>().Nodes.Count;
+            Expect(steps == 5, $"five steps in the Flow tree, got {steps}");
+        });
 
         // specs/ease-of-use T22 (R7.1-R7.3): Basic sections first, Advanced closed; a search
         // filters sections and opens Advanced when the match is in there.

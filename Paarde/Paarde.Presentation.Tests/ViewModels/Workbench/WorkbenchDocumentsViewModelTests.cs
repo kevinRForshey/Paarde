@@ -116,4 +116,54 @@ public class WorkbenchDocumentsViewModelTests
     [Fact]
     public void StepTab_IsTitledAfterTheCurrentStep() =>
         Assert.Equal(FlowNames.Step(_coordinator.CurrentStep), _documents.Step.Title);
+
+    // Phase C: the shell passes a navigation parameter on to the page, and drops closed tabs' views.
+    [Fact]
+    public void OpenToolPage_RaisesOpened_WithTheParameter_EveryTime()
+    {
+        var opened = new List<ToolPageOpenedEventArgs>();
+        _documents.ToolPageOpened += (_, e) => opened.Add(e);
+
+        _documents.OpenToolPage(typeof(ExplorerViewModel), "/repo/a.cs");
+        _documents.OpenToolPage(typeof(ExplorerViewModel), "/repo/b.cs");
+
+        Assert.Equal(["/repo/a.cs", "/repo/b.cs"], opened.Select(e => e.Parameter));
+        Assert.Same(opened[0].Document, opened[1].Document);
+    }
+
+    [Fact]
+    public void Close_RaisesClosed_ForThatTab()
+    {
+        WorkbenchDocument? closed = null;
+        _documents.DocumentClosed += (_, d) => closed = d;
+        _documents.OpenToolPage(typeof(SettingsViewModel));
+        var settings = _documents.Selected;
+
+        _documents.CloseCommand.Execute(settings);
+
+        Assert.Same(settings, closed);
+    }
+
+    [Theory]
+    [InlineData(typeof(SettingsViewModel), true)]
+    [InlineData(typeof(ExplorerViewModel), true)]
+    [InlineData(typeof(HistoryViewModel), true)]
+    [InlineData(typeof(TerminalViewModel), true)]
+    [InlineData(typeof(SpecTodoViewModel), false)]
+    [InlineData(typeof(SpecStepViewModel), false)]
+    [InlineData(typeof(MainViewModel), false)]
+    public void IsToolPage_OnlyForPagesOutsideTheFlow(Type page, bool expected) =>
+        Assert.Equal(expected, WorkbenchDocumentsViewModel.IsToolPage(page));
+
+    // R5.3: a spec file opens the task editor in the step tab, even from another tab.
+    [Fact]
+    public void ShowSpecTaskEditor_GoesToTheSpecStep_AndSelectsTheStepTab()
+    {
+        _documents.OpenToolPage(typeof(SettingsViewModel));
+
+        _documents.ShowSpecTaskEditor();
+
+        Assert.Equal(FlowStep.Spec, _coordinator.CurrentStep);
+        Assert.True(_documents.IsStepSelected);
+    }
 }

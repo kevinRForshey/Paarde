@@ -21,17 +21,22 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     private readonly ILocalSettingsService _settings;
     private readonly IUiTimer _saveTimer;
     private readonly Dictionary<string, ToolWindowViewModel> _byId;
+    private readonly Func<IWorkbenchDocuments?> _documents;
     private bool _restoring;
 
     public WorkbenchLayoutViewModel(ILocalSettingsService settings, IUiDispatcher dispatcher, IServiceProvider services)
         : this(settings, dispatcher, type => services.GetService(type)
-            ?? throw new InvalidOperationException($"{type.Name} isn't registered."))
+            ?? throw new InvalidOperationException($"{type.Name} isn't registered."),
+            // Looked up when used: the documents depend on the flow, which is built after this.
+            () => services.GetService(typeof(IWorkbenchDocuments)) as IWorkbenchDocuments)
     {
     }
 
-    public WorkbenchLayoutViewModel(ILocalSettingsService settings, IUiDispatcher dispatcher, Func<Type, object> resolve)
+    public WorkbenchLayoutViewModel(ILocalSettingsService settings, IUiDispatcher dispatcher, Func<Type, object> resolve,
+        Func<IWorkbenchDocuments?>? documents = null)
     {
         _settings = settings;
+        _documents = documents ?? (() => null);
         _saveTimer = dispatcher.CreateTimer(SaveDelay, OnSaveTimerTick);
 
         Windows = ToolWindowCatalog.All.Select(d => new ToolWindowViewModel(d, resolve, Toggle)).ToList();
@@ -99,7 +104,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     // Opens id on its side, closing whatever was open there (R2.3). Unknown ids are ignored.
     public void Open(string id)
     {
-        if (Find(id) is not { } window)
+        if (Find(id) is not { } window || OpenedAsTab(window))
         {
             return;
         }
@@ -109,7 +114,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
     public void Toggle(string id)
     {
-        if (Find(id) is not { } window)
+        if (Find(id) is not { } window || OpenedAsTab(window))
         {
             return;
         }
@@ -125,6 +130,19 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     }
 
     public void Hide(ToolWindowSide side) => SetSide(side, null);
+
+    // A tab-opening icon opens (or selects) its page's tab. Without a documents host it docks
+    // like any other window.
+    private bool OpenedAsTab(ToolWindowViewModel window)
+    {
+        if (!window.Descriptor.OpensAsTab || _documents() is not { } documents)
+        {
+            return false;
+        }
+
+        documents.OpenToolPage(window.Descriptor.ContentViewModel);
+        return true;
+    }
 
     // Shows the bottom panel on the window it last had.
     public void ShowBottom() => Open(LastBottomId);
@@ -297,7 +315,8 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     // A saved id that no longer exists, or now docks elsewhere, leaves the side closed.
     private void OpenSaved(string? id, ToolWindowSide side)
     {
-        if (id is not null && IsOnSide(id, side))
+        // A tab-opening window saved by an older build isn't restored as a side window.
+        if (id is not null && IsOnSide(id, side) && !_byId[id].Descriptor.OpensAsTab)
         {
             SetSide(side, _byId[id]);
         }

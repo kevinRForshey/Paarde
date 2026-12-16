@@ -22,6 +22,7 @@ using Serilog;
 using Serilog.Events;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia;
 
@@ -96,13 +97,15 @@ public partial class App : Application
             services.AddTransient<IFolderPickerService, FolderPickerService>();
             services.AddTransient<IFilePickerService, FilePickerService>();
             services.AddTransient<IFileSavePickerService, FileSavePickerService>();
-            services.AddTransient<INavigationViewService, NavigationViewService>();
             services.AddTransient<IDialogService, DialogService>();
 
             services.AddSingleton<IPageService, PageService>();
             services.AddSingleton<NavigationService>();
             services.AddSingleton<IFrameNavigationService>(sp => sp.GetRequiredService<NavigationService>());
             services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
+
+            // specs/passenger-style-shell R6.2: tools pages open as centre tabs in this front end.
+            services.AddSingleton<IWorkbenchDocuments>(sp => sp.GetRequiredService<WorkbenchDocumentsViewModel>());
 
             // View models marshal onto the UI thread through
             // this rather than Avalonia's Dispatcher directly.

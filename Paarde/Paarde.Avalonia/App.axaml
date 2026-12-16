@@ -49,8 +49,8 @@
             <FontFamily x:Key="MaterialSymbolsFont">avares://Paarde.Avalonia/Assets/Fonts#Material Symbols Outlined</FontFamily>
             <x:Double x:Key="NavIconFontSize">20</x:Double>
             <helpers:DiffLineKindToBackgroundConverter x:Key="DiffLineKindToBackgroundConverter" />
-            <helpers:EnumToBooleanConverter x:Key="EnumToBooleanConverter" />            <helpers:NotificationSeverityToInfoBarSeverityConverter x:Key="NotificationSeverityToInfoBarSeverityConverter" />
-            <helpers:SelectedNavigationItemToHeaderConverter x:Key="SelectedNavigationItemToHeaderConverter" />
+            <helpers:EnumToBooleanConverter x:Key="EnumToBooleanConverter" />
+            <helpers:NotificationSeverityToInfoBarSeverityConverter x:Key="NotificationSeverityToInfoBarSeverityConverter" />
         </ResourceDictionary>
     </Application.Resources>
 
@@ -58,6 +58,7 @@
         <fa:FluentAvaloniaTheme />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
         <StyleInclude Source="avares://Paarde.Avalonia/Styles/Flow.axaml" />
+        <StyleInclude Source="avares://Paarde.Avalonia/Styles/WorkbenchShell.axaml" />
 
         <!-- UX pass: a "danger" button class for destructive actions (discarding edits/applied
              changes) so they read as distinct from both the default button and the "accent"

@@ -6,7 +6,9 @@ namespace Paarde.Presentation.Contracts.Services;
 public interface IWorkbenchDocuments
 {
     // Opens the tools page for a page view model type as a tab, or selects its tab if it's open.
-    void OpenToolPage(Type pageViewModel);
+    // parameter goes to the page's OnNavigatedTo, as a frame navigation would pass it (Explorer
+    // takes the file to open).
+    void OpenToolPage(Type pageViewModel, object? parameter = null);
 
     // Selects the pinned step tab.
     void SelectStep();

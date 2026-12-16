@@ -228,6 +228,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(sp => new WorkbenchLayoutViewModel(
             sp.GetRequiredService<ILocalSettingsService>(), sp.GetRequiredService<IUiDispatcher>(), sp));
         services.AddSingleton<WorkbenchDocumentsViewModel>();
+        services.AddSingleton<ToolWindowBadges>();
         services.AddSingleton<NavigationHistoryViewModel>();
         services.AddSingleton<MainToolbarViewModel>();
         services.AddSingleton<IFlowTreeSource, SpecTreeSource>();

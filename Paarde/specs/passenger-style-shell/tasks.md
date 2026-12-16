@@ -57,25 +57,47 @@ Prerequisite: usability-improvement T1 (`FlowNames`) is committed first. It's st
 
 ## Phase C — Avalonia shell
 
-- [ ] T8 `ToolWindowFrame` templated control (header, view switcher slot, ⋮, —, Esc to the centre).
+- [x] T8 `ToolWindowFrame` templated control (header, view switcher slot, ⋮, —, Esc to the centre).
       _(R3.1, R3.4)_
-- [ ] T9 `ShellView` rewritten as the toolbar/strips/centre/status grid; `NavigationView` removed;
+      Done 2026-12-16: `Controls/ToolWindowFrame.cs`, themed in `Styles/WorkbenchShell.axaml`; Esc raises
+      `EscapePressed`, which `ShellView` sends to the selected centre tab.
+- [x] T9 `ShellView` rewritten as the toolbar/strips/centre/status grid; `NavigationView` removed;
       the step tab hosts the existing frame; tools pages open as kept-alive tabs. "← Back to step"
       and Tools ▾ are removed. _(R5.3, R5.6, R5.7, R6.1, R6.2, R9.3)_
-- [ ] T10 `MainWindow` title-bar integration and `MainToolbar`: drag/maximize, caption insets per
+      Done 2026-12-16: `Views/Workbench/DocumentHost` keeps each tab's view alive; `NavigationService`
+      sends tools pages to `IWorkbenchDocuments` (now mapped in Avalonia's DI). Deviation: Project
+      and History open as centre tabs, not side windows. The tab view and the unsaved-edits prompt
+      come through `ShellViewModel` (`PageViewType`, `ConfirmCloseUnsavedAsync`), so views don't
+      look up services.
+- [x] T10 `MainWindow` title-bar integration and `MainToolbar`: drag/maximize, caption insets per
       OS, badge, project and branch menus, Back/Forward, stepper re-styled for the toolbar,
       search, settings, run group, and the three density levels. Include the Wayland fallback
       (design §11). _(R1.1–R1.6, R5.1)_
-- [ ] T11 `ToolStrip` (left top/bottom, right) with pills, badges, tooltips and accessible names, plus
+      Done 2026-12-16: `Views/Workbench/MainToolbar`. On Linux the system title bar stays and the
+      toolbar sits under it (design §11). Density also hides step titles (`ShowStepTitles`) below
+      Full. The toolbar glyphs need their own size rule, since the toolbar's text size out-ranks
+      `TextBlock.glyph`.
+- [x] T11 `ToolStrip` (left top/bottom, right) with pills, badges, tooltips and accessible names, plus
       left/right tool window hosting with splitters. _(R2.1–R2.6, R3.2, R3.5)_
-- [ ] T12 `FlowToolWindow` tree view. _(R5.2)_
-- [ ] T13 `BottomPanel` replacing the Output expander (PTY wiring moves from `ShellView.axaml.cs`),
+      Done 2026-12-16: `Views/Workbench/ToolStrip`; splitter drags write back to
+      `WorkbenchLayoutViewModel`, which clamps and saves. Badges come from `ToolWindowBadges`.
+- [x] T12 `FlowToolWindow` tree view. _(R5.2)_
+      Done 2026-12-16: `Views/Workbench/FlowToolWindow`; the render tests check that it lists
+      five steps. The Specs window (`SpecFilesToolWindow`) opens a file through
+      `WorkbenchDocumentsViewModel.ShowSpecTaskEditor`.
+- [x] T13 `BottomPanel` replacing the Output expander (PTY wiring moves from `ShellView.axaml.cs`),
       available on every step. _(R4.1–R4.5)_
-- [ ] T14 `StepDocumentView`: breadcrumb, compact 18 px header, frame, action bar with Back/Next;
+      Done 2026-12-16: `Views/Workbench/BottomPanel` (Build, Run, Problems, Terminal); Clear on
+      Build and Run sends a clear-screen sequence to the terminal buffer.
+- [x] T14 `StepDocumentView`: breadcrumb, compact 18 px header, frame, action bar with Back/Next;
       `flow-page` left-aligned. _(R5.4, R5.5, R6.4, R6.5)_
-- [ ] T15 `StatusBar` view, shown everywhere. _(R7.1–R7.4)_
-- [ ] T16 Register `ShellShortcuts` in the shell, including the new tool-window gestures.
+      Done 2026-12-16: `Views/Workbench/StepDocumentView`; `flow-page` is left-aligned in `Flow.axaml`.
+- [x] T15 `StatusBar` view, shown everywhere. _(R7.1–R7.4)_
+      Done 2026-12-16: `Views/Workbench/StatusBar`.
+- [x] T16 Register `ShellShortcuts` in the shell, including the new tool-window gestures.
       _(R5.8)_
+      Done 2026-12-16: `ShellView.OnAttachedToVisualTree` adds a window `KeyBinding` for every
+      `ShellShortcuts.All` entry, tool windows included.
 
 ## Phase D — Verification
 

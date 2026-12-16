@@ -22,12 +22,13 @@
         </DataTemplate>
     </Styles.Resources>
 
-    <!-- A flow page's content: one centred column. -->
+    <!-- A flow page's content: one column, left-aligned under the step tab's header with the
+         card stretching up to a readable width (specs/passenger-style-shell R6.5). -->
     <Style Selector="StackPanel.flow-page">
         <Setter Property="Margin" Value="{StaticResource FlowPageMargin}" />
         <Setter Property="Spacing" Value="{StaticResource FlowCardSpacing}" />
         <Setter Property="MaxWidth" Value="{StaticResource FlowColumnWidth}" />
-        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
     <Style Selector="Border.card">
         <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />

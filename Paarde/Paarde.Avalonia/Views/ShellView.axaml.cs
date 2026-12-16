@@ -1,34 +1,25 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Linq;
+using System.Windows.Input;
 
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 
-using Avalonia.Controls.Primitives;
-using Paarde.Avalonia.Helpers;
-using Paarde.Presentation.Icons;
-using Paarde.Presentation.Models;
-using Paarde.Avalonia.Services;
+using Paarde.Avalonia.Controls;
 using Paarde.Avalonia.ViewModels;
-
-using FluentAvalonia.UI.Controls;
-using Paarde.Presentation.Contracts.Services;
-using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.Views;
 
 public partial class ShellView : UserControl
 {
-    // Keys WorkbenchDockViewModel.ActiveTabKey persists/compares
-    // against, in the same order the TabItems appear in ShellView.axaml - the fallback design.md
-    // flagged in case TabControl.SelectedItem can't bind directly against a string Header.
-    private static readonly string[] TabKeysByIndex = ["Build", "Run", "Problems", "Terminal"];
-
-    private readonly ObservableCollection<ProblemRow> _problemRows = [];
+    // WorkbenchGrid's and CentreGrid's sized definitions (see ShellView.axaml).
+    private const int LeftColumn = 1;
+    private const int RightColumn = 5;
+    private const int BottomRow = 2;
 
     public ShellViewModel ViewModel
     {
@@ -41,71 +32,78 @@ public partial class ShellView : UserControl
         DataContext = ViewModel;
         InitializeComponent();
 
-        ViewModel.NavigationService.Frame = NavigationFrame;
-        ViewModel.NavigationViewService.Initialize(NavigationViewControl);
+        // R6.2: the step tab hosts the flow's frame; pages outside the flow open as tabs.
+        CentreHost.StepView.DataContext = ViewModel;
+        CentreHost.Shell = ViewModel;
+        ViewModel.NavigationService.Frame = CentreHost.StepView.Frame;
+        ViewModel.NavigationService.Documents = ViewModel.Documents;
 
-        // OutputTerminal stays ignorant of IPtyProcessManager (same
-        // shape as Editor.GhostTextRequested above in ExplorerView.axaml.cs) - RunPanelViewModel
-        // exposes thin passthroughs rather than this code-behind reaching past it to the service.
-        OutputTerminal.InputReceived += ViewModel.RunPanelViewModel.WriteInput;
-        OutputTerminal.Resized += ViewModel.RunPanelViewModel.Resize;
+        // R3.2: the sides and the bottom panel take their saved sizes, and a splitter drag saves.
+        ViewModel.Layout.PropertyChanged += OnLayoutPropertyChanged;
+        ApplyLayoutSizes();
+        SizeChanged += (_, e) => ViewModel.Layout.WindowHeight = e.NewSize.Height;
 
-        // Follow-up fix (reported as "typing into the app running in the terminal did nothing"):
-        // nothing moved keyboard focus into OutputTerminal, so keystrokes kept going wherever
-        // focus already was (the Run button, which ignores letter keys) unless the user happened
-        // to click into the output strip first. A real terminal grabs focus the moment something
-        // interactive starts running in it - same PropertyChanged-reacts-in-code-behind pattern
-        // TerminalView.axaml.cs already uses for its own View-only concern (caret-follows-output).
-        ViewModel.RunPanelViewModel.PropertyChanged += OnRunPanelViewModelPropertyChanged;
+        // R3.1: Esc in a tool window hands the keyboard back to the centre.
+        AddHandler(ToolWindowFrame.EscapePressedEvent, OnToolWindowEscapePressed);
 
-        // Same InputReceived/Resized passthrough shape as
-        // OutputTerminal above, reaching the shared WorkbenchDockViewModel.TerminalViewModel
-        // instance instead of RunPanelViewModel's.
-        DockTerminal.InputReceived += ViewModel.WorkbenchDockViewModel.TerminalViewModel.WriteInput;
-        DockTerminal.Resized += ViewModel.WorkbenchDockViewModel.TerminalViewModel.Resize;
-
-        // DockTabControl.SelectedIndex <-> ActiveTabKey, kept
-        // in sync both ways in code-behind rather than a direct XAML binding - TabControl's
-        // SelectedItem binds against the selected TabItem instance, not its Header, so a plain
-        // string<->SelectedItem binding wouldn't resolve to anything.
-        DockTabControl.SelectedIndex = Math.Max(Array.IndexOf(TabKeysByIndex, ViewModel.WorkbenchDockViewModel.ActiveTabKey), 0);
-        ViewModel.WorkbenchDockViewModel.PropertyChanged += OnWorkbenchDockViewModelPropertyChanged;
-        DockTabControl.SelectionChanged += OnDockTabControlSelectionChanged;
-
-        // ProblemsList is populated/kept in sync here rather than
-        // bound directly in XAML, since DiagnosticsAggregator.Diagnostics is a per-file dictionary
-        // and the list needs a flat, display-ready row per diagnostic (design.md: "a pure
-        // presentation flattening... not a new ViewModel-level collection type").
-        ProblemsList.ItemsSource = _problemRows;
-        RefreshProblemRows();
-        ViewModel.WorkbenchDockViewModel.DiagnosticsAggregator.Changed += OnDiagnosticsAggregatorChanged;
-
-        // Move keyboard focus into the popup's own query box the moment
-        // it opens - neither popup has anything else to give it, and without this the global
-        // Ctrl+P/Ctrl+Shift+P KeyBinding would leave focus wherever it already was.
+        // Move the keyboard into a popup's query box the moment it opens.
         ViewModel.QuickOpenViewModel.PropertyChanged += OnQuickOpenViewModelPropertyChanged;
         ViewModel.CommandPaletteViewModel.PropertyChanged += OnCommandPaletteViewModelPropertyChanged;
         ViewModel.SymbolQuickPickViewModel.PropertyChanged += OnSymbolQuickPickViewModelPropertyChanged;
 
         AttachedToVisualTree += OnAttachedToVisualTree;
-        NavigationViewControl.TemplateApplied += OnNavigationViewTemplateApplied;
-
     }
 
-    // specs/spec-working-set R2.1: the Settings item is built by NavigationView's template, so its
-    // icon is replaced once the template has been applied.
-    private void OnNavigationViewTemplateApplied(object? sender, TemplateAppliedEventArgs e)
+    private void OnLayoutPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (NavigationViewControl.SettingsItem is NavigationViewItem settingsItem)
+        switch (e.PropertyName)
         {
-            settingsItem.IconSource = NavIconSources.Create(NavIcons.Settings);
+            case nameof(WorkbenchLayoutViewModel.LeftWidth):
+            case nameof(WorkbenchLayoutViewModel.RightWidth):
+            case nameof(WorkbenchLayoutViewModel.BottomHeight):
+            case nameof(WorkbenchLayoutViewModel.IsLeftOpen):
+            case nameof(WorkbenchLayoutViewModel.IsRightOpen):
+            case nameof(WorkbenchLayoutViewModel.IsBottomOpen):
+                ApplyLayoutSizes();
+                break;
         }
     }
 
-    // Ctrl+P/Ctrl+Shift+P must work regardless of which control has focus - the
-    // only place that's true app-wide is the Window's own KeyBindings (TopLevel.KeyBindings);
-    // ShellView itself is a UserControl, which has no such collection. App.axaml.cs's F12
-    // DevTools gesture is the one existing precedent for attaching a KeyGesture this way.
+    // A closed side takes no room; an open one gets its saved size.
+    private void ApplyLayoutSizes()
+    {
+        var layout = ViewModel.Layout;
+        WorkbenchGrid.ColumnDefinitions[LeftColumn].Width = new GridLength(layout.IsLeftOpen ? layout.LeftWidth : 0);
+        WorkbenchGrid.ColumnDefinitions[RightColumn].Width = new GridLength(layout.IsRightOpen ? layout.RightWidth : 0);
+        CentreGrid.RowDefinitions[BottomRow].Height = new GridLength(layout.IsBottomOpen ? layout.BottomHeight : 0);
+    }
+
+    // The layout clamps what the splitter set (R3.2) and saves it; ApplyLayoutSizes then shows
+    // the clamped size.
+    private void OnSplitterDragCompleted(object? sender, global::Avalonia.Input.VectorEventArgs e)
+    {
+        var layout = ViewModel.Layout;
+        if (sender == LeftSplitter)
+        {
+            layout.LeftWidth = WorkbenchGrid.ColumnDefinitions[LeftColumn].ActualWidth;
+        }
+        else if (sender == RightSplitter)
+        {
+            layout.RightWidth = WorkbenchGrid.ColumnDefinitions[RightColumn].ActualWidth;
+        }
+        else if (sender == BottomSplitter)
+        {
+            layout.BottomHeight = CentreGrid.RowDefinitions[BottomRow].ActualHeight;
+        }
+
+        ApplyLayoutSizes();
+    }
+
+    private void OnToolWindowEscapePressed(object? sender, RoutedEventArgs e) => CentreHost.FocusSelectedTab();
+
+    // R5.8 (T16): every shell-wide gesture comes from ShellShortcuts, on the Window's own
+    // KeyBindings - the only place a gesture works whatever has focus. Window KeyBindings see a key
+    // after the focused control, so a box that handles Ctrl+Enter itself wins.
     private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
     {
         if (TopLevel.GetTopLevel(this) is not Window window)
@@ -113,69 +111,58 @@ public partial class ShellView : UserControl
             return;
         }
 
-        // MainWindow extends its content into the title bar, where Windows still draws its own
-        // minimize/maximize/close buttons (three 46-px buttons) over the top-right corner - so the
-        // toolbar stops short of them rather than putting Stop underneath.
-        if (OperatingSystem.IsWindows() && window.ExtendClientAreaToDecorationsHint)
+        foreach (var shortcut in ShellShortcuts.All)
         {
-            ToolbarGrid.Margin = new Thickness(ToolbarGrid.Margin.Left, ToolbarGrid.Margin.Top, ToolbarGrid.Margin.Right + 138, ToolbarGrid.Margin.Bottom);
-        }
-
-        window.KeyBindings.Add(new KeyBinding
-        {
-            Gesture = new KeyGesture(Key.P, KeyModifiers.Control),
-            Command = ViewModel.QuickOpenViewModel.OpenCommand,
-        });
-
-        window.KeyBindings.Add(new KeyBinding
-        {
-            Gesture = new KeyGesture(Key.P, KeyModifiers.Control | KeyModifiers.Shift),
-            Command = ViewModel.CommandPaletteViewModel.OpenCommand,
-        });
-
-        // Ctrl+Shift+O, the same keybind VS Code itself uses for Go
-        // to Symbol in File.
-        window.KeyBindings.Add(new KeyBinding
-        {
-            Gesture = new KeyGesture(Key.O, KeyModifiers.Control | KeyModifiers.Shift),
-            Command = ViewModel.SymbolQuickPickViewModel.OpenCommand,
-        });
-
-        // Epic 35 R2.4: Flow: Next Step / Previous Step. Next only fires a primary that just
-        // navigates (FlowFooterViewModel.NextStep), never one that applies, commits or pushes.
-        window.KeyBindings.Add(new KeyBinding
-        {
-            Gesture = new KeyGesture(Key.Right, KeyModifiers.Control | KeyModifiers.Alt),
-            Command = ViewModel.FlowFooter.NextStepCommand,
-        });
-
-        window.KeyBindings.Add(new KeyBinding
-        {
-            Gesture = new KeyGesture(Key.Left, KeyModifiers.Control | KeyModifiers.Alt),
-            Command = ViewModel.FlowFooter.PreviousStepCommand,
-        });
-
-        // specs/ease-of-use R8.1: Ctrl+Enter runs the footer's primary only when the page marks it
-        // keyboard-safe. Window KeyBindings see the key after the focused control, so a box that
-        // handles Ctrl+Enter itself wins.
-        window.KeyBindings.Add(new KeyBinding
-        {
-            Gesture = new KeyGesture(Key.Enter, KeyModifiers.Control),
-            Command = ViewModel.FlowFooter.RunPrimaryFromKeyboardCommand,
-        });
-
-        // R8.2: Alt+1 … Alt+5 go to Project … Save through the rail's own command, so a blocked
-        // step stays blocked exactly as it is for a click.
-        Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5];
-        foreach (var (step, key) in ViewModel.FlowRail.Steps.Zip(digits))
-        {
-            window.KeyBindings.Add(new KeyBinding
+            if (CommandFor(shortcut.CommandId) is { } command)
             {
-                Gesture = new KeyGesture(key, KeyModifiers.Alt),
-                Command = step.GoCommand,
-            });
+                window.KeyBindings.Add(new KeyBinding
+                {
+                    Gesture = new KeyGesture(Enum.Parse<Key>(shortcut.Key), ToKeyModifiers(shortcut.Modifiers)),
+                    Command = command,
+                });
+            }
         }
     }
+
+    private ICommand? CommandFor(string commandId)
+    {
+        switch (commandId)
+        {
+            case ShellShortcuts.QuickOpen:
+                return ViewModel.QuickOpenViewModel.OpenCommand;
+            case ShellShortcuts.CommandPalette:
+                return ViewModel.CommandPaletteViewModel.OpenCommand;
+            case ShellShortcuts.GoToSymbol:
+                return ViewModel.SymbolQuickPickViewModel.OpenCommand;
+
+            // Epic 35 R2.4: Next only fires a primary that just navigates, never one that applies,
+            // commits or pushes.
+            case ShellShortcuts.NextStep:
+                return ViewModel.FlowFooter.NextStepCommand;
+            case ShellShortcuts.PreviousStep:
+                return ViewModel.FlowFooter.PreviousStepCommand;
+
+            // specs/ease-of-use R8.1: only when the page marks its primary keyboard-safe.
+            case ShellShortcuts.RunPrimary:
+                return ViewModel.FlowFooter.RunPrimaryFromKeyboardCommand;
+        }
+
+        // Alt+1…5 go through the step's own command, so a blocked step stays blocked as for a click.
+        for (var number = 1; number <= ViewModel.FlowRail.Steps.Count; number++)
+        {
+            if (commandId == ShellShortcuts.Step(number))
+            {
+                return ViewModel.FlowRail.Steps[number - 1].GoCommand;
+            }
+        }
+
+        return ViewModel.Layout.Windows.FirstOrDefault(w => ShellShortcuts.ToolWindow(w.Id) == commandId)?.ToggleCommand;
+    }
+
+    private static KeyModifiers ToKeyModifiers(ShellModifiers modifiers) =>
+        (modifiers.HasFlag(ShellModifiers.Control) ? KeyModifiers.Control : KeyModifiers.None)
+        | (modifiers.HasFlag(ShellModifiers.Shift) ? KeyModifiers.Shift : KeyModifiers.None)
+        | (modifiers.HasFlag(ShellModifiers.Alt) ? KeyModifiers.Alt : KeyModifiers.None);
 
     private void OnQuickOpenViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -201,95 +188,47 @@ public partial class ShellView : UserControl
         }
     }
 
-    // Up/Down move QuickOpenResultsList's own selection (which SelectedResult is two-way
-    // bound to) rather than touching the view model directly - same "code-behind moves the
-    // ListBox, not the VM property" shape PromptMentionInput's mention list already uses.
-    private void OnQuickOpenQueryBoxKeyDown(object? sender, KeyEventArgs e)
-    {
-        switch (e.Key)
-        {
-            case Key.Escape:
-                ViewModel.QuickOpenViewModel.CloseCommand.Execute(null);
-                e.Handled = true;
-                break;
-
-            case Key.Enter:
-                ViewModel.QuickOpenViewModel.ActivateSelectedCommand.Execute(null);
-                e.Handled = true;
-                break;
-
-            case Key.Down:
-                MoveListBoxSelection(QuickOpenResultsList, 1);
-                e.Handled = true;
-                break;
-
-            case Key.Up:
-                MoveListBoxSelection(QuickOpenResultsList, -1);
-                e.Handled = true;
-                break;
-        }
-    }
+    // Up/Down move the ListBox's own selection (SelectedResult is two-way bound to it).
+    private void OnQuickOpenQueryBoxKeyDown(object? sender, KeyEventArgs e) =>
+        HandlePopupKey(e, QuickOpenResultsList, ViewModel.QuickOpenViewModel.CloseCommand, ViewModel.QuickOpenViewModel.ActivateSelectedCommand);
 
     private void OnQuickOpenResultDoubleTapped(object? sender, TappedEventArgs e) =>
         ViewModel.QuickOpenViewModel.ActivateSelectedCommand.Execute(null);
 
-    private void OnCommandPaletteQueryBoxKeyDown(object? sender, KeyEventArgs e)
-    {
-        switch (e.Key)
-        {
-            case Key.Escape:
-                ViewModel.CommandPaletteViewModel.CloseCommand.Execute(null);
-                e.Handled = true;
-                break;
-
-            case Key.Enter:
-                ViewModel.CommandPaletteViewModel.ExecuteSelectedCommand.Execute(null);
-                e.Handled = true;
-                break;
-
-            case Key.Down:
-                MoveListBoxSelection(CommandPaletteResultsList, 1);
-                e.Handled = true;
-                break;
-
-            case Key.Up:
-                MoveListBoxSelection(CommandPaletteResultsList, -1);
-                e.Handled = true;
-                break;
-        }
-    }
+    private void OnCommandPaletteQueryBoxKeyDown(object? sender, KeyEventArgs e) =>
+        HandlePopupKey(e, CommandPaletteResultsList, ViewModel.CommandPaletteViewModel.CloseCommand, ViewModel.CommandPaletteViewModel.ExecuteSelectedCommand);
 
     private void OnCommandPaletteResultDoubleTapped(object? sender, TappedEventArgs e) =>
         ViewModel.CommandPaletteViewModel.ExecuteSelectedCommand.Execute(null);
 
-    private void OnSymbolQuickPickQueryBoxKeyDown(object? sender, KeyEventArgs e)
+    private void OnSymbolQuickPickQueryBoxKeyDown(object? sender, KeyEventArgs e) =>
+        HandlePopupKey(e, SymbolQuickPickResultsList, ViewModel.SymbolQuickPickViewModel.CloseCommand, ViewModel.SymbolQuickPickViewModel.ActivateSelectedCommand);
+
+    private void OnSymbolQuickPickResultDoubleTapped(object? sender, TappedEventArgs e) =>
+        ViewModel.SymbolQuickPickViewModel.ActivateSelectedCommand.Execute(null);
+
+    private static void HandlePopupKey(KeyEventArgs e, ListBox results, ICommand close, ICommand activate)
     {
         switch (e.Key)
         {
             case Key.Escape:
-                ViewModel.SymbolQuickPickViewModel.CloseCommand.Execute(null);
-                e.Handled = true;
+                close.Execute(null);
                 break;
-
             case Key.Enter:
-                ViewModel.SymbolQuickPickViewModel.ActivateSelectedCommand.Execute(null);
-                e.Handled = true;
+                activate.Execute(null);
                 break;
-
             case Key.Down:
-                MoveListBoxSelection(SymbolQuickPickResultsList, 1);
-                e.Handled = true;
+                MoveListBoxSelection(results, 1);
                 break;
-
             case Key.Up:
-                MoveListBoxSelection(SymbolQuickPickResultsList, -1);
-                e.Handled = true;
+                MoveListBoxSelection(results, -1);
                 break;
+            default:
+                return;
         }
-    }
 
-    private void OnSymbolQuickPickResultDoubleTapped(object? sender, TappedEventArgs e) =>
-        ViewModel.SymbolQuickPickViewModel.ActivateSelectedCommand.Execute(null);
+        e.Handled = true;
+    }
 
     private static void MoveListBoxSelection(ListBox listBox, int delta)
     {
@@ -301,94 +240,5 @@ public partial class ShellView : UserControl
 
         var currentIndex = listBox.SelectedIndex < 0 ? -1 : listBox.SelectedIndex;
         listBox.SelectedIndex = ((currentIndex + delta) % count + count) % count;
-    }
-
-    private void OnRunPanelViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(RunPanelViewModel.IsRunning) && ViewModel.RunPanelViewModel.IsRunning)
-        {
-            // Bug found via a headless harness reproducing this exact PropertyChanged sequence
-            // (reported as "the app clearly runs and shows output, but it won't take any
-            // input"): Porta.Pty's Linux StartTerminalAsync is fully synchronous (forkpty via a
-            // native call, wrapped in Task.FromResult), so `await _ptyProcessManager.StartAsync`
-            // in RunPanelViewModel.RunAsync never actually yields - WorkbenchDockViewModel's
-            // IsExpanded = true and IsRunning = true both fire within the same synchronous call
-            // stack as the Run button click, before Avalonia's layout pass ever expands the
-            // (collapsed-by-default) Expander. Calling Focus() here directly targets a still-0x0
-            // OutputTerminal and silently fails - confirmed via the harness: Focus() returns
-            // false and IsFocused stays false, even though the Expander visibly finishes
-            // expanding moments later. Deferring to DispatcherPriority.Loaded - confirmed via the
-            // same harness to run after the pending layout/render pass - lets the Expander's
-            // layout settle first, so OutputTerminal has real bounds by the time Focus() actually
-            // runs.
-            Dispatcher.UIThread.Post(() => OutputTerminal.Focus(), DispatcherPriority.Loaded);
-        }
-    }
-
-    private void OnWorkbenchDockViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(WorkbenchDockViewModel.ActiveTabKey))
-        {
-            return;
-        }
-
-        var index = Math.Max(Array.IndexOf(TabKeysByIndex, ViewModel.WorkbenchDockViewModel.ActiveTabKey), 0);
-        if (DockTabControl.SelectedIndex != index)
-        {
-            DockTabControl.SelectedIndex = index;
-        }
-
-        FocusDockTerminalIfActive();
-    }
-
-    private void OnDockTabControlSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        var index = DockTabControl.SelectedIndex;
-        if (index >= 0 && index < TabKeysByIndex.Length)
-        {
-            ViewModel.WorkbenchDockViewModel.ActiveTabKey = TabKeysByIndex[index];
-        }
-
-        FocusDockTerminalIfActive();
-    }
-
-    // Bug reported as "the console built into the IDE doesn't show my input": unlike OutputTerminal
-    // above (focused via OnRunPanelViewModelPropertyChanged whenever a run starts), nothing ever
-    // moved keyboard focus into DockTerminal - clicking the Terminal tab just changed which
-    // TabItem's content was visible, so keystrokes kept going wherever focus already was. Called
-    // from both directions ActiveTabKey can change (user clicking the tab, or code setting
-    // ActiveTabKey directly) so the dock terminal always ends up focused once it's the visible tab.
-    private void FocusDockTerminalIfActive()
-    {
-        if (ViewModel.WorkbenchDockViewModel.ActiveTabKey == "Terminal")
-        {
-            DockTerminal.Focus();
-        }
-    }
-
-    // Enter in the dock's command box runs the command, same as TerminalView's own command box.
-    private void OnDockCommandTextBoxKeyDown(object? sender, KeyEventArgs e)
-    {
-        var terminalViewModel = ViewModel.WorkbenchDockViewModel.TerminalViewModel;
-        if (e.Key == Key.Enter && terminalViewModel.RunCommandCommand.CanExecute(null))
-        {
-            terminalViewModel.RunCommandCommand.Execute(null);
-            e.Handled = true;
-        }
-    }
-
-    private void OnDiagnosticsAggregatorChanged() => Dispatcher.UIThread.Post(RefreshProblemRows);
-
-    private void RefreshProblemRows()
-    {
-        _problemRows.Clear();
-
-        foreach (var (filePath, diagnostics) in ViewModel.WorkbenchDockViewModel.DiagnosticsAggregator.Diagnostics)
-        {
-            foreach (var diagnostic in diagnostics)
-            {
-                _problemRows.Add(new ProblemRow(filePath, diagnostic.Start, diagnostic.Severity, diagnostic.Message));
-            }
-        }
     }
 }

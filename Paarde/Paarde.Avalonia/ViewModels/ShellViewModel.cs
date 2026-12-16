@@ -1,5 +1,4 @@
 using Paarde.Avalonia.Contracts.Services;
-using Paarde.Avalonia.Views;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -8,6 +7,7 @@ using Paarde.Avalonia.Helpers;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Flow;
+using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.ViewModels;
 
@@ -16,15 +16,7 @@ public partial class ShellViewModel : ObservableRecipient
     [ObservableProperty]
     private bool isBackEnabled;
 
-    [ObservableProperty]
-    private object? selected;
-
     public IFrameNavigationService NavigationService
-    {
-        get;
-    }
-
-    public INavigationViewService NavigationViewService
     {
         get;
     }
@@ -92,11 +84,22 @@ public partial class ShellViewModel : ObservableRecipient
 
     public IFlowCoordinator FlowCoordinator => _flowCoordinator;
 
+    // specs/passenger-style-shell (R9.3): the workbench replaces the NavigationView - toolbar,
+    // tool window strips and sides, centre tabs, the Flow tree.
+    public MainToolbarViewModel Toolbar { get; }
+
+    public WorkbenchLayoutViewModel Layout { get; }
+
+    public WorkbenchDocumentsViewModel Documents { get; }
+
+    public FlowTreeViewModel FlowTree { get; }
+
     private readonly IFlowCoordinator _flowCoordinator;
+    private readonly IPageService _pageService;
+    private readonly IDialogService _dialogService;
 
     public ShellViewModel(
         IFrameNavigationService navigationService,
-        INavigationViewService navigationViewService,
         RunPanelViewModel runPanelViewModel,
         StatusBarViewModel statusBarViewModel,
         WorkbenchDockViewModel workbenchDockViewModel,
@@ -106,15 +109,31 @@ public partial class ShellViewModel : ObservableRecipient
         IFlowCoordinator flowCoordinator,
         FlowRailViewModel flowRail,
         FlowFooterViewModel flowFooter,
-        FlowGuideViewModel flowGuide)
+        FlowGuideViewModel flowGuide,
+        MainToolbarViewModel toolbar,
+        WorkbenchLayoutViewModel layout,
+        WorkbenchDocumentsViewModel documents,
+        FlowTreeViewModel flowTree,
+        ToolWindowBadges badges,
+        IPageService pageService,
+        IDialogService dialogService)
     {
+        _pageService = pageService;
+        _dialogService = dialogService;
+        Toolbar = toolbar;
+        Layout = layout;
+        Documents = documents;
+        FlowTree = flowTree;
+
+        // Resolved here only so the badges start following their sources (R2.5).
+        _ = badges;
+
         FlowGuide = flowGuide;
         _flowCoordinator = flowCoordinator;
         FlowRail = flowRail;
         FlowFooter = flowFooter;
         NavigationService = navigationService;
         NavigationService.Navigated += OnNavigated;
-        NavigationViewService = navigationViewService;
         RunPanelViewModel = runPanelViewModel;
         StatusBarViewModel = statusBarViewModel;
         WorkbenchDockViewModel = workbenchDockViewModel;
@@ -128,6 +147,16 @@ public partial class ShellViewModel : ObservableRecipient
         commandPaletteViewModel.AttachQuickOpen(quickOpenViewModel);
     }
 
+    // R6.2: a tool page's tab shows the view the frame would have shown for it.
+    public Type PageViewType(Type pageViewModel) => _pageService.GetPageType(pageViewModel.FullName!);
+
+    // Closing a tab with unsaved edits asks first, with the words leaving a step page uses.
+    public Task<bool> ConfirmCloseUnsavedAsync() => _dialogService.ConfirmAsync(
+        "Discard unsaved edits?",
+        "You have unsaved edits on this page. Closing it now will discard them.",
+        "Close without saving",
+        "Stay");
+
     private void OnNavigated(object sender, NavigationEventArgs e)
     {
         IsBackEnabled = NavigationService.CanGoBack;
@@ -136,16 +165,8 @@ public partial class ShellViewModel : ObservableRecipient
         // navigation from anywhere (nav pane, palette, Back) - not just the flow's own buttons.
         _flowCoordinator.SetActivePage(NavigationService.Frame?.GetPageViewModel());
 
-        if (e.SourcePageType == typeof(SettingsView))
-        {
-            Selected = NavigationViewService.SettingsItem;
-            return;
-        }
-
-        var selectedItem = NavigationViewService.GetSelectedItem(e.SourcePageType);
-        if (selectedItem != null)
-        {
-            Selected = selectedItem;
-        }
+        // R5.6: only flow pages reach the frame now, so a frame navigation brings the step tab
+        // forward (a step chosen on the toolbar or in the Flow tree while Settings is showing).
+        Documents.SelectStep();
     }
 }

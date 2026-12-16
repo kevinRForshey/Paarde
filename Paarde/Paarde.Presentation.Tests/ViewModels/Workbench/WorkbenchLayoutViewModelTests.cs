@@ -93,14 +93,14 @@ public class WorkbenchLayoutViewModelTests
     public async Task SavedLayout_IsRestored_IncludingAClosedLeftSide()
     {
         await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Left, string.Empty);
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Right, ToolWindowCatalog.History);
+        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Right, ToolWindowCatalog.Assistant);
         await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Bottom, ToolWindowCatalog.Problems);
         await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.BottomHeight, 300.0);
 
         var sut = Create();
 
         Assert.Null(sut.Left);
-        Assert.Equal(ToolWindowCatalog.History, sut.Right?.Id);
+        Assert.Equal(ToolWindowCatalog.Assistant, sut.Right?.Id);
         Assert.Equal(ToolWindowCatalog.Problems, sut.Bottom?.Id);
         Assert.Equal(300, sut.BottomHeight);
         Assert.False(SaveTimer.IsRunning);
@@ -137,5 +137,46 @@ public class WorkbenchLayoutViewModelTests
         var again = new WorkbenchLayoutViewModel(_settings, new FakeUiDispatcher(), _ => new object());
         Assert.Null(again.Bottom);
         Assert.Equal(ToolWindowCatalog.Terminal, again.LastBottomId);
+    }
+
+    // Phase C: Project and History open their pages as centre tabs when there's a documents host.
+    [Theory]
+    [InlineData(ToolWindowCatalog.Project, typeof(Paarde.Presentation.ViewModels.ExplorerViewModel))]
+    [InlineData(ToolWindowCatalog.History, typeof(Paarde.Presentation.ViewModels.HistoryViewModel))]
+    public void TabWindows_OpenATab_AndLeaveTheSidesAlone(string id, Type page)
+    {
+        var documents = new RecordingDocuments();
+        var sut = new WorkbenchLayoutViewModel(_settings, _dispatcher, _ => new object(), () => documents);
+
+        sut.Toggle(id);
+        sut.Open(id);
+
+        Assert.Equal([page, page], documents.Opened);
+        Assert.Equal(ToolWindowCatalog.Flow, sut.Left?.Id);
+        Assert.Null(sut.Right);
+        Assert.False(sut.Find(id)!.IsOpen);
+    }
+
+    [Fact]
+    public async Task ASavedTabWindow_IsNotRestoredOnASide()
+    {
+        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Left, ToolWindowCatalog.Project);
+        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Bottom, string.Empty);
+
+        var sut = new WorkbenchLayoutViewModel(_settings, _dispatcher, _ => new object(), () => new RecordingDocuments());
+        await Task.Yield();
+
+        Assert.Null(sut.Left);
+    }
+
+    private sealed class RecordingDocuments : Paarde.Presentation.Contracts.Services.IWorkbenchDocuments
+    {
+        public List<Type> Opened { get; } = [];
+
+        public void OpenToolPage(Type pageViewModel, object? parameter = null) => Opened.Add(pageViewModel);
+
+        public void SelectStep()
+        {
+        }
     }
 }

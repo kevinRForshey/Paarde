@@ -1,0 +1,91 @@
+<!-- specs/passenger-style-shell R4: the bottom panel - Build, Run, Problems and Terminal as tabs in
+     one tool window header, under the centre. It replaces the old Output expander; the PTY,
+     focus and problems wiring moved here from ShellView unchanged (code-behind). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:Paarde.Avalonia.ViewModels"
+             xmlns:pvm="using:Paarde.Presentation.ViewModels"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             xmlns:controls="using:Paarde.Avalonia.Controls"
+             xmlns:conv="using:Avalonia.Data.Converters"
+             x:Class="Paarde.Avalonia.Views.Workbench.BottomPanel"
+             x:DataType="vm:ShellViewModel">
+    <controls:ToolWindowFrame Name="Frame" HideCommand="{Binding Layout.Bottom.ToggleCommand, FallbackValue={x:Null}}">
+        <controls:ToolWindowFrame.HeaderContent>
+            <ListBox Name="TabsList"
+                     ItemsSource="{Binding Layout.LeftBottom}"
+                     SelectedItem="{Binding Layout.Bottom, Mode=OneWay}"
+                     ItemContainerTheme="{StaticResource WorkbenchTabItem}"
+                     Background="Transparent"
+                     Margin="-12,0,0,0"
+                     SelectionChanged="OnTabSelectionChanged"
+                     AutomationProperties.Name="Bottom panel tabs">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="wb:ToolWindowViewModel">
+                        <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding AccessibleName}">
+                            <TextBlock Classes="glyph small" Text="{Binding Glyph}" />
+                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding BadgeText}" IsVisible="{Binding HasBadge}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource ChromeSecondaryForegroundBrush}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </controls:ToolWindowFrame.HeaderContent>
+        <controls:ToolWindowFrame.OptionsMenu>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Name="ClearMenuItem" Header="Clear" Click="OnClearClick" />
+            </MenuFlyout>
+        </controls:ToolWindowFrame.OptionsMenu>
+
+        <Panel Margin="8,0,8,4">
+            <controls:TerminalControl Name="BuildTerminal" FontSize="14"
+                                      Buffer="{Binding WorkbenchDockViewModel.RunPanelViewModel.BuildOutputBuffer}" />
+            <controls:TerminalControl Name="OutputTerminal" FontSize="14"
+                                      Buffer="{Binding WorkbenchDockViewModel.RunPanelViewModel.RunOutputBuffer}" />
+            <ListBox Name="ProblemsList" AutomationProperties.Name="Problems">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="pvm:ProblemRow">
+                        <TextBlock Text="{Binding Summary}" ToolTip.Tip="{Binding FilePath}" FontFamily="Cascadia Mono,Consolas,monospace" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <Grid Name="TerminalPane" RowDefinitions="Auto,*,Auto" DataContext="{Binding WorkbenchDockViewModel.TerminalViewModel}">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding CommandText}"
+                             Watermark="Type a command to run in the current working directory..."
+                             FontFamily="Cascadia Mono,Consolas,monospace"
+                             AutomationProperties.Name="Terminal command"
+                             KeyDown="OnDockCommandTextBoxKeyDown" />
+                    <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding RunCommandCommand}" Classes="accent">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:SymbolIcon Symbol="Play" FontSize="14" />
+                            <TextBlock Text="Run" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding CancelCommandCommand}" IsVisible="{Binding IsRunning}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:SymbolIcon Symbol="Stop" FontSize="14" />
+                            <TextBlock Text="Cancel" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <controls:TerminalControl Name="DockTerminal" Grid.Row="1" Margin="0,8,0,0" FontSize="14"
+                                          Buffer="{Binding OutputBuffer}" />
+                <ui:InfoBar Grid.Row="2"
+                            Margin="0,4,0,0"
+                            Message="{Binding StatusMessage}"
+                            Severity="{Binding StatusSeverity, Converter={StaticResource NotificationSeverityToInfoBarSeverityConverter}}"
+                            IsClosable="False"
+                            IsOpen="{Binding StatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+            </Grid>
+        </Panel>
+    </controls:ToolWindowFrame>
+</UserControl>

@@ -10,6 +10,7 @@ using FluentAvalonia.UI.Navigation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.Services;
 
@@ -87,8 +88,21 @@ public class NavigationService : IFrameNavigationService
         return navigated;
     }
 
-    public bool NavigateTo(string pageKey, object? parameter = null, bool clearNavigation = false) =>
-        NavigateToPageType(_pageService.GetPageType(pageKey), parameter, clearNavigation);
+    public IWorkbenchDocuments? Documents { get; set; }
+
+    public bool NavigateTo(string pageKey, object? parameter = null, bool clearNavigation = false)
+    {
+        var pageType = _pageService.GetPageType(pageKey);
+        if (Documents is not null
+            && typeof(WorkbenchDocumentsViewModel).Assembly.GetType(pageKey) is { } viewModelType
+            && WorkbenchDocumentsViewModel.IsToolPage(viewModelType))
+        {
+            Documents.OpenToolPage(viewModelType, parameter);
+            return true;
+        }
+
+        return NavigateToPageType(pageType, parameter, clearNavigation);
+    }
 
     private bool NavigateToPageType(Type pageType, object? parameter, bool clearNavigation)
     {

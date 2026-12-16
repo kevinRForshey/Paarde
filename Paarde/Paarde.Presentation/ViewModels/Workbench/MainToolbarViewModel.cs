@@ -93,7 +93,7 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     public bool HasBranch => !string.IsNullOrEmpty(BranchName);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowProjectName), nameof(ShowBranch), nameof(ShowRunConfiguration))]
+    [NotifyPropertyChangedFor(nameof(ShowProjectName), nameof(ShowBranch), nameof(ShowRunConfiguration), nameof(ShowStepTitles))]
     private ToolbarDensity density = ToolbarDensity.Full;
 
     // R1.6 narrowing order: the run configuration's name goes first, then the branch, then the
@@ -103,6 +103,10 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     public bool ShowBranch => HasBranch && Density != ToolbarDensity.Minimal;
 
     public bool ShowProjectName => Density != ToolbarDensity.Minimal;
+
+    // R1.6: below full width the stepper keeps its numbered markers only; each marker's tooltip
+    // keeps the step's name.
+    public bool ShowStepTitles => Density == ToolbarDensity.Full;
 
     public void UpdateWidth(double width) =>
         Density = width < MinimalBelow ? ToolbarDensity.Minimal

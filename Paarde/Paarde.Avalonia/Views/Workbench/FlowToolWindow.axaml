@@ -1,0 +1,38 @@
+<!-- specs/passenger-style-shell R5.2: the Flow tool window - steps, then each step's phases, tasks,
+     checks or files. Each row's state shows as a shape plus words in its tooltip (R8.5). Clicking
+     or pressing Enter on a row goes there (R5.2.2); a blocked step is dimmed but still focusable,
+     so its tooltip can say why (R5.2.1). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             xmlns:helpers="using:Paarde.Avalonia.Helpers"
+             x:Class="Paarde.Avalonia.Views.Workbench.FlowToolWindow"
+             x:DataType="wb:FlowTreeViewModel">
+    <TreeView Name="FlowTree"
+              Classes="dense"
+              ItemsSource="{Binding Nodes}"
+              AutomationProperties.Name="Flow"
+              KeyDown="OnTreeKeyDown"
+              Tapped="OnTreeTapped">
+        <TreeView.Styles>
+            <Style Selector="TreeViewItem" x:DataType="wb:FlowTreeNode">
+                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                <Setter Property="Classes.blocked" Value="{Binding !IsEnabled}" />
+                <Setter Property="ToolTip.Tip" Value="{Binding ToolTip}" />
+                <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            </Style>
+        </TreeView.Styles>
+        <TreeView.ItemTemplate>
+            <TreeDataTemplate x:DataType="wb:FlowTreeNode" ItemsSource="{Binding Children}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding Shape, Converter={x:Static helpers:FlowShapeGlyphConverter.Instance}}"
+                               Width="14" TextAlignment="Center" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ChromeSecondaryForegroundBrush}" />
+                </StackPanel>
+            </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+    </TreeView>
+</UserControl>
