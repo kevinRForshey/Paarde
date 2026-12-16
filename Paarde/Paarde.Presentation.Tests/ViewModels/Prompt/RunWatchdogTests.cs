@@ -7,7 +7,9 @@ public class RunWatchdogTests
     [Fact]
     public async Task NoProgress_StopsTheRunAsIdle()
     {
-        using var watchdog = new RunWatchdog(TimeSpan.FromMilliseconds(50), CancellationToken.None);
+        // The hard cap is 6x the idle limit. At 50 ms a starved CI runner fired the 300 ms cap timer
+        // before the idle one, so the idle limit is 200 ms: the cap then trails it by a full second.
+        using var watchdog = new RunWatchdog(TimeSpan.FromMilliseconds(200), CancellationToken.None);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(Timeout.Infinite, watchdog.Token));
 
