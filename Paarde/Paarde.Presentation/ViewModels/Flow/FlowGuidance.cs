@@ -33,14 +33,14 @@ public static class FlowGuidance
     // R9.1: the How Paarde works card - the five steps, with the three spec phases under Spec.
     public static IReadOnlyList<HowItWorksLine> HowItWorks { get; } =
     [
-        new("1", "Project", "Open the folder the agent works in.", false),
-        new("2", "Spec", "Write down what to build, in three phases you approve:", false),
+        new("1", FlowNames.Project, "Open the folder the agent works in.", false),
+        new("2", FlowNames.Spec, "Write down what to build, in three phases you approve:", false),
         new("·", "Requirements", "what it must do and why.", true),
         new("·", "Design", "how it will be built.", true),
         new("·", "Tasks", "small steps, each tied to the requirements it covers.", true),
-        new("3", "Build", "The agent works through the open tasks and ticks them off.", false),
-        new("4", "Test", "Checks confirm it works. A failure loops back to Build.", false),
-        new("5", "Save", "Commit the result, then start the next spec.", false),
+        new("3", FlowNames.Build, "The agent works through the open tasks and ticks them off.", false),
+        new("4", FlowNames.Test, "Checks confirm it works. A failure loops back to Build.", false),
+        new("5", FlowNames.Save, "Commit the result, then start the next spec.", false),
     ];
 
     // specs/ease-of-use R8.4: the flow's keyboard shortcuts, listed under How Paarde works.

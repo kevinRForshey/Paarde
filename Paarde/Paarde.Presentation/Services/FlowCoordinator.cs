@@ -93,15 +93,8 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         GoTo(StartupStep(WorkingDirectoryPath, Directory.Exists));
     }
 
-    public static string DisplayName(FlowStep step) => step switch
-    {
-        FlowStep.Folder => "Project",
-        FlowStep.Spec => "Spec",
-        FlowStep.Implement => "Build",
-        FlowStep.Test => "Test",
-        FlowStep.Git => "Save",
-        _ => "Done",
-    };
+    // specs/usability-improvement R6.1: the step's one name lives in FlowNames.
+    public static string DisplayName(FlowStep step) => FlowNames.Step(step);
 
     public StepState GetStepState(FlowStep step)
     {

@@ -68,7 +68,7 @@ public partial class StaleWordingTests
         }
     }
 
-    private static IEnumerable<string> Files(string root, string project, string pattern)
+    internal static IEnumerable<string> Files(string root, string project, string pattern)
     {
         var folder = Path.Combine(root, project);
         return Directory.Exists(folder)
@@ -78,7 +78,7 @@ public partial class StaleWordingTests
             : [];
     }
 
-    private static string FindRepoRoot()
+    internal static string FindRepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

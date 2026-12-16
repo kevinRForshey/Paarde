@@ -135,7 +135,7 @@
                         <FontIcon Glyph="{StaticResource NavIcon.Test}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Git" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.GitViewModel">
+                <NavigationViewItem Content="Save" helpers:NavigationHelper.NavigateTo="Paarde.Presentation.ViewModels.GitViewModel">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="{StaticResource NavIcon.Git}" FontFamily="{StaticResource MaterialSymbolsFont}" FontSize="{StaticResource NavIconFontSize}" />
                     </NavigationViewItem.Icon>

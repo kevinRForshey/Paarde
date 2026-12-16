@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "kind": "full",
+  "phases": {
+    "requirements": {
+      "approvedAt": "2026-12-14T06:34:54.8202478-06:00",
+      "sha256": "6e5b34f86a8afbbde5ac2cadff87544c4308b62c31daeaaf85f29c5aefc9eef0"
+    },
+    "design": {
+      "approvedAt": "2026-12-14T07:28:55.8815199-06:00",
+      "sha256": "5d9913dbcafefa53f4b11d8e7e857a3291a3438a1743dd398ffbfb9527e652b4"
+    },
+    "tasks": {
+      "approvedAt": "2026-12-14T12:18:03.399362-06:00",
+      "sha256": "270cfd87e2b9fd77e34065e6ab2385316807ef0d126e226cf3441f9a8bd1fe21"
+    }
+  }
+}

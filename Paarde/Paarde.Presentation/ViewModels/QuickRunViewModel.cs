@@ -283,7 +283,7 @@ public sealed partial class QuickRunViewModel : ObservableObject
             StatusText = "Stopped.";
             Add("■", applied.Count == 0
                 ? "Stopped. No files were changed."
-                : $"Stopped. {applied.Count} file(s) were already changed; they're on the Git step if you want to keep or undo them.");
+                : $"Stopped. {applied.Count} file(s) were already changed; they're on the Save step if you want to keep or undo them.");
         }
         catch (QuickRunHandoffException ex)
         {
