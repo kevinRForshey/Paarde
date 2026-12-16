@@ -7,8 +7,8 @@ using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell R5.2.2/R5.2.3: Spec's phases, and the task list under Tasks. Clicking
-// a phase opens the Spec step on it.
+// specs/passenger-style-shell R5.2.2/R5.2.3: the active spec's name, its phases under it, and the
+// task list under Tasks. Clicking a phase opens the Spec step on it.
 public sealed class SpecTreeSource : IFlowTreeSource
 {
     private readonly SpecStepViewModel _spec;
@@ -76,8 +76,28 @@ public sealed class SpecTreeSource : IFlowTreeSource
 
     private void OnChecklistChanged(object? sender, NotifyCollectionChangedEventArgs e) => Changed?.Invoke(this, EventArgs.Empty);
 
-    public IReadOnlyList<FlowTreeItem> GetChildren() =>
-        _workspace is null ? [] : _workspace.VisiblePhases.Select(PhaseItem).ToList();
+    public IReadOnlyList<FlowTreeItem> GetChildren()
+    {
+        if (_workspace is null)
+        {
+            return [];
+        }
+
+        var phases = _workspace.VisiblePhases.Select(PhaseItem).ToList();
+        var approved = phases.Count > 0 && phases.All(p => p.Shape == FlowShape.Approved);
+        var name = _workspace.Spec.Name;
+        return
+        [
+            new FlowTreeItem(
+                Key: $"spec:{name}",
+                Kind: FlowTreeNodeKind.Spec,
+                Title: name,
+                Shape: approved ? FlowShape.Approved : FlowShape.Draft,
+                ToolTip: approved ? $"{name}: every phase approved" : $"{name}: the spec you're working on",
+                Activate: new CommunityToolkit.Mvvm.Input.RelayCommand(() => _navigator.ShowPhase(null)),
+                Children: phases),
+        ];
+    }
 
     private FlowTreeItem PhaseItem(SpecPhaseViewModel phase)
     {

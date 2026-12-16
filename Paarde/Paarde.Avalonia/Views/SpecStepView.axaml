@@ -107,6 +107,19 @@
         <Style Selector="Border.chip.caution">
             <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
         </Style>
+        <Style Selector="Grid#PickerRow.stacked">
+            <Setter Property="RowSpacing" Value="8" />
+        </Style>
+        <!-- Placed by style, not by attribute, so the stacked style can move it (a local value
+             would win over any style). -->
+        <Style Selector="Grid#PickerRow > ContentControl#PhaseSwitcher">
+            <Setter Property="Grid.Column" Value="2" />
+        </Style>
+        <Style Selector="Grid#PickerRow.stacked > ContentControl#PhaseSwitcher">
+            <Setter Property="Grid.Row" Value="1" />
+            <Setter Property="Grid.Column" Value="0" />
+            <Setter Property="Grid.ColumnSpan" Value="2" />
+        </Style>
         <Style Selector="Button.phase.selected">
             <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
@@ -262,7 +275,10 @@
             <!-- specs/clean-flow-ui R3.1: picker, the phases and + New spec on one row. -->
             <!-- specs/ease-of-use R9.1, R9.3: the picker takes the slack and the phase control sizes to
                  its content, so all three phases show at 1000 px. -->
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding ShowPicker}">
+            <!-- specs/passenger-style-shell R10.4: with a side window open the page can be narrower
+                 than that; below StackedPickerWidth the phases take a line of their own. -->
+            <Grid Name="PickerRow" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto"
+                  ColumnSpacing="12" IsVisible="{Binding ShowPicker}">
                 <TextBlock Text="Spec" VerticalAlignment="Center" FontWeight="SemiBold" />
                 <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="160" MaxWidth="320"
                           ItemsSource="{Binding Specs}"
@@ -281,7 +297,7 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <!-- A template, so nothing binds through Workspace while it is still null. -->
-                <ContentControl Grid.Column="2" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}" VerticalAlignment="Center" HorizontalAlignment="Left">
+                <ContentControl Name="PhaseSwitcher" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <ContentControl.ContentTemplate>
                         <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
                             <Border Classes="segmented" HorizontalAlignment="Left">

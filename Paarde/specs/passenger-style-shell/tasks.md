@@ -101,12 +101,29 @@ Prerequisite: usability-improvement T1 (`FlowNames`) is committed first. It's st
 
 ## Phase D — Verification
 
-- [ ] T17 `FlowRenderSession` hosts the full `ShellView`. Render 5 steps × Light/Dark, 3 toolbar
+- [x] T17 `FlowRenderSession` hosts the full `ShellView`. Render 5 steps × Light/Dark, 3 toolbar
       widths and 1024×700, with clipping asserts and `PAARDE_RENDER_SHOTS` output. _(R10.2, R10.4)_
+      Done 2026-12-16: `WorkbenchSweep.cs`, run at the end of the flow walk. Every checkpoint checks
+      the toolbar and status bar groups, the primary action, and that no grid cells in the centre
+      area overlap. That last check found the Spec picker row running into the phase tabs when a
+      side window is open, so below `SpecStepView.StackedPickerWidth` (780) the tabs move to a
+      second line.
 - [ ] T18 Manual walkthrough on a fresh profile (AC-1, AC-2). Compare the shots with `mockup.svg`
       (AC-3). Both solutions: 0 warnings; Core tests against the T0 baseline. _(R10.1, R10.3)_
-- [ ] T19 Retake the README screenshots (`todo-cli` demo folder, no Project-step path shot).
+      Checked 2026-12-16 (Linux): `Paarde.slnx` 0 warnings. Core 945/947; the two failures read
+      repo spec files (`enforced-code-review/tasks.md` has no checkboxes,
+      `usability-improvement/tasks.md` doesn't round-trip), not this work. Presentation 1031/1032
+      (the known `FlowNamingTests` lines), Avalonia 121/121, render 6/6. R10.3 is covered by
+      `EveryWorkbenchToken_ResolvesToAVisibleColour`. Comparing with the mockup found three gaps,
+      now fixed: the Flow tree had no spec-name row (R5.2.2), the strip badge covered its icon, and
+      Help was unreachable once the Tools menu went (now "Help: How Paarde works" in the palette).
+      Still open: the walkthrough itself and the WinUI build, both on Windows.
+- [x] T19 Retake the README screenshots (`todo-cli` demo folder, no Project-step path shot).
       _(R10.5)_
+      Done 2026-12-16: `ReadmeScreenshots` (render tests, opt-in through `PAARDE_README_SHOTS`)
+      builds the demo with an approved csv-export spec and a git change, and writes the five PNGs;
+      flow.gif is made from them with ffmpeg. README text updated for the strips, bottom panel and
+      palette.
 
 ## Phase E — Explorer split (can follow later)
 

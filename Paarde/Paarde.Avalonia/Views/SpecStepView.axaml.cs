@@ -17,6 +17,10 @@ public partial class SpecStepView : UserControl
     // specs/ease-of-use T17: below this the planning options stack.
     public const double StackedPlanningWidth = 900;
 
+    // specs/passenger-style-shell R10.4: below this the picker row can't hold the picker, the three
+    // phases and + New spec, so the phases move under the picker.
+    public const double StackedPickerWidth = 780;
+
     private SpecApprovalCheckViewModel? _check;
 
     public SpecStepViewModel ViewModel
@@ -33,6 +37,7 @@ public partial class SpecStepView : UserControl
         {
             UpdateReviewCard();
             this.FindControl<ItemsControl>("PlanningOptions")!.Classes.Set("planning-stacked", Bounds.Width < StackedPlanningWidth);
+            this.FindControl<Grid>("PickerRow")!.Classes.Set("stacked", Bounds.Width < StackedPickerWidth);
         };
         AttachedToVisualTree += (_, _) =>
         {

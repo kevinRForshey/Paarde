@@ -15,7 +15,7 @@ Markdown in your repository, so they outlive the chat and get committed with the
 
 ## How it works
 
-Paarde opens on a guided flow. A rail across the top shows the five steps, and each page has one
+Paarde opens on a guided flow. The stepper in the toolbar shows the five steps, and each page has one
 main button for what to do next.
 
 ```
@@ -51,8 +51,11 @@ main button for what to do next.
 | ![Build step](docs/images/build.png) | ![Test step](docs/images/test.png) |
 
 The **How Paarde works** card on the Project step explains this in one screen, and each step has a
-**Why this step?** note. Explorer, the task editor, Terminal, History and Settings are under the
-**Tools ▾** menu on the rail; a **← Back to <step>** button returns you to the flow.
+**Why this step?** note. The step you're on is always the first tab in the centre, and the toolbar's
+stepper and the **Flow** tool window (spec, phases and tasks as a tree) show where you are. Project
+files, spec files, changes, the agent and History open from the icon strips down each side;
+Terminal, Build, Run and Problems share the bottom panel; Settings and the full task editor open as
+tabs beside the step. Click the step tab to carry on where you left off.
 
 ### Specs on disk
 
@@ -89,7 +92,7 @@ a modern desktop app on any of the three.
 |---|---|
 | Runtime | .NET 10 |
 | UI framework | [Avalonia](https://avaloniaui.net/) 11.3.x (`Paarde.Avalonia`) |
-| UI styling/controls | [FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia) (NavigationView shell, Fluent controls) |
+| UI styling/controls | [FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia) (Fluent controls) |
 | Code editor | [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) + [AvaloniaEdit.TextMate](https://github.com/AvaloniaUI/AvaloniaEdit) + [TextMateSharp.Grammars](https://github.com/danipen/TextMateSharp) for syntax-highlighted, editable code boxes |
 | MVVM | [CommunityToolkit.Mvvm](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/) (`ObservableObject`, `[ObservableProperty]`, `[RelayCommand]`) |
 | DI / hosting | `Microsoft.Extensions.Hosting` generic host, wired up in `Paarde.Avalonia/App.axaml.cs` |
@@ -207,9 +210,9 @@ See [How it works](#how-it-works) for the five steps. A few details:
   the Project step.
 - **Build** — the prompt is prefilled from the spec's open tasks; **Edit request** lets you change
   it before sending. While the agent works, **What the agent is doing** lists what it's reading
-  and searching; **Stop** cancels the run. Build and run commands and their output are on the
-  toolbar when you're on a Tools page or Test.
-- **Agent panel** — docked on Explorer (Tools ▾), it lets you send a one-off prompt to Claude
+  and searching; **Stop** cancels the run. Build and Run are on the toolbar on every step, with
+  their output in the bottom panel.
+- **Agent panel** — the **Agent** tool window on the right strip, it lets you send a one-off prompt to Claude
   Code outside the flow. Its **Prompt** tab has the older options: context files (attach files, or type
   `@` and part of a name), **Suggest relevant files**, preset, tutorial detail, timeout and
   **Continue previous conversation**.
@@ -293,10 +296,10 @@ toggles between that inline view and an old/new two-column layout. **Copy file c
 the proposed content to your clipboard. If you arrived here by jumping from a tutorial step (see
 above), a **Back to Tutorial** button returns you to that exact step.
 
-### Tools menu
+### Tool windows and pages
 
-The **Tools ▾** menu on the flow rail opens these pages. **Help: How Paarde works** shows the
-explainer card again.
+These open from the icon strips, the toolbar, or **Search** (the command palette, Ctrl+Shift+P).
+**Help: How Paarde works** in the palette shows the explainer card again.
 
 #### Explorer
 

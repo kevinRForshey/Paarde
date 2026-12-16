@@ -7,6 +7,7 @@ namespace Paarde.Presentation.ViewModels.Workbench;
 public enum FlowTreeNodeKind
 {
     Step,
+    Spec,
     Phase,
     Task,
     Check,

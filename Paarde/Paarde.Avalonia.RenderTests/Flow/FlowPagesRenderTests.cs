@@ -23,7 +23,7 @@ namespace Paarde.Avalonia.RenderTests.Flow;
 // shell with no binding errors. One walk, in order, because the session is shared and a project
 // can't be closed again once it's open; each checkpoint is reported by name if it fails.
 [Collection("Flow render")]
-public class FlowPagesRenderTests(FlowRenderSession session)
+public partial class FlowPagesRenderTests(FlowRenderSession session)
 {
     private readonly List<string> _failures = [];
 
@@ -321,6 +321,10 @@ public class FlowPagesRenderTests(FlowRenderSession session)
             Expect(view.FindDescendant<Expander>("Advanced") is { IsExpanded: false }, "Advanced back to closed");
             Expect(view.FindDescendant<StackPanel>("ThemeSection") is { IsVisible: true }, "every section back");
         });
+
+        // specs/passenger-style-shell T17: the whole shell, every step, both themes, every width.
+        // Last in the walk, because it leaves the window resized.
+        await SweepWorkbenchAsync();
 
         Assert.True(_failures.Count == 0, string.Join(Environment.NewLine, _failures));
     });

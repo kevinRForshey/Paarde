@@ -94,6 +94,22 @@ public class FlowTreeViewModelTests
         Assert.False(sut.Nodes.Single(n => n.Key == "step:Spec").Children.Single().IsExpanded);
     }
 
+    // R5.2.2: the spec's name is a row of its own, open even once every phase under it is approved.
+    [Fact]
+    public void SpecRow_StartsExpanded_WithItsPhasesUnderIt()
+    {
+        _workingDirectory.SetCurrent("/repo");
+        _spec.Items = [new("spec:csv-export", FlowTreeNodeKind.Spec, "csv-export", FlowShape.Approved,
+            Children: [Phase("phase:Requirements", FlowShape.Approved, Task("x"))])];
+
+        var sut = Create();
+
+        var spec = sut.Nodes.Single(n => n.Key == "step:Spec").Children.Single();
+        Assert.Equal("csv-export", spec.Title);
+        Assert.True(spec.IsExpanded);
+        Assert.False(spec.Children.Single().IsExpanded);
+    }
+
     private sealed class FakeSource(FlowStep step) : IFlowTreeSource
     {
         public FlowStep Step { get; } = step;

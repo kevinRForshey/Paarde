@@ -159,7 +159,10 @@ public sealed partial class FlowTreeViewModel : ObservableObject
             return false;
         }
 
-        return depth == 0 ? node.Shape == FlowShape.Current : node.Kind == FlowTreeNodeKind.Phase && node.Shape != FlowShape.Approved;
+        // R5.2.2: the spec's own row stays open, so its phases show under the open Spec step.
+        return depth == 0
+            ? node.Shape == FlowShape.Current
+            : node.Kind == FlowTreeNodeKind.Spec || (node.Kind == FlowTreeNodeKind.Phase && node.Shape != FlowShape.Approved);
     }
 
     private void OnNodePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

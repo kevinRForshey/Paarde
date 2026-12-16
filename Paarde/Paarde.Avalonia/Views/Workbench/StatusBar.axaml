@@ -12,7 +12,7 @@
     <Border Classes="status-bar">
         <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0">
             <!-- R7.1: project › current tab. -->
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+            <StackPanel Grid.Column="0" Name="StatusStart" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                         AutomationProperties.Name="Location">
                 <TextBlock Text="{Binding Toolbar.ProjectName}" />
                 <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.ChevronRight}" />
@@ -24,7 +24,7 @@
                        Text="{Binding RunPanelViewModel.StatusMessage}" />
 
             <!-- R7.3 -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <StackPanel Grid.Column="2" Name="StatusEnd" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                 <!-- R7.5: the agent token indicator (usability-improvement) goes here. -->
                 <ContentControl Name="TokenIndicatorSlot" />
                 <Button Name="ProblemsButton" Classes="status-item" Click="OnProblemsClick"

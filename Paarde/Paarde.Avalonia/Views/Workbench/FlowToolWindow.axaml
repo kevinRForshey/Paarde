@@ -12,6 +12,7 @@
               Classes="dense"
               ItemsSource="{Binding Nodes}"
               AutomationProperties.Name="Flow"
+              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
               KeyDown="OnTreeKeyDown"
               Tapped="OnTreeTapped">
         <TreeView.Styles>
@@ -25,13 +26,16 @@
         </TreeView.Styles>
         <TreeView.ItemTemplate>
             <TreeDataTemplate x:DataType="wb:FlowTreeNode" ItemsSource="{Binding Children}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <!-- A grid, not a stack, so a long detail ("Approved 8 Dec") trims at the window's
+                     edge instead of pushing out a horizontal scrollbar. -->
+                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
                     <TextBlock Text="{Binding Shape, Converter={x:Static helpers:FlowShapeGlyphConverter.Instance}}"
                                Width="14" TextAlignment="Center" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource ChromeSecondaryForegroundBrush}" />
-                </StackPanel>
+                </Grid>
             </TreeDataTemplate>
         </TreeView.ItemTemplate>
     </TreeView>

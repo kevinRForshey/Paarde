@@ -268,21 +268,22 @@
         <Setter Property="Background" Value="{DynamicResource StripPillBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource StripIconActiveBrush}" />
     </Style>
-    <!-- R2.5: a count or dot in the icon's corner. -->
+    <!-- R2.5: a count or dot in the icon's corner. Small and pushed out past the glyph's corner,
+         as in mockup.svg: at 14 px and 3 px out it covered most of an 18 px icon. -->
     <Style Selector="Border.strip-badge">
         <Setter Property="Background" Value="{DynamicResource BadgeBackgroundBrush}" />
-        <Setter Property="CornerRadius" Value="7" />
-        <Setter Property="MinWidth" Value="14" />
-        <Setter Property="Height" Value="14" />
-        <Setter Property="Padding" Value="3,0" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="MinWidth" Value="12" />
+        <Setter Property="Height" Value="12" />
+        <Setter Property="Padding" Value="2,0" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Top" />
-        <Setter Property="Margin" Value="0,-1,-3,0" />
+        <Setter Property="Margin" Value="0,-6,-8,0" />
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
     <Style Selector="Border.strip-badge > TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource BadgeForegroundBrush}" />
-        <Setter Property="FontSize" Value="9" />
+        <Setter Property="FontSize" Value="8" />
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
