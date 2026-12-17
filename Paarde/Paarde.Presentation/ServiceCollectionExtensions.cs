@@ -91,6 +91,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IHeadroomStatusStore, HeadroomStatusStore>();
         services.AddTransient<IHeadroomPromptSnoozeStore, HeadroomPromptSnoozeStore>();
 
+        // specs/token-optimization: the toolbar's "Save tokens" checkbox.
+        services.AddTransient<IRtkService>(sp => new RtkService(sp.GetRequiredService<IBuildTestRunner>()));
+        services.AddTransient<IContextExclusionService, ContextExclusionService>();
+        services.AddTransient<ITokenOptimizationService, TokenOptimizationService>();
+        services.AddSingleton<TokenSaverViewModel>();
+
         // Singleton so its per-working-directory TF-IDF index survives across
         // prompts in the same session instead of re-tokenizing the whole project on every
         // "Suggest relevant files" click.
