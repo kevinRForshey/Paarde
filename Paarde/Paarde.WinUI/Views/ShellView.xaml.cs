@@ -34,9 +34,17 @@ public sealed partial class ShellView : UserControl
         get;
     }
 
+    // specs/token-optimization R1: the "Save tokens" checkbox in the top toolbar row.
+    public Paarde.Presentation.ViewModels.Workbench.TokenSaverViewModel TokenSaver
+    {
+        get;
+    }
+
     public ShellView()
     {
         ViewModel = App.GetService<ShellViewModel>();
+        TokenSaver = App.GetService<Paarde.Presentation.ViewModels.Workbench.TokenSaverViewModel>();
+        TokenSaver.Start();
         InitializeComponent();
 
         ViewModel.NavigationService.Frame = NavigationFrame;
