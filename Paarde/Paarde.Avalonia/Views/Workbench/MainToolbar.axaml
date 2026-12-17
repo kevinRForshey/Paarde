@@ -101,6 +101,57 @@
 
             <!-- Right: search, settings, run group (R1.5). -->
             <StackPanel Grid.Column="2" Name="ToolbarEnd" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <!-- specs/token-optimization R1: the "Save tokens" checkbox, and a menu that picks
+                     which optimizations it installs and turns on. -->
+                <StackPanel Name="TokenSaverGroup" Orientation="Horizontal" Spacing="0" Margin="0,0,6,0"
+                            DataContext="{Binding TokenSaver}" x:DataType="wb:TokenSaverViewModel">
+                    <CheckBox Name="TokenSaverCheckBox"
+                              Classes="toolbar"
+                              IsChecked="{Binding IsEnabled}"
+                              IsEnabled="{Binding IsIdle}"
+                              ToolTip.Tip="{Binding Summary}"
+                              AutomationProperties.Name="Save tokens">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Save tokens" VerticalAlignment="Center" IsVisible="{Binding $parent[UserControl].((wb:MainToolbarViewModel)DataContext).ShowProjectName}" />
+                            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="24" MinWidth="24" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </CheckBox>
+                    <Button Name="TokenSaverMenuButton" Classes="toolbar" Padding="2,0" MinWidth="20"
+                            ToolTip.Tip="Choose token optimizations"
+                            AutomationProperties.Name="Choose token optimizations">
+                        <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.ExpandMore}" />
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Width="360" Spacing="10" Margin="4">
+                                    <TextBlock Text="Save tokens" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Opacity="0.8" />
+                                    <ItemsControl ItemsSource="{Binding Options}" IsEnabled="{Binding IsIdle}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="10" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="wb:TokenOptimizerOptionViewModel">
+                                                <CheckBox IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Title}">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="12" Opacity="0.75" />
+                                                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12"
+                                                                   IsVisible="{Binding HasStatus}"
+                                                                   Classes.token-error="{Binding IsFailed}" />
+                                                    </StackPanel>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.7"
+                                               Text="Ticking the toolbar box installs anything missing and configures it. Unticking undoes only what Paarde configured." />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
                 <Button Name="SearchButton" Classes="toolbar" Command="{Binding SearchCommand}"
                         ToolTip.Tip="Search commands and files (Ctrl+Shift+P)" AutomationProperties.Name="Search">
                     <TextBlock Classes="glyph" Text="{x:Static icons:NavIcons.Search}" />

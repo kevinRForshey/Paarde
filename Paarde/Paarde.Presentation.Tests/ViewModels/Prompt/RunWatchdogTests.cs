@@ -7,7 +7,9 @@ public class RunWatchdogTests
     [Fact]
     public async Task NoProgress_StopsTheRunAsIdle()
     {
-        using var watchdog = new RunWatchdog(TimeSpan.FromMilliseconds(50), CancellationToken.None);
+        // The hard cap is 6x the idle limit. At 50 ms a starved CI runner fired the 300 ms cap timer
+        // before the idle one, so the idle limit is 200 ms: the cap then trails it by a full second.
+        using var watchdog = new RunWatchdog(TimeSpan.FromMilliseconds(200), CancellationToken.None);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(Timeout.Infinite, watchdog.Token));
 
@@ -19,11 +21,14 @@ public class RunWatchdogTests
     [Fact]
     public async Task Progress_RestartsTheIdleLimit()
     {
-        using var watchdog = new RunWatchdog(TimeSpan.FromMilliseconds(300), CancellationToken.None);
+        // Wide margins: a busy CI runner can oversleep a short Task.Delay. Four 250 ms gaps add up
+        // past the 1 s idle limit, so only the restarts keep it alive; one gap would have to
+        // oversleep by 750 ms to fail it.
+        using var watchdog = new RunWatchdog(TimeSpan.FromSeconds(1), CancellationToken.None);
 
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 5; i++)
         {
-            await Task.Delay(150);
+            await Task.Delay(250);
             watchdog.Progress();
         }
 

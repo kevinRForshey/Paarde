@@ -34,11 +34,22 @@ public class SpecStepViewModelTests : IDisposable
     private readonly FakeDialogService _dialog = new();
     private readonly string _root = Directory.CreateTempSubdirectory("PaardeSpecStep_").FullName;
 
+    // A refresh the test started can still be reading a spec file when the test ends; Windows
+    // won't delete an open file, so a leftover temp folder is fine rather than a failed test.
     public void Dispose()
     {
-        if (Directory.Exists(_root))
+        try
         {
-            Directory.Delete(_root, recursive: true);
+            if (Directory.Exists(_root))
+            {
+                Directory.Delete(_root, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
