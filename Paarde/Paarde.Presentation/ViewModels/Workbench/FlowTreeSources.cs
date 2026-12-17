@@ -7,7 +7,7 @@ using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell R5.2.2/R5.2.3: the active spec's name, its phases under it, and the
+// specs/tool-window-shell R5.2.2/R5.2.3: the active spec's name, its phases under it, and the
 // task list under Tasks. Clicking a phase opens the Spec step on it.
 public sealed class SpecTreeSource : IFlowTreeSource
 {

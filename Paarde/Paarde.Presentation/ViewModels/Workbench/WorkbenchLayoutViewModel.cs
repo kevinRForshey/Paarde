@@ -4,7 +4,7 @@ using Paarde.Presentation.Services;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell R2.3, R3.2, R3.3, R4.4: which tool window is open on each side and
+// specs/tool-window-shell R2.3, R3.2, R3.3, R4.4: which tool window is open on each side and
 // how big each side is. One open window per side is enforced here, not in the views.
 public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 {

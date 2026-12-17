@@ -9,7 +9,7 @@ using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.Tests;
 
-// AddPaardePresentation plus the few services each host (Avalonia, WinUI) supplies must resolve
+// AddPaardePresentation plus the few services the host (Avalonia) supplies must resolve
 // every registration - a missing or mistyped one only shows up at startup otherwise.
 public class ServiceCollectionExtensionsTests : IDisposable
 {

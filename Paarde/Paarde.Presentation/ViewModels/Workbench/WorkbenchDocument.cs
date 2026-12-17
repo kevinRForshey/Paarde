@@ -6,7 +6,7 @@ using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell R6: one centre tab.
+// specs/tool-window-shell R6: one centre tab.
 public abstract partial class WorkbenchDocument : ObservableObject
 {
     public abstract string Id { get; }
@@ -76,7 +76,7 @@ public sealed class ToolPageDocument : WorkbenchDocument
     public override string Id => PageViewModel.FullName!;
 }
 
-// specs/passenger-style-shell T21 (R6.3): an open file as a centre tab. The tab's editor state
+// specs/tool-window-shell T21 (R6.3): an open file as a centre tab. The tab's editor state
 // (content, unsaved edits, proposed change, diagnostics) is the OpenFileTabViewModel's; the dot for
 // unsaved edits follows it.
 public sealed partial class FileDocument : WorkbenchDocument

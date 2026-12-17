@@ -3,7 +3,7 @@ using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell R2.2: the single place that decides which tool windows exist, on
+// specs/tool-window-shell R2.2: the single place that decides which tool windows exist, on
 // which strip and in what order. Ids are persisted (Layout.Shell.*), so never rename one.
 public static class ToolWindowCatalog
 {

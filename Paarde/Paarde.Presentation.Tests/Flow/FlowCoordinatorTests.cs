@@ -225,7 +225,7 @@ public class FlowCoordinatorTests
         Assert.False(guide.IsVisible);
     }
 
-    // specs/passenger-style-shell R5.5
+    // specs/tool-window-shell R5.5
     [Fact]
     public void Guide_StepLabel_AddsThePagesLocation()
     {

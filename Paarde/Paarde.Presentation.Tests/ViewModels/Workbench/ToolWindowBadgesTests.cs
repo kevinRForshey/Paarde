@@ -2,7 +2,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.ViewModels.Workbench;
 
-// specs/passenger-style-shell R2.5: badge text and the words that go with it.
+// specs/tool-window-shell R2.5: badge text and the words that go with it.
 public class ToolWindowBadgesTests
 {
     [Theory]

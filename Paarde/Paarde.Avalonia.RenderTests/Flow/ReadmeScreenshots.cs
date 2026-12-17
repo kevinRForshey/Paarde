@@ -12,7 +12,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.RenderTests.Flow;
 
-// specs/passenger-style-shell T19 (R10.5): retakes the README screenshots in docs/images. Off unless
+// specs/tool-window-shell T19 (R10.5): retakes the README screenshots in docs/images. Off unless
 // PAARDE_README_SHOTS names a folder, so it never runs in the normal render pass. Run it alone:
 //   PAARDE_README_SHOTS=<folder> dotnet test Paarde.Avalonia.RenderTests --filter "FullyQualifiedName~ReadmeScreenshots"
 // The demo project is a folder named todo-cli with one approved spec (csv-export). There is no

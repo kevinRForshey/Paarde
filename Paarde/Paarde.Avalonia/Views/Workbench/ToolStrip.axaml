@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell R2: one vertical strip of tool window icons. The left strip shows
+<!-- specs/tool-window-shell R2: one vertical strip of tool window icons. The left strip shows
      two groups (left windows on top, bottom-panel windows underneath, R2.1); the right one shows
      one. A click toggles the window (R2.3); the open one sits on an accent pill (R2.4). -->
 <UserControl xmlns="https://github.com/avaloniaui"

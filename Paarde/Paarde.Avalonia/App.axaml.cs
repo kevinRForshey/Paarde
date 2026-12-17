@@ -105,7 +105,7 @@ public partial class App : Application
             services.AddSingleton<IFrameNavigationService>(sp => sp.GetRequiredService<NavigationService>());
             services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
 
-            // specs/passenger-style-shell R6.2: tools pages open as centre tabs in this front end.
+            // specs/tool-window-shell R6.2: tools pages open as centre tabs in this front end.
             services.AddSingleton<IWorkbenchDocuments>(sp => sp.GetRequiredService<WorkbenchDocumentsViewModel>());
 
             // View models marshal onto the UI thread through

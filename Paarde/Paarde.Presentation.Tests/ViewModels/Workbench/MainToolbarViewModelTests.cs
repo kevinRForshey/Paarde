@@ -2,7 +2,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.ViewModels.Workbench;
 
-// specs/passenger-style-shell T4 (R1.3.1): the project badge.
+// specs/tool-window-shell T4 (R1.3.1): the project badge.
 public class MainToolbarViewModelTests
 {
     [Theory]

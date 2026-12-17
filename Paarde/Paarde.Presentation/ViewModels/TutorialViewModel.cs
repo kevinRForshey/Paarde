@@ -62,7 +62,7 @@ public partial class TutorialViewModel : ObservableRecipient
     // directly (C# only allows that from within the declaring type) - this is its way in.
     public void RequestFileFocus(ProposedFileChangeViewModel file, DiffHunk? hunk) => FileFocusRequested?.Invoke(file, hunk);
 
-    // specs/passenger-style-shell T21 (R6.3): a link to a file ("View in diff", "Show lines") opens
+    // specs/tool-window-shell T21 (R6.3): a link to a file ("View in diff", "Show lines") opens
     // it as a centre tab whether or not the Explorer page is open (OpenFilesViewModel listens). With
     // nothing listening it falls back to the focus request the Explorer page handles.
     public event Action<ProposedFileChangeViewModel, DiffHunk?>? FileLinkRequested;

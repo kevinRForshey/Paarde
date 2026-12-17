@@ -4,7 +4,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.ViewModels.Workbench;
 
-// specs/passenger-style-shell T2 (R2.3, R3.2, R3.3, R4.3, R4.4, R9.4).
+// specs/tool-window-shell T2 (R2.3, R3.2, R3.3, R4.3, R4.4, R9.4).
 public class WorkbenchLayoutViewModelTests
 {
     private readonly FakeLocalSettingsService _settings = new();

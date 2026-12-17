@@ -5,7 +5,7 @@ using Paarde.Presentation.Contracts.Services;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell R2.5: keeps the strip badges current. Problems shows the error count
+// specs/tool-window-shell R2.5: keeps the strip badges current. Problems shows the error count
 // (or warnings when there are no errors), Changes the number of changed files, Run a dot while a
 // program runs. Each badge's meaning also goes in the tooltip, never colour alone.
 public sealed class ToolWindowBadges

@@ -17,7 +17,7 @@ public interface IFlowTreeSource
     IReadOnlyList<FlowTreeItem> GetChildren();
 }
 
-// specs/passenger-style-shell R5.2: the Flow tool window. One node per step, built from the same
+// specs/tool-window-shell R5.2: the Flow tool window. One node per step, built from the same
 // FlowRailStepViewModel the toolbar stepper shows (so they can't disagree), with each step's
 // children under it. Rebuilds are coalesced onto one UI tick and update nodes in place by key.
 public sealed partial class FlowTreeViewModel : ObservableObject

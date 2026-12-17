@@ -1,9 +1,9 @@
 namespace Paarde.Presentation.Tests;
 
-// Paarde.Presentation is shared with a future WinUI 3
-// front end, so it must never pick up a dependency on any Avalonia-family assembly. TextMateSharp was
-// on this list until specs/winui-frontend moved SyntaxTokenizer here: it's a plain .NET grammar
-// engine both front ends use for diff-row coloring, not a UI framework.
+// Paarde.Presentation holds no UI framework (docs/adr/0002), so it must never pick up a dependency on
+// any Avalonia-family assembly. TextMateSharp was on this list until specs/winui-frontend moved
+// SyntaxTokenizer here: it's a plain .NET grammar engine used for diff-row coloring, not a UI
+// framework.
 public class PresentationAssemblyReferenceTests
 {
     private static readonly string[] _forbiddenPrefixes = ["Avalonia", "FluentAvalonia", "AvaloniaEdit"];

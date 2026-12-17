@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell R6: the centre - a tab row (the pinned step tab first, then tool
+<!-- specs/tool-window-shell R6: the centre - a tab row (the pinned step tab first, then tool
      pages such as Settings or History, and open files) over the selected tab's content. Every open tab's view stays
      alive so switching tabs keeps scroll positions and unsaved edits (code-behind).
      T21 follow-up: a file tab can be pinned (it moves first, and shows a pin in place of its close

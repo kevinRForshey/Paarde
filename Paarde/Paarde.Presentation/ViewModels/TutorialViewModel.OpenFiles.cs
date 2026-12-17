@@ -10,7 +10,7 @@ public partial class TutorialViewModel
     private OpenFilesViewModel? _openFiles;
 
     // The open files' tabs are the one place a file's content and diff live, so Selected mirrors
-    // whichever of them is selected. specs/passenger-style-shell T22 follow-up: this used to follow
+    // whichever of them is selected. specs/tool-window-shell T22 follow-up: this used to follow
     // the Explorer page's tabs, so it only worked while that page was open; the open files are a
     // singleton now (the centre tabs, and WinUI's Explorer page). OpenFilesViewModel calls this from
     // its constructor, which breaks what would otherwise be a constructor-injection cycle

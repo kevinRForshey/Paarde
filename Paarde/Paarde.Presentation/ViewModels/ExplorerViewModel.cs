@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Paarde.Presentation.ViewModels;
 
-// Project explorer: the file tree and the Agent panel. specs/passenger-style-shell T20 moved the
+// Project explorer: the file tree and the Agent panel. specs/tool-window-shell T20 moved the
 // tree into ExplorerTreeViewModel (shared with the Project tool window); T21 moved the open files
 // into OpenFilesViewModel (Files), which the Avalonia shell shows as centre tabs. WinUI still shows
 // them on this page, through the forwarders below, until it gets centre tabs (T23).

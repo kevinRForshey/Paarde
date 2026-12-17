@@ -296,7 +296,7 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         });
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));
 
-        // specs/passenger-style-shell R5.2: the Flow tool window lists the five steps.
+        // specs/tool-window-shell R5.2: the Flow tool window lists the five steps.
         await Checkpoint("Flow tool window", () => App.GetService<WorkbenchLayoutViewModel>().Open(ToolWindowCatalog.Flow), () =>
         {
             var flow = shell.GetVisualDescendants().OfType<FlowToolWindow>().FirstOrDefault();
@@ -342,7 +342,7 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
             Expect(view.FindDescendant<StackPanel>("ThemeSection") is { IsVisible: true }, "every section back");
         });
 
-        // specs/passenger-style-shell T17: the whole shell, every step, both themes, every width.
+        // specs/tool-window-shell T17: the whole shell, every step, both themes, every width.
         // Last in the walk, because it leaves the window resized.
         await SweepWorkbenchAsync();
 

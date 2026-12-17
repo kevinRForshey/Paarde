@@ -7,7 +7,7 @@ using Avalonia.Interactivity;
 
 namespace Paarde.Avalonia.Controls;
 
-// specs/passenger-style-shell R3.1, R3.4: every tool window's frame. A bold title, an optional
+// specs/tool-window-shell R3.1, R3.4: every tool window's frame. A bold title, an optional
 // header slot (a view switcher), an optional ⋮ options menu and the — hide button, with the
 // window's content below. Esc anywhere inside raises EscapePressed, which the shell answers by
 // moving focus back to the centre; the window stays open.

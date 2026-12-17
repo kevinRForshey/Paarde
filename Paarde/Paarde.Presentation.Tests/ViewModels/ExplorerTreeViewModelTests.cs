@@ -6,7 +6,7 @@ using Paarde.Presentation.ViewModels;
 
 namespace Paarde.Presentation.Tests.ViewModels;
 
-// specs/passenger-style-shell T20: the file tree the Project tool window and the Explorer page share.
+// specs/tool-window-shell T20: the file tree the Project tool window and the Explorer page share.
 public class ExplorerTreeViewModelTests : IDisposable
 {
     private readonly FakeLocalSettingsService _settings = new();

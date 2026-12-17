@@ -22,7 +22,7 @@ public partial class StaleWordingTests
         var root = FindRepoRoot();
         var hits = new List<string>();
 
-        var xaml = Files(root, "Paarde.Avalonia", "*.axaml").Concat(Files(root, "Paarde.WinUI", "*.xaml"));
+        var xaml = Files(root, "Paarde.Avalonia", "*.axaml");
         foreach (var file in xaml)
         {
             Scan(file, TextAttribute(), hits);

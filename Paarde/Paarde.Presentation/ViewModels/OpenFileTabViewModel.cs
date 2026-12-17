@@ -75,7 +75,7 @@ public partial class OpenFileTabViewModel : ObservableObject
     private LspDocumentSymbol? documentSymbols;
 
     // The outline panel's rows: never null, so the view's binding has no null step to log while the
-    // language server hasn't answered (specs/passenger-style-shell T20's render walk).
+    // language server hasn't answered (specs/tool-window-shell T20's render walk).
     public IReadOnlyList<LspDocumentSymbol> OutlineSymbols => DocumentSymbols?.Children ?? [];
 
     [ObservableProperty]
@@ -123,7 +123,7 @@ public partial class OpenFileTabViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSplitRight))]
     private void RequestSplitRight() => SplitRightRequested?.Invoke();
 
-    // specs/passenger-style-shell T21 follow-up: the Avalonia centre's split has a way back.
+    // specs/tool-window-shell T21 follow-up: the Avalonia centre's split has a way back.
     public event Action? MoveLeftRequested;
 
     private bool CanMoveLeft() => TabGroup == 1;
@@ -176,7 +176,7 @@ public partial class OpenFileTabViewModel : ObservableObject
     }
 
     // The editor's diff gutter, null when there's no proposal. Bound instead of PendingChange.DiffLines,
-    // whose null step is logged as a binding error (specs/passenger-style-shell T20's render walk).
+    // whose null step is logged as a binding error (specs/tool-window-shell T20's render walk).
     public IReadOnlyList<DiffLine>? PendingDiffLines => PendingChange?.DiffLines;
 
     public IReadOnlyList<DiffHunk>? PendingDiffHunks => PendingChange?.DiffHunks;

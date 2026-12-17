@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell R8, design §6: the workbench shell's look. Every chrome colour is a
+<!-- specs/tool-window-shell R8, design §6: the workbench shell's look. Every chrome colour is a
      token here, for both variants; views never hard-code one (R8.2). Literal colours are checked
      for WCAG AA by Paarde.Avalonia.Tests' ContrastTests (R8.5). Accent tokens follow
      FluentAvalonia's own accent pairs (AccentFillColorDefault is SystemAccentColorDark1 in Light and

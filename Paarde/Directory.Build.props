@@ -9,8 +9,7 @@
     <AnalysisLevel>latest</AnalysisLevel>
   </PropertyGroup>
 
-  <!-- Warnings fail the build in every project, WinUI included (the Windows CI job builds it);
-       see docs/adr/0006. -->
+  <!-- Warnings fail the build in every project; see docs/adr/0006. -->
   <PropertyGroup>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>

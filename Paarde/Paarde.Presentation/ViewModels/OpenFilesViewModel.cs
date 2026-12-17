@@ -15,7 +15,7 @@ using Paarde.Presentation.Strings;
 
 namespace Paarde.Presentation.ViewModels;
 
-// specs/passenger-style-shell T21 (R6.3): the files open in the editor, taken out of
+// specs/tool-window-shell T21 (R6.3): the files open in the editor, taken out of
 // ExplorerViewModel so they can be centre tabs (WorkbenchDocumentsViewModel shows each one as a
 // FileDocument) whether or not the Explorer page is open. A singleton: the Project tool window,
 // Quick Open, review links and Go to Definition all open files here, and there's one place a file

@@ -30,13 +30,13 @@ see them. But a broad `catch (Exception)` also hides real bugs, and an exception
 4. **Cancellation isn't an error.** `OperationCanceledException` from a user's Stop is handled
    as a normal outcome, not logged as a failure.
 5. **Warnings fail the build** (`TreatWarningsAsErrors` in `Directory.Build.props`, with .NET
-   analyzers at `latest`), WinUI included. WinUI builds only in the Windows CI job, which is
-   where its warnings are caught ([ADR 3](0003-two-front-ends-winui-preview.md)).
+   analyzers at `latest`). This covered the WinUI projects until they were removed
+   ([ADR 8](0008-retire-winui-front-end.md)).
 
 ## Enforcement
 
-`ErrorHandlingPolicyTests` (in Paarde.Presentation.Tests) scans Core, Presentation, Avalonia and
-WinUI source on every CI run: an `async void` whose body doesn't start with `try`, a
+`ErrorHandlingPolicyTests` (in Paarde.Presentation.Tests) scans Core, Presentation and Avalonia
+source on every CI run: an `async void` whose body doesn't start with `try`, a
 `+= async` lambda, or a broad
 catch with no comment directly above it (or as its first line), fails the build. The usual
 comment starts with `// Boundary:` and says what the call crosses.

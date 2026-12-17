@@ -8,7 +8,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.ViewModels.Workbench;
 
-// specs/passenger-style-shell T21/T22 follow-ups: pinned and split centre tabs, a run's files opening
+// specs/tool-window-shell T21/T22 follow-ups: pinned and split centre tabs, a run's files opening
 // as tabs, and the review following the selected file tab, all with no Explorer page open.
 public class FileDocumentGroupsTests : IDisposable
 {

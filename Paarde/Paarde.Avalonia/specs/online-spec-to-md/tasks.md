@@ -4,13 +4,14 @@
 
 ### Core types and address validation
 
-- [ ] T1 Check the licences of AngleSharp (MIT) and SmartReader (Apache-2.0), add both packages to Paarde.Core, and create the `SpecImport` folder with `SpecImportFailure`, `SpecImportException` (with `Failure` and `StatusCode`), `FetchedPage` and `ImportedSpecDraft` as defined in the design _(R2.1, R3.1)_
+- [x] T1 Check the licences of AngleSharp (MIT) and SmartReader (Apache-2.0), add both packages to Paarde.Core, and create the `SpecImport` folder with `SpecImportFailure`, `SpecImportException` (with `Failure` and `StatusCode`), `FetchedPage` and `ImportedSpecDraft` as defined in the design _(R2.1, R3.1)_
 - [ ] T2 Add `SpecImportAddress`: trim the input, return a validation message for empty input, and accept only absolute `http`/`https` URIs with a non-empty host; any other input returns *That isn't a valid web address. Use a full address starting with http:// or https://.* _(R1.3, R1.4)_
-  - [ ] T2.1 Test `SpecImportAddress` with empty and whitespace-only input, `ftp://`, `file:///`, `example.com` without a scheme, a bare `http://`, http and https addresses with ports, and an IDN host _(R1.3, R1.4, AC-4)_
+  - [x] T2.1 Test `SpecImportAddress` with empty and whitespace-only input, `ftp://`, `file:///`, `example.com` without a scheme, a bare `http://`, http and https addresses with ports, and an IDN host _(R1.3, R1.4, AC-4)_
+    - Done 2026-12-17: `Paarde.Core.Tests/SpecImport/SpecImportAddressTests.cs`. Expects T2 to provide `SpecImportAddress.TryParse(string?, out Uri?, out string?)` and `SpecImportAddress.InvalidAddressMessage`; the tests won't compile until T2 is built.
 
 ### Fetching the page
 
-- [ ] T3 Add `IWebPageFetcher` and `HttpWebPageFetcher`: send a GET with `User-Agent: Paarde/{version}` and `Accept: text/html,application/xhtml+xml`, send no cookies or credentials, follow up to 10 redirects, and return a `FetchedPage` with the final URL and the body decoded using the response charset _(R2.1)_
+- [x] T3 Add `IWebPageFetcher` and `HttpWebPageFetcher`: send a GET with `User-Agent: Paarde/{version}` and `Accept: text/html,application/xhtml+xml`, send no cookies or credentials, follow up to 10 redirects, and return a `FetchedPage` with the final URL and the body decoded using the response charset _(R2.1)_
 - [ ] T4 Enforce the fetcher limits: a 30-second timeout for the whole request through a linked token, a 5 MB body cap counted while reading (`TooLarge`), and only `text/html` or `application/xhtml+xml` content types (`NotHtml`) _(R2.1, R2.3, R2.6)_
 - [ ] T5 Classify fetch failures: `HttpRequestException` becomes `Unreachable`; the timeout token firing becomes `Timeout`; a cancelled user token rethrows `OperationCanceledException`; 401, 403, 407 or a final URL path containing `login`, `signin`, `sso` or `auth` becomes `AuthenticationRequired`; any other 4xx or 5xx becomes `HttpStatus` with the status code _(R1.5, R2.3, R2.4, R2.5)_
   - [ ] T5.1 Test `HttpWebPageFetcher` with a stub `HttpMessageHandler`: 200 HTML, 404 and 500 with the status code, 401 and 403, a redirect to a login page, a timeout compared with a user cancellation, `HttpRequestException`, a non-HTML content type, an oversized body and an ISO-8859-1 charset _(R1.5, R2.1, R2.3, R2.4, R2.5, AC-4)_

@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell (R9.3): the workbench. The toolbar (also the title bar), the tool
+<!-- specs/tool-window-shell (R9.3): the workbench. The toolbar (also the title bar), the tool
      window strips and sides, the centre tabs over the bottom panel, and the status bar. Sizes and
      open windows come from WorkbenchLayoutViewModel; columns and rows follow it in code-behind,
      because GridSplitter writes pixel widths straight onto the definitions. -->
@@ -158,7 +158,7 @@
             </Border>
         </Popup>
 
-        <!-- specs/passenger-style-shell T21: Ctrl+Tab lists the centre tabs by recent use; releasing
+        <!-- specs/tool-window-shell T21: Ctrl+Tab lists the centre tabs by recent use; releasing
              Ctrl selects the highlighted one (ShellView.axaml.cs). -->
         <Popup Name="TabSwitcherPopup"
                Grid.Row="1"

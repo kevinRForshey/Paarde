@@ -13,7 +13,7 @@ public enum ShellModifiers
 // maps it to its own key type. Display is what tooltips and the palette show.
 public sealed record ShellShortcut(string CommandId, string Key, ShellModifiers Modifiers, string Display);
 
-// specs/passenger-style-shell R5.8: every shell-wide gesture in one list, so front ends register
+// specs/tool-window-shell R5.8: every shell-wide gesture in one list, so front ends register
 // from it and tests can check there are no clashes. Alt+1…5 stay on the steps, so tool windows use
 // Alt+0 and Alt+6…9 (design §1.1). Page-local gestures (the SpecTodo editor's Alt+Up/Down, F2, …)
 // and the DevTools gesture (Ctrl+Shift+F12, debug builds only) aren't listed.

@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- specs/passenger-style-shell R8.5: ContrastTests reads the token file as XML. -->
+    <!-- specs/tool-window-shell R8.5: ContrastTests reads the token file as XML. -->
     <None Include="..\Paarde.Avalonia\Styles\Workbench.axaml" Link="Styles\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

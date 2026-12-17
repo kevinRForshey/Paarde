@@ -99,7 +99,7 @@ a modern desktop app on any of the three.
 | Domain/shared logic | `Paarde.Core` — parsing, diffing, apply orchestration, session persistence; UI-framework-agnostic so it's unit-testable without Avalonia |
 | LLM integration | Shells out to the `claude` CLI (`Paarde.Core/Services/ClaudeCliRunner.cs`), streaming NDJSON (`stream-json`) for live progress |
 | Code intelligence | Shells out to a Language Server Protocol server over stdio (`Paarde.Core/Services/StdioLanguageServerClient.cs`, `csharp-ls` by default) for Explorer's diagnostics/go-to-definition/find-references |
-| Presentation logic | `Paarde.Presentation` — view models, settings/navigation contracts and non-UI app services; references no UI framework, so any front end (Avalonia, plus WinUI 3 as a preview) can host it |
+| Presentation logic | `Paarde.Presentation` — view models, settings/navigation contracts and non-UI app services; references no UI framework, so it's tested without one |
 | Tests | xUnit (`Paarde.Core.Tests`, `Paarde.Presentation.Tests`, `Paarde.Avalonia.Tests`), plus a headless render test of every flow page (`Paarde.Avalonia.RenderTests`, `Avalonia.Headless` + Skia) |
 
 ### Project layout
@@ -162,39 +162,9 @@ dotnet test Paarde.Avalonia.RenderTests   # headless; no display needed
 
 Paarde runs the same way on Windows, Linux, and macOS — there's no platform-specific build step.
 
-### Windows front end (WinUI 3) — preview
-
-`Paarde.WinUI` is a second, Windows-only front end over the same `Paarde.Presentation` view models.
-**It's a preview:** the Epic 36 spec-driven flow (phase tabs, the Tools menu, agent-finished
-tasks on Test) is built and tested in the Avalonia app first, and the WinUI pages still need
-that pass (tasks W1–W4 in [`specs/sdd-workflow/tasks.md`](specs/sdd-workflow/tasks.md)). Use the
-Avalonia app on Windows for the full workflow. Its code editor is
-[Monaco](https://github.com/microsoft/monaco-editor) in WebView2. It lives in its own solution,
-`Paarde.Windows.slnx`, which holds everything in `Paarde.slnx` plus the WinUI projects, so
-`Paarde.slnx` still builds on Linux and macOS.
-
-```bash
-dotnet build Paarde.Windows.slnx
-
-# Run the WinUI app
-dotnet run --project Paarde.WinUI
-
-# UI tests (FlaUI, also run by CI): launch the built app, so they need an unlocked, interactive desktop
-dotnet test Paarde.WinUI.UiTests
-
-# Page smoke run (CI does this on every push): opens every page, exits 1 on any logged error
-Paarde.WinUI/bin/x64/Debug/net10.0-windows10.0.26100.0/win-x64/Paarde.WinUI.exe --smoke
-```
-
-- Needs Windows 10 version 2004 (build 19041) or later, x64 or ARM64, and the WebView2 runtime
-  (part of Windows 11).
-- Unpackaged and self-contained: no MSIX and no separate Windows App SDK runtime install.
-- The first build downloads `monaco-editor` 0.57.0 from the npm registry and checks its SHA-512.
-  Later builds use the copy in `obj/`.
-- Both apps share one settings folder, `%AppData%/Paarde/ApplicationData`. Settings in the old
-  `%AppData%/Paarde.Avalonia/ApplicationData` folder are moved there on first start.
-- Leave the desktop alone while the UI smoke tests run. They won't send keys unless Paarde is the
-  foreground window, so a test fails rather than typing somewhere else.
+Settings live in `%AppData%/Paarde/ApplicationData` (the platform's application-data folder on
+Linux and macOS). Settings in the old `%AppData%/Paarde.Avalonia/ApplicationData` folder are moved
+there on first start.
 
 ## Usage
 

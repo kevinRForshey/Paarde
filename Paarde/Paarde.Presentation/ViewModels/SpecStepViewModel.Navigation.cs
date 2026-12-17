@@ -12,7 +12,7 @@ public sealed partial class SpecStepViewModel
     private bool _refreshing;
     private SpecPhase? _requestedPhase;
 
-    // specs/passenger-style-shell R5.5: the selected phase, for "Spec › Tasks".
+    // specs/tool-window-shell R5.5: the selected phase, for "Spec › Tasks".
     public string? FlowLocation => ShowWorkspace ? Workspace?.SelectedPhase?.Title : null;
 
     partial void OnWorkspaceChanged(SpecWorkspaceViewModel? oldValue, SpecWorkspaceViewModel? newValue)

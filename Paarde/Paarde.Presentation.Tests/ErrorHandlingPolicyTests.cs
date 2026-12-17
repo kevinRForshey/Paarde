@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Paarde.Presentation.Tests;
 
-// docs/adr/0006: scans the app's source (Core, Presentation, Avalonia and WinUI) for the two
+// docs/adr/0006: scans the app's source (Core, Presentation and Avalonia) for the two
 // patterns the policy restricts, so it doesn't rely on code review alone:
 //   - every `async void` method wraps its whole body in try/catch (an escaping exception would
 //     crash the app), and no event is subscribed with an async lambda (UiTask.Run instead);
@@ -10,7 +10,7 @@ namespace Paarde.Presentation.Tests;
 //     comment directly above it or as its first line, saying why it's broad.
 public partial class ErrorHandlingPolicyTests
 {
-    private static readonly string[] Projects = ["Paarde.Core", "Paarde.Presentation", "Paarde.Avalonia", "Paarde.WinUI"];
+    private static readonly string[] Projects = ["Paarde.Core", "Paarde.Presentation", "Paarde.Avalonia"];
 
     [GeneratedRegex(@"\basync\s+void\s+\w+\s*\(")]
     private static partial Regex AsyncVoid();
@@ -140,11 +140,7 @@ public partial class ErrorHandlingPolicyTests
         foreach (var project in Projects)
         {
             var folder = Path.Combine(root, project);
-            Assert.True(project == "Paarde.WinUI" || Directory.Exists(folder), $"Missing {folder}");
-            if (!Directory.Exists(folder))
-            {
-                continue;
-            }
+            Assert.True(Directory.Exists(folder), $"Missing {folder}");
 
             foreach (var file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
             {

@@ -9,7 +9,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.ViewModels.Workbench;
 
-// specs/passenger-style-shell T21 (R6.3, R6.4): open files are centre tabs next to the step tab.
+// specs/tool-window-shell T21 (R6.3, R6.4): open files are centre tabs next to the step tab.
 public class FileDocumentTests : IDisposable
 {
     private readonly FakeLocalSettingsService _settings = new();

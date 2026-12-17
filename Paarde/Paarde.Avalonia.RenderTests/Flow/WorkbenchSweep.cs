@@ -12,7 +12,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.RenderTests.Flow;
 
-// specs/passenger-style-shell T17 (R10.2, R10.4): the whole workbench - Flow tool window and bottom
+// specs/tool-window-shell T17 (R10.2, R10.4): the whole workbench - Flow tool window and bottom
 // panel open - on each of the five steps in light and dark, then at the three toolbar densities and
 // at 1024×700. Every checkpoint asserts that the toolbar and status bar groups get their full width
 // without running into each other, and that the step's primary action is on screen.

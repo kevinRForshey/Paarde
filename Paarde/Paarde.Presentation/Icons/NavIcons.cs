@@ -24,7 +24,7 @@ public static class NavIcons
     public const string Test = "";        // fact_check
     public const string Git = "";         // commit
 
-    // specs/passenger-style-shell §6: workbench toolbar, tool strips and tool window headers.
+    // specs/tool-window-shell §6: workbench toolbar, tool strips and tool window headers.
     public const string Flow = "";         // account_tree
     public const string Folder = "";       // folder
     public const string Build = "";        // build

@@ -5,7 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell T21 follow-up: pinned and split file tabs. A file's tab can move to a
+// specs/tool-window-shell T21 follow-up: pinned and split file tabs. A file's tab can move to a
 // second group on the right (Split right) and back (Move to left group); the right group shows
 // only while it has a tab. Pinned files sit first in their group, after the step tab on the left.
 // OpenFilesViewModel owns the groups (PrimaryGroupTabs/SecondaryGroupTabs, which WinUI's Explorer

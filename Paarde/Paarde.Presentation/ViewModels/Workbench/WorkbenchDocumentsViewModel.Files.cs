@@ -9,7 +9,7 @@ using Paarde.Core.Models;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell T21 (R6.3): open files are centre tabs. OpenFilesViewModel holds the
+// specs/tool-window-shell T21 (R6.3): open files are centre tabs. OpenFilesViewModel holds the
 // files; this keeps one FileDocument per open file, in the order they opened, after the step and
 // tools tabs that were already there. Ctrl+Tab switches between all the tabs by recent use.
 public sealed partial class WorkbenchDocumentsViewModel

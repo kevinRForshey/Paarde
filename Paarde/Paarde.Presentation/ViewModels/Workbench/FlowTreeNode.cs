@@ -14,7 +14,7 @@ public enum FlowTreeNodeKind
     File,
 }
 
-// specs/passenger-style-shell R5.2: what a Flow tree row's marker shows. Each has its own shape and
+// specs/tool-window-shell R5.2: what a Flow tree row's marker shows. Each has its own shape and
 // text in the view, so state is never told by colour alone (R8.5). usability-improvement T4's
 // ShapeKind should reuse this (design §9).
 public enum FlowShape

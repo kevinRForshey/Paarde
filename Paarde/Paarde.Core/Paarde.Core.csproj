@@ -29,4 +29,15 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Paarde.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- specs/online-spec-to-md T1: HTML parsing (no scripts run) and Readability-style article
+         extraction for importing a spec from a web page. Licences checked: AngleSharp is MIT,
+         SmartReader is Apache-2.0; both are permissive and compatible with this public repo. -->
+    <!-- AngleSharp below 1.5.0 is flagged by NuGet audit (GHSA-pgww-w46g-26qg, mXSS), which fails
+         restore under warnings-as-errors. SmartReader 0.12.0 depends on 1.11.1, so the direct
+         reference matches it. -->
+    <PackageReference Include="AngleSharp" Version="1.11.1" />
+    <PackageReference Include="SmartReader" Version="0.12.0" />
+  </ItemGroup>
+
 </Project>

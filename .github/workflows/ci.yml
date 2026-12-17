@@ -92,8 +92,9 @@ jobs:
 
           sys.exit(1 if failed else 0)
 
-  # Everything, including the WinUI 3 front end, on Windows - the only place Paarde.WinUI builds,
-  # and the platform where the PTY, process-kill and cmd.exe code paths differ most.
+  # The cross-platform solution again on Windows, where the PTY, process-kill and cmd.exe code
+  # paths differ most. The WinUI front end is no longer built or tested here: it's no longer
+  # maintained, and Avalonia is the front end on every platform.
   windows:
     runs-on: windows-latest
     defaults:
@@ -108,11 +109,10 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Restore
-        run: dotnet restore Paarde.Windows.slnx
+        run: dotnet restore Paarde.slnx
 
-      # Also downloads Monaco from the npm registry (checked against its SHA-512) for Paarde.WinUI.
       - name: Build
-        run: dotnet build Paarde.Windows.slnx --no-restore --configuration Release
+        run: dotnet build Paarde.slnx --no-restore --configuration Release
 
       - name: Test Paarde.Core.Tests
         run: dotnet test Paarde.Core.Tests/Paarde.Core.Tests.csproj --no-build --configuration Release
@@ -128,52 +128,3 @@ jobs:
       # thread per process.
       - name: Test Paarde.Avalonia.RenderTests
         run: dotnet test Paarde.Avalonia.RenderTests/Paarde.Avalonia.RenderTests.csproj --no-build --configuration Release
-
-      # The WinUI counterpart of RenderTests (WinUI has no headless mode): start the real app with
-      # --smoke on a throwaway settings folder and project. It opens every page and exits 1 if one
-      # doesn't open or anything is logged at Error (see Paarde.WinUI/Helpers/SmokeRun.cs).
-      - name: Smoke test Paarde.WinUI
-        shell: pwsh
-        timeout-minutes: 5
-        run: |
-          $data = Join-Path $env:RUNNER_TEMP "paarde-smoke"
-          $project = Join-Path $data "project"
-          New-Item -ItemType Directory -Force -Path (Join-Path $project "specs/demo") | Out-Null
-          Set-Content (Join-Path $project "Sample.cs") "namespace Sample;`n`npublic class Greeter { }`n"
-          Set-Content (Join-Path $project "specs/demo/requirements.md") "# Demo`n`n- R1 It greets.`n"
-          # LocalSettingsService's format: each value is itself a JSON string.
-          @{ SavedWorkingDirectory = ($project | ConvertTo-Json) } | ConvertTo-Json | Set-Content (Join-Path $data "LocalSettings.json")
-          $env:LocalSettingsOptions__ApplicationDataFolder = $data
-
-          # The platform build puts it under bin/<platform>/Release/... (bin/x64/Release on x64).
-          $exe = Get-ChildItem Paarde.WinUI/bin -Recurse -Filter Paarde.WinUI.exe | Where-Object FullName -Match '\\Release\\' | Select-Object -First 1
-          if (-not $exe) { Write-Error "Paarde.WinUI.exe not found under Paarde.WinUI/bin"; exit 1 }
-          $app = Start-Process $exe.FullName -ArgumentList "--smoke" -WorkingDirectory $project -PassThru
-          $null = $app.Handle  # without a cached handle, ExitCode comes back empty
-          $failed = $null
-          if (-not $app.WaitForExit(240000)) { $app.Kill(); $failed = "timed out" }
-          elseif ($app.ExitCode -ne 0) { $failed = "exit code $($app.ExitCode)" }
-
-          Get-ChildItem (Join-Path $data "Logs") -Filter "winui-log-*.txt" | Get-Content
-          if ($failed) { Write-Error "Paarde.WinUI smoke test failed: $failed"; exit 1 }
-
-      # Drives the real app through UI Automation (FlaUI) and sends a few keys. The hosted runner's
-      # desktop is interactive and nobody else is using it, which is all these tests need.
-      - name: Test Paarde.WinUI.UiTests
-        timeout-minutes: 10
-        env:
-          PAARDE_UITEST_LOGS: ${{ runner.temp }}/uitest-logs
-        run: dotnet test Paarde.WinUI.UiTests/Paarde.WinUI.UiTests.csproj --no-build --configuration Release
-
-      - name: Show Paarde.WinUI.UiTests app logs
-        if: failure()
-        shell: pwsh
-        run: Get-ChildItem "${{ runner.temp }}/uitest-logs" -Recurse -Filter *.txt -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ }
-
-      - name: Upload Paarde.WinUI.UiTests logs and screenshots
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: winui-uitest-logs
-          path: ${{ runner.temp }}/uitest-logs
-          if-no-files-found: ignore

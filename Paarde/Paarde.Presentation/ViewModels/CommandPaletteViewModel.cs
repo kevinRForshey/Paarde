@@ -63,7 +63,7 @@ public partial class CommandPaletteViewModel : ObservableObject
             GoTo("Settings", typeof(SettingsViewModel)),
         };
 
-        // specs/passenger-style-shell R5.6: the Tools ▾ menu that held Help is gone; the palette
+        // specs/tool-window-shell R5.6: the Tools ▾ menu that held Help is gone; the palette
         // (the toolbar's Search) is where it lives now.
         if (flowGuide is not null)
         {

@@ -6,9 +6,8 @@ A one-page map of how Paarde is put together. Decisions and their reasons are in
 ## Layers
 
 ```
- Paarde.Avalonia ──┐                      (Linux, macOS, Windows)
-                   ├──▶ Paarde.Presentation ──▶ Paarde.Core
- Paarde.WinUI ─────┘    (preview, Windows only)
+ Paarde.Avalonia ──▶ Paarde.Presentation ──▶ Paarde.Core
+ (Linux, macOS, Windows)
 ```
 
 | Project | Holds | May reference |
@@ -16,14 +15,14 @@ A one-page map of how Paarde is put together. Decisions and their reasons are in
 | `Paarde.Core` | Domain and I/O: spec parsing and `spec.json` ([ADR 4](docs/adr/0004-spec-json-content-hashes.md)), the Claude Code CLI runner (`ILlmRunner`), file apply/backup, git, build/test runner, language servers, terminal PTY. | Nothing in the solution |
 | `Paarde.Presentation` | View models, the flow coordinator, settings/navigation/dialog contracts, strings. No UI framework ([ADR 2](docs/adr/0002-ui-free-presentation.md)). | Core |
 | `Paarde.Avalonia` | Views (AXAML), platform services (pickers, dialogs, `IUiDispatcher`), DI host ([ADR 1](docs/adr/0001-avalonia-primary-ui.md)). | Presentation, Core |
-| `Paarde.WinUI` | The same pages in WinUI 3; a preview ([ADR 3](docs/adr/0003-two-front-ends-winui-preview.md)). Builds only in `Paarde.Windows.slnx`. | Presentation |
 
 Dependencies point one way. `PresentationAssemblyReferenceTests` fails the build if
-Presentation picks up an Avalonia assembly.
+Presentation picks up an Avalonia assembly. A WinUI 3 front end existed until it was retired
+([ADR 8](docs/adr/0008-retire-winui-front-end.md)).
 
 ## Runtime shape
 
-- **Composition:** each front end builds a `Microsoft.Extensions.Hosting` host in `App`. View
+- **Composition:** the front end builds a `Microsoft.Extensions.Hosting` host in `App`. View
   models and Core services are singletons. `AddPaardePresentation()` registers the shared view
   models and services (settings, secure storage, the flow coordinator); the front end adds its
   implementations of the UI contracts (`INavigationService`, `IDialogService`, `IUiDispatcher`,
@@ -71,9 +70,8 @@ always has its own try/catch. Warnings fail the build. The full policy is
 | `Paarde.Presentation.Tests` | View models and the flow coordinator, against fakes of every contract |
 | `Paarde.Avalonia.Tests` | Custom controls (code editor, terminal, Markdown view) and converters |
 | `Paarde.Avalonia.RenderTests` | Starts the real app headless, walks every flow page, fails on binding errors |
-| `Paarde.WinUI.UiTests` | FlaUI smoke tests (Windows desktop only) |
 
-CI (`.github/workflows/ci.yml`) runs all but the last on Linux and Windows and enforces a 90%
+CI (`.github/workflows/ci.yml`) runs them all on Linux and Windows and enforces a 90%
 line-coverage floor on Core and Presentation.
 
 ## Where to start reading

@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell §5: the Specs tool window - the task editor's spec file tree, on the
+<!-- specs/tool-window-shell §5: the Specs tool window - the task editor's spec file tree, on the
      left side. The same SpecTodoViewModel singleton backs both, so picking a file here opens it in
      the task editor, which comes forward in the step tab. -->
 <UserControl xmlns="https://github.com/avaloniaui"

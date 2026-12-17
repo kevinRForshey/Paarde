@@ -7,7 +7,7 @@ namespace Paarde.Presentation.Tests;
 // the view model, where it can be tested. This fails when a view looks up anything else.
 public partial class ViewServiceLookupTests
 {
-    private static readonly string[] FrontEnds = ["Paarde.Avalonia", "Paarde.WinUI"];
+    private static readonly string[] FrontEnds = ["Paarde.Avalonia"];
 
     // Pane widths (ResizablePaneHelper), the editor that owns "go to definition", and a logger for
     // UiTask.Run.

@@ -191,7 +191,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<TutorialViewModel>();
         services.AddTransient<HistoryViewModel>();
         services.AddSingleton<ExplorerTreeViewModel>();
-        // specs/passenger-style-shell T21: the open files, shown as centre tabs.
+        // specs/tool-window-shell T21: the open files, shown as centre tabs.
         services.AddSingleton<OpenFilesViewModel>();
         services.AddTransient<ExplorerViewModel>();
         services.AddSingleton<PromptViewModel>();
@@ -233,7 +233,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<CodeReviewViewModel>();
         services.AddSingleton<BuildStepViewModel>();
 
-        // specs/passenger-style-shell: the workbench shell's model. IWorkbenchDocuments is mapped
+        // specs/tool-window-shell: the workbench shell's model. IWorkbenchDocuments is mapped
         // by a front end that hosts tools pages as tabs (Avalonia); without it the Tools menu
         // navigates the frame as before (WinUI until that spec's T23).
         services.AddSingleton<IRecentProjects, RecentProjectsService>();
