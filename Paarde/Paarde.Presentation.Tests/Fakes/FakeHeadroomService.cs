@@ -42,9 +42,13 @@ public class FakeHeadroomService : IHeadroomService
 
     public Task<bool> IsProjectWiredAsync(string projectPath) => Task.FromResult(IsProjectWiredResult);
 
+    // Runs during InstallAsync, e.g. to make IsInstalled() true afterwards.
+    public Action? OnInstall { get; set; }
+
     public Task<CommandResult> InstallAsync(CancellationToken cancellationToken = default)
     {
         InstallCallCount++;
+        OnInstall?.Invoke();
         return Task.FromResult(InstallResult);
     }
 

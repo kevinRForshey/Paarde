@@ -40,6 +40,7 @@ public sealed partial class MainToolbarViewModel : ObservableObject
         CommandPaletteViewModel commandPalette,
         NavigationHistoryViewModel history,
         INavigationService navigation,
+        TokenSaverViewModel tokenSaver,
         IWorkbenchDocuments? documents = null)
     {
         _coordinator = coordinator;
@@ -51,6 +52,8 @@ public sealed partial class MainToolbarViewModel : ObservableObject
         RunPanel = runPanel;
         History = history;
         SearchCommand = commandPalette.OpenCommand;
+        TokenSaver = tokenSaver;
+        tokenSaver.Start();
 
         coordinator.PropertyChanged += (_, e) =>
         {
@@ -72,6 +75,9 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     public NavigationHistoryViewModel History { get; }
 
     public IRelayCommand SearchCommand { get; }
+
+    // specs/token-optimization R1: the "Save tokens" checkbox and its menu.
+    public TokenSaverViewModel TokenSaver { get; }
 
     public ObservableCollection<string> RecentProjects => _recentProjects.Items;
 

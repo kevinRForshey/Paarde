@@ -10,6 +10,7 @@
     xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
     xmlns:pcontracts="using:Paarde.Presentation.Contracts.ViewModels"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
     KeyboardAcceleratorPlacementMode="Hidden">
 
     <!-- Epic 24, R3.1: Ctrl+P/Ctrl+Shift+P/Ctrl+Shift+O work wherever focus is - Avalonia attaches
@@ -52,6 +53,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <!-- specs/sdd-workflow R8.3: "← Back to <step>" from any tools page. (The full single
                  shell - Tools menu, toolbar visibility - is follow-up W3.) -->
@@ -73,25 +75,67 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <Button AutomationProperties.Name="Build" Grid.Column="2" Command="{x:Bind ViewModel.RunPanelViewModel.BuildCommand}">
+            <!-- specs/token-optimization R1: "Save tokens" and the menu that picks the optimizations it
+                 installs and turns on (Paarde.Avalonia's MainToolbar has the same pair). -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <CheckBox Content="Save tokens"
+                          MinWidth="0"
+                          IsChecked="{x:Bind TokenSaver.IsEnabled, Mode=TwoWay}"
+                          IsEnabled="{x:Bind TokenSaver.IsIdle, Mode=OneWay}"
+                          ToolTipService.ToolTip="{x:Bind TokenSaver.Summary, Mode=OneWay}"
+                          AutomationProperties.Name="Save tokens" />
+                <ProgressRing IsActive="{x:Bind TokenSaver.IsBusy, Mode=OneWay}" Width="16" Height="16"
+                              Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(TokenSaver.IsBusy), Mode=OneWay}" />
+                <DropDownButton AutomationProperties.Name="Choose token optimizations"
+                                ToolTipService.ToolTip="Choose token optimizations">
+                    <FontIcon Glyph="&#xE713;" FontSize="14" />
+                    <DropDownButton.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                            <StackPanel Width="360" Spacing="10">
+                                <TextBlock Text="Save tokens" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="{x:Bind TokenSaver.Summary, Mode=OneWay}" TextWrapping="Wrap" Opacity="0.8" />
+                                <ItemsControl ItemsSource="{x:Bind TokenSaver.Options}" IsEnabled="{x:Bind TokenSaver.IsIdle, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="wb:TokenOptimizerOptionViewModel">
+                                            <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Title}" Margin="0,0,0,8">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                    <TextBlock Text="{x:Bind Description}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                                                    <TextBlock Text="{x:Bind Status, Mode=OneWay}" TextWrapping="Wrap"
+                                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                                               Foreground="{x:Bind helpers:TokenSaverBrushes.StatusBrush(IsFailed), Mode=OneWay}"
+                                                               Visibility="{x:Bind helpers:BindingFunctions.VisibleIf(HasStatus), Mode=OneWay}" />
+                                                </StackPanel>
+                                            </CheckBox>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7"
+                                           Text="Ticking Save tokens installs anything missing and configures it. Unticking undoes only what Paarde configured." />
+                            </StackPanel>
+                        </Flyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </StackPanel>
+            <Button AutomationProperties.Name="Build" Grid.Column="3" Command="{x:Bind ViewModel.RunPanelViewModel.BuildCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE943;" FontSize="16" />
                     <TextBlock Text="Build" />
                 </StackPanel>
             </Button>
-            <Button AutomationProperties.Name="Run" Grid.Column="3" Command="{x:Bind ViewModel.RunPanelViewModel.RunCommand}" Style="{StaticResource AccentButtonStyle}">
+            <Button AutomationProperties.Name="Run" Grid.Column="4" Command="{x:Bind ViewModel.RunPanelViewModel.RunCommand}" Style="{StaticResource AccentButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <SymbolIcon Symbol="Play" />
                     <TextBlock Text="Run" />
                 </StackPanel>
             </Button>
-            <Button AutomationProperties.Name="Stop" Grid.Column="4" Command="{x:Bind ViewModel.RunPanelViewModel.StopCommand}">
+            <Button AutomationProperties.Name="Stop" Grid.Column="5" Command="{x:Bind ViewModel.RunPanelViewModel.StopCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <SymbolIcon Symbol="Stop" />
                     <TextBlock Text="Stop" />
                 </StackPanel>
             </Button>
-            <InfoBar Grid.Column="5"
+            <InfoBar Grid.Column="6"
                      Margin="4,0,0,0"
                      VerticalAlignment="Center"
                      Message="{x:Bind ViewModel.RunPanelViewModel.StatusMessage, Mode=OneWay}"

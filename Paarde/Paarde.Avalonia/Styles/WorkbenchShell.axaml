@@ -228,6 +228,17 @@
         <Setter Property="BorderBrush" Value="{DynamicResource ToolbarForegroundBrush}" />
         <Setter Property="Padding" Value="8,1" />
     </Style>
+    <!-- specs/token-optimization R1: the "Save tokens" checkbox on the band. -->
+    <Style Selector="Border.main-toolbar CheckBox.toolbar">
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="FontSize" Value="{DynamicResource ChromeFontSize}" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Padding" Value="6,0,4,0" />
+    </Style>
+    <Style Selector="TextBlock.token-error">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
     <Style Selector="Border.main-toolbar ComboBox">
         <Setter Property="MinHeight" Value="28" />
         <Setter Property="Height" Value="28" />
