@@ -275,7 +275,7 @@
             <!-- specs/clean-flow-ui R3.1: picker, the phases and + New spec on one row. -->
             <!-- specs/ease-of-use R9.1, R9.3: the picker takes the slack and the phase control sizes to
                  its content, so all three phases show at 1000 px. -->
-            <!-- specs/passenger-style-shell R10.4: with a side window open the page can be narrower
+            <!-- specs/tool-window-shell R10.4: with a side window open the page can be narrower
                  than that; below StackedPickerWidth the phases take a line of their own. -->
             <Grid Name="PickerRow" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto"
                   ColumnSpacing="12" IsVisible="{Binding ShowPicker}">

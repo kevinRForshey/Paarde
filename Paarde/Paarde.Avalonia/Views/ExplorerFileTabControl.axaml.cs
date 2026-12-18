@@ -44,7 +44,7 @@ public partial class ExplorerFileTabControl : UserControl
 
     private readonly IActiveEditorContext _activeEditorContext;
 
-    // specs/passenger-style-shell T21: the open files this tab is one of. Go to Definition, Find
+    // specs/tool-window-shell T21: the open files this tab is one of. Go to Definition, Find
     // References and the outline jump through it, wherever the tab is shown (a centre tab in the
     // shell, or WinUI's Explorer page).
     private readonly OpenFilesViewModel _files = App.GetService<OpenFilesViewModel>();
@@ -158,9 +158,9 @@ public partial class ExplorerFileTabControl : UserControl
         }, "ExplorerFileTabControl.HoverRequested");
 
         // The editor that last had focus owns IActiveEditorContext (the status bar's caret readout,
-        // Go to Symbol's outline and jump), same as Paarde.WinUI's ExplorerFileTabControl. Losing
-        // focus only clears the caret readout: opening Go to Symbol from inside the editor moves
-        // focus to the picker before the pick is made, so the outline and jump have to stay.
+        // Go to Symbol's outline and jump). Losing focus only clears the caret readout: opening Go
+        // to Symbol from inside the editor moves focus to the picker before the pick is made, so
+        // the outline and jump have to stay.
         // AvaloniaEdit's TextEditor never holds focus itself - it passes it to its inner TextArea
         // and marks GotFocus handled, so Editor.IsFocused stays false and Editor.GotFocus never
         // fires - which is why focus is tracked on the TextArea.

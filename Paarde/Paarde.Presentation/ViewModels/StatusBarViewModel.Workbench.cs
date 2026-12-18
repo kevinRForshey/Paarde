@@ -16,7 +16,7 @@ public sealed record BreadcrumbSegment(string Text, ICommand? Command)
     public bool IsLink => Command is not null;
 }
 
-// specs/passenger-style-shell R7.2–R7.5: what the status bar shows in the new shell, on every page:
+// specs/tool-window-shell R7.2–R7.5: what the status bar shows in the new shell, on every page:
 // a breadcrumb of where you are, a short-lived message, error and warning counts, and a slot for
 // usability-improvement T19's token savings (hidden until then).
 public partial class StatusBarViewModel

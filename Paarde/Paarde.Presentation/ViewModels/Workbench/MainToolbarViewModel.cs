@@ -15,7 +15,7 @@ public enum ToolbarDensity
     Minimal,
 }
 
-// specs/passenger-style-shell R1: the coloured main toolbar. Project badge and menu, branch,
+// specs/tool-window-shell R1: the coloured main toolbar. Project badge and menu, branch,
 // Back/Forward, the wizard stepper (the existing FlowRailViewModel, reused as-is so the stepper
 // and the rail can't disagree), search, settings and the run group.
 public sealed partial class MainToolbarViewModel : ObservableObject

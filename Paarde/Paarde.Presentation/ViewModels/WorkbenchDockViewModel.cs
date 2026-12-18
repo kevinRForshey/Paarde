@@ -18,7 +18,7 @@ public partial class WorkbenchDockViewModel : ObservableObject
 
     public IDiagnosticsAggregator DiagnosticsAggregator { get; }
 
-    // "Build" | "Run" | "Problems" | "Terminal". specs/passenger-style-shell R4.4: these forward to
+    // "Build" | "Run" | "Problems" | "Terminal". specs/tool-window-shell R4.4: these forward to
     // WorkbenchLayoutViewModel's bottom side, which now owns the state and its persistence; they
     // stay so the WinUI shell (until T23) and the existing tabs keep binding to the same names.
     public string ActiveTabKey
@@ -88,7 +88,7 @@ public partial class WorkbenchDockViewModel : ObservableObject
         }
     }
 
-    // R5.2-equivalent: starting an action should bring you to it. specs/passenger-style-shell R4.3:
+    // R5.2-equivalent: starting an action should bring you to it. specs/tool-window-shell R4.3:
     // that now means opening the Build or Run window in the bottom panel.
     private void OnRunPanelViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

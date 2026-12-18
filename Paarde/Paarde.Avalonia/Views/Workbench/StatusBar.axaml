@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell R7: the status bar - where you are on the left, the latest run
+<!-- specs/tool-window-shell R7: the status bar - where you are on the left, the latest run
      message in the middle, and project facts on the right. Each fact opens the window that holds
      its detail. The Problems window's badge description doubles as the problems count here. -->
 <UserControl xmlns="https://github.com/avaloniaui"

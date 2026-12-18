@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell R5.2: the Flow tool window - steps, then each step's phases, tasks,
+<!-- specs/tool-window-shell R5.2: the Flow tool window - steps, then each step's phases, tasks,
      checks or files. Each row's state shows as a shape plus words in its tooltip (R8.5). Clicking
      or pressing Enter on a row goes there (R5.2.2); a blocked step is dimmed but still focusable,
      so its tooltip can say why (R5.2.1). -->

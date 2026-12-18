@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell T20 (R2.2, R6.3, design §5): the Project tool window - the project's
+<!-- specs/tool-window-shell T20 (R2.2, R6.3, design §5): the Project tool window - the project's
      file tree, on the left side. ExplorerTreeViewModel is shared with the Explorer page, so both
      show one tree and one selection. Choosing a file opens it in the Explorer tab (until T21 gives
      files their own tabs). -->

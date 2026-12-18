@@ -12,7 +12,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.RenderTests.Flow;
 
-// specs/passenger-style-shell T17 (R10.2, R10.4): the whole workbench - Flow tool window and bottom
+// specs/tool-window-shell T17 (R10.2, R10.4): the whole workbench - Flow tool window and bottom
 // panel open - on each of the five steps in light and dark, then at the three toolbar densities and
 // at 1024×700. Every checkpoint asserts that the toolbar and status bar groups get their full width
 // without running into each other, and that the step's primary action is on screen.
@@ -76,6 +76,27 @@ public partial class FlowPagesRenderTests
             Expect(breadcrumb == $"{Path.GetFileName(session.ProjectFolder)} › {file.Name}", $"the file's breadcrumb, got {breadcrumb}");
             ExpectShellFits(window);
         });
+
+        // T21 follow-up: a pinned file split right shows beside the step tab, with a pin on its tab.
+        var opened = (FileDocument)shell.ViewModel.Documents.Selected;
+        await Checkpoint("Shell, file pinned and split right", () =>
+        {
+            opened.Tab.TogglePinCommand.Execute(null);
+            opened.Tab.RequestSplitRightCommand.Execute(null);
+        }, () =>
+        {
+            Expect(shell.ViewModel.Documents.HasSplit && shell.ViewModel.Documents.IsStepSelected, "the step tab left, the file right");
+            var split = shell.FindDescendant<ListBox>("SplitTabsList");
+            Expect(split?.IsEffectivelyVisible == true && split.Bounds.Width > 0, "the right group's tabs");
+            Expect(split?.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "UnpinButton" && b.IsEffectivelyVisible) == true, "the pinned tab's pin");
+            var editor = shell.GetVisualDescendants().OfType<FileDocumentView>().FirstOrDefault(v => v.IsEffectivelyVisible);
+            Expect(editor is not null && editor.Bounds.Width > 0, "the file's editor in the right group");
+            Expect(shell.GetVisualDescendants().OfType<StepDocumentView>().Any(v => v.IsEffectivelyVisible), "the step beside it");
+            ExpectShellFits(window);
+        });
+        opened.Tab.RequestMoveLeftCommand.Execute(null);
+        opened.Tab.TogglePinCommand.Execute(null);
+        Expect(!shell.ViewModel.Documents.HasSplit, "the split closed");
 
         // The file's tab is closed again, so the walks that follow start without it.
         shell.ViewModel.Documents.CloseCommand.Execute(shell.ViewModel.Documents.Selected);

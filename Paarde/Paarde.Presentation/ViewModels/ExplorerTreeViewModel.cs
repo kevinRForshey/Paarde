@@ -14,7 +14,7 @@ using Paarde.Presentation.Strings;
 
 namespace Paarde.Presentation.ViewModels;
 
-// specs/passenger-style-shell T20 (R2.2, R6.3, design §5): the project's file tree, taken out of
+// specs/tool-window-shell T20 (R2.2, R6.3, design §5): the project's file tree, taken out of
 // ExplorerViewModel so the Project tool window can show it with no Explorer page open. A singleton:
 // the tool window and the Explorer page share one tree, one selection and one folder. It follows
 // the open project (IWorkingDirectoryContext.Changed) as well as the saved setting, since the tool
@@ -129,7 +129,7 @@ public partial class ExplorerTreeViewModel : ObservableObject
     public string ResolveFullPath(string relativePath) => Path.GetFullPath(Path.Combine(ProjectFolder, relativePath));
 
     // The open project's folder, even before the tree has loaded: files open as centre tabs from
-    // Quick Open or a review without the tree ever being shown (specs/passenger-style-shell T21).
+    // Quick Open or a review without the tree ever being shown (specs/tool-window-shell T21).
     public string ProjectFolder => !string.IsNullOrWhiteSpace(WorkingDirectoryPath)
         ? WorkingDirectoryPath
         : _workingDirectoryContext?.CurrentPath ?? string.Empty;

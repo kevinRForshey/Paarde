@@ -5,7 +5,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.Tests.Styles;
 
-// specs/passenger-style-shell R8.5: every text and icon colour in Styles/Workbench.axaml meets
+// specs/tool-window-shell R8.5: every text and icon colour in Styles/Workbench.axaml meets
 // WCAG AA on the backgrounds it's drawn on, in both variants: 4.5:1 for text, 3:1 for icons and
 // shapes. Accent tokens aren't listed: they follow FluentAvalonia's own accent/on-accent pairs.
 public class ContrastTests

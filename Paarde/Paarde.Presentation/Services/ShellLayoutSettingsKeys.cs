@@ -1,6 +1,6 @@
 namespace Paarde.Presentation.Services;
 
-// specs/passenger-style-shell R3.3 / R9.4: the workbench layout, shared by both front ends. A side's
+// specs/tool-window-shell R3.3 / R9.4: the workbench layout, shared by both front ends. A side's
 // value is a ToolWindowCatalog id, or "" when the user closed that side (unset means first start).
 public static class ShellLayoutSettingsKeys
 {

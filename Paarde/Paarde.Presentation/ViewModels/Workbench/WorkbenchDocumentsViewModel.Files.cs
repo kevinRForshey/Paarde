@@ -9,7 +9,7 @@ using Paarde.Core.Models;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell T21 (R6.3): open files are centre tabs. OpenFilesViewModel holds the
+// specs/tool-window-shell T21 (R6.3): open files are centre tabs. OpenFilesViewModel holds the
 // files; this keeps one FileDocument per open file, in the order they opened, after the step and
 // tools tabs that were already there. Ctrl+Tab switches between all the tabs by recent use.
 public sealed partial class WorkbenchDocumentsViewModel
@@ -79,14 +79,15 @@ public sealed partial class WorkbenchDocumentsViewModel
     // and it looks up these documents itself, so this is an event rather than a dependency.
     public event Action<string>? ToolWindowRequested;
 
+    // The file's tab, in either group.
     public FileDocument? DocumentFor(OpenFileTabViewModel tab) =>
-        Documents.OfType<FileDocument>().FirstOrDefault(d => ReferenceEquals(d.Tab, tab));
+        Documents.Concat(SplitDocuments).OfType<FileDocument>().FirstOrDefault(d => ReferenceEquals(d.Tab, tab));
 
     private void AttachFiles(OpenFilesViewModel files)
     {
         foreach (var tab in files.OpenTabs)
         {
-            Documents.Add(new FileDocument(tab, files.Tree.ProjectFolder));
+            AddFileDocument(tab);
         }
 
         files.OpenTabs.CollectionChanged += OnOpenTabsChanged;
@@ -94,7 +95,7 @@ public sealed partial class WorkbenchDocumentsViewModel
         {
             if (DocumentFor(tab) is { } document)
             {
-                Selected = document;
+                Activate(document);
             }
         };
     }
@@ -103,7 +104,7 @@ public sealed partial class WorkbenchDocumentsViewModel
     {
         if (e.Action == NotifyCollectionChangedAction.Reset)
         {
-            foreach (var document in Documents.OfType<FileDocument>().ToList())
+            foreach (var document in Documents.Concat(SplitDocuments).OfType<FileDocument>().ToList())
             {
                 RemoveFileDocument(document);
             }
@@ -123,7 +124,7 @@ public sealed partial class WorkbenchDocumentsViewModel
         {
             if (DocumentFor(tab) is null)
             {
-                Documents.Add(new FileDocument(tab, Files!.Tree.ProjectFolder));
+                AddFileDocument(tab);
             }
         }
     }
@@ -131,21 +132,14 @@ public sealed partial class WorkbenchDocumentsViewModel
     // The file is closed already (OpenFilesViewModel asked about unsaved edits); this drops its tab.
     private void RemoveFileDocument(FileDocument document)
     {
-        var index = Documents.IndexOf(document);
-        if (index < 0)
+        if (!TakeOut(document))
         {
             return;
         }
 
-        var wasSelected = ReferenceEquals(Selected, document);
-        Documents.RemoveAt(index);
+        document.PropertyChanged -= OnFileDocumentPropertyChanged;
         document.Detach();
         _recent.Remove(document);
-        if (wasSelected)
-        {
-            Selected = Documents[index - 1];
-        }
-
         DocumentClosed?.Invoke(this, document);
     }
 
@@ -174,11 +168,24 @@ public sealed partial class WorkbenchDocumentsViewModel
         }
     }
 
+    // Brings a tab forward in whichever group it's in.
+    public void Activate(WorkbenchDocument document)
+    {
+        if (SplitDocuments.Contains(document))
+        {
+            SplitSelected = document;
+        }
+        else if (Documents.Contains(document))
+        {
+            Selected = document;
+        }
+    }
+
     // Ctrl+Tab: the first press highlights the tab used before this one.
     public void OpenSwitcher()
     {
         SwitcherItems.Clear();
-        foreach (var document in _recent.Where(Documents.Contains))
+        foreach (var document in _recent.Where(d => Documents.Contains(d) || SplitDocuments.Contains(d)))
         {
             SwitcherItems.Add(document);
         }
@@ -211,9 +218,9 @@ public sealed partial class WorkbenchDocumentsViewModel
         }
 
         IsSwitcherOpen = false;
-        if (SwitcherHighlighted is { } document && Documents.Contains(document))
+        if (SwitcherHighlighted is { } document)
         {
-            Selected = document;
+            Activate(document);
         }
 
         SwitcherHighlighted = null;

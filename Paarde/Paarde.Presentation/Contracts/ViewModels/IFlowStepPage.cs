@@ -32,7 +32,7 @@ public interface IFlowStepPage : INotifyPropertyChanged
     // One short help line under the page header's big sentence; null = none.
     string? FlowHelp => null;
 
-    // specs/passenger-style-shell R5.5: where inside the step the page is, for the step header's
+    // specs/tool-window-shell R5.5: where inside the step the page is, for the step header's
     // "Spec › Tasks" and the status bar's breadcrumb; null = just the step.
     string? FlowLocation => null;
 

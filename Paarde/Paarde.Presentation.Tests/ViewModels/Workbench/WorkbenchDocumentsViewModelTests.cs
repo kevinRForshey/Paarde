@@ -7,7 +7,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.ViewModels.Workbench;
 
-// specs/passenger-style-shell T3 (R6.1, R6.2) and T4's Back/Forward (R1.3.4).
+// specs/tool-window-shell T3 (R6.1, R6.2) and T4's Back/Forward (R1.3.4).
 public class WorkbenchDocumentsViewModelTests
 {
     private readonly FakeNavigationService _navigation = new();

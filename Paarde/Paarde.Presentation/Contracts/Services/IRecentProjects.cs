@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace Paarde.Presentation.Contracts.Services;
 
-// specs/passenger-style-shell R1.3.2: the recent-projects list, shared by the toolbar's project menu
+// specs/tool-window-shell R1.3.2: the recent-projects list, shared by the toolbar's project menu
 // and the Project step so both show the same folders.
 public interface IRecentProjects
 {

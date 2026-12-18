@@ -54,7 +54,7 @@ public class CommandPaletteViewModelTests
         Assert.Equal(10, sut.Results.Count);
     }
 
-    // specs/passenger-style-shell R5.6: Help moved from the removed Tools menu into the palette, and
+    // specs/tool-window-shell R5.6: Help moved from the removed Tools menu into the palette, and
     // running it goes to the Project step, where the How Paarde works card shows.
     [Fact]
     public void Help_IsListed_AndGoesToTheProjectStep()

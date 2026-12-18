@@ -34,7 +34,7 @@ public partial class ThemeResourceTests(FlowRenderSession session)
         return Task.CompletedTask;
     });
 
-    // specs/passenger-style-shell R8.2/R8.3: every workbench token resolves in both themes, and the
+    // specs/tool-window-shell R8.2/R8.3: every workbench token resolves in both themes, and the
     // accent-bound brushes really pick up the accent (a broken {DynamicResource} leaves them clear).
     [Fact]
     public Task EveryWorkbenchToken_ResolvesToAVisibleColour() => session.RunAsync(() =>

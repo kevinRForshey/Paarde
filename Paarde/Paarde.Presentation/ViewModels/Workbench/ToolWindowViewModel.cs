@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell R2.4/R2.5: one strip icon and the window it opens. IsOpen is set by
+// specs/tool-window-shell R2.4/R2.5: one strip icon and the window it opens. IsOpen is set by
 // WorkbenchLayoutViewModel only, which keeps one window open per side (R2.3).
 public sealed partial class ToolWindowViewModel : ObservableObject
 {

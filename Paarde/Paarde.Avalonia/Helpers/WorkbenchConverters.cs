@@ -6,7 +6,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.Helpers;
 
-// specs/passenger-style-shell R1.3.1: MainToolbarViewModel.BadgeColorIndex → one of the eight
+// specs/tool-window-shell R1.3.1: MainToolbarViewModel.BadgeColorIndex → one of the eight
 // ProjectBadgeNBrush tokens (Styles/Workbench.axaml). They're the same in both theme variants, so
 // a plain lookup is enough.
 public sealed class ProjectBadgeBrushConverter : IValueConverter

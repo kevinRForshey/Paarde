@@ -84,7 +84,7 @@ public partial class ShellViewModel : ObservableRecipient
 
     public IFlowCoordinator FlowCoordinator => _flowCoordinator;
 
-    // specs/passenger-style-shell (R9.3): the workbench replaces the NavigationView - toolbar,
+    // specs/tool-window-shell (R9.3): the workbench replaces the NavigationView - toolbar,
     // tool window strips and sides, centre tabs, the Flow tree.
     public MainToolbarViewModel Toolbar { get; }
 

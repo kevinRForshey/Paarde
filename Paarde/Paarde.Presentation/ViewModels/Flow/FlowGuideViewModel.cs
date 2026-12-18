@@ -49,7 +49,7 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     private string whyText = string.Empty;
 
     // "← Back to Spec": shown whenever the visible page isn't a flow step (Explorer, Terminal,
-    // History, Settings), so the flow is always one click away (R8.3). specs/passenger-style-shell
+    // History, Settings), so the flow is always one click away (R8.3). specs/tool-window-shell
     // R5.6: the Avalonia shell no longer shows it (tools pages are tabs beside the pinned step tab);
     // WinUI still does until that spec's T23.
     [ObservableProperty]
@@ -132,7 +132,7 @@ public sealed partial class FlowGuideViewModel : ObservableObject
     private void BackToFlow() => _coordinator.GoTo(BackTarget);
 
     // R8.2: the rail's Tools menu. pageKey is a page's view model type name (ExplorerViewModel, ...).
-    // specs/passenger-style-shell R6.2: with a documents host the page opens as a centre tab, so
+    // specs/tool-window-shell R6.2: with a documents host the page opens as a centre tab, so
     // the step page stays where it was; without one (WinUI until T23) the frame navigates.
     [RelayCommand]
     private void OpenTool(string? pageKey)
@@ -187,7 +187,7 @@ public sealed partial class FlowGuideViewModel : ObservableObject
         HasHelpText = HelpText.Length > 0;
     }
 
-    // specs/passenger-style-shell R5.5: "Spec › Tasks", or just "Build". The stepper already says
+    // specs/tool-window-shell R5.5: "Spec › Tasks", or just "Build". The stepper already says
     // which step of five this is, so the header doesn't repeat "Step 2 of 5".
     public static string StepLabelFor(IFlowStepPage page, bool finished) =>
         finished ? "Finished"

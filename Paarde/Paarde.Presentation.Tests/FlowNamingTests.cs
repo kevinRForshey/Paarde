@@ -100,8 +100,7 @@ public partial class FlowNamingTests
         var root = StaleWordingTests.FindRepoRoot();
         var hits = new List<string>();
 
-        var xaml = StaleWordingTests.Files(root, "Paarde.Avalonia", "*.axaml")
-            .Concat(StaleWordingTests.Files(root, "Paarde.WinUI", "*.xaml"));
+        var xaml = StaleWordingTests.Files(root, "Paarde.Avalonia", "*.axaml");
         foreach (var file in xaml)
         {
             ScanFile(file, line => TextAttribute().Matches(line).Select(m => m.Groups[1].Value), xamlRule, hits, skip: null);

@@ -15,11 +15,14 @@ internal sealed class RunWatchdog : IDisposable
     private readonly CancellationTokenSource _linked;
     private volatile bool _disposed;
 
-    public RunWatchdog(TimeSpan idleLimit, CancellationToken userToken)
+    // timeProvider is for tests: a fake clock makes the idle and cap timers deterministic, where
+    // real timers made RunWatchdogTests flaky on slow CI runners.
+    public RunWatchdog(TimeSpan idleLimit, CancellationToken userToken, TimeProvider? timeProvider = null)
     {
+        timeProvider ??= TimeProvider.System;
         _idleLimit = idleLimit;
-        _idle = new CancellationTokenSource(idleLimit);
-        _cap = new CancellationTokenSource(idleLimit * MaxRunMultiplier);
+        _idle = new CancellationTokenSource(idleLimit, timeProvider);
+        _cap = new CancellationTokenSource(idleLimit * MaxRunMultiplier, timeProvider);
         _linked = CancellationTokenSource.CreateLinkedTokenSource(userToken, _idle.Token, _cap.Token);
     }
 

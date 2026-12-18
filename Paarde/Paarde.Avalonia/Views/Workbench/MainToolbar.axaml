@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell R1, R5.1: the main toolbar, which is also the window's title bar.
+<!-- specs/tool-window-shell R1, R5.1: the main toolbar, which is also the window's title bar.
      Empty parts of the band drag the window and double-clicking them maximizes it (code-behind).
      Left: project badge and menu, branch, Back/Forward. Centre: the flow stepper. Right: search,
      settings and the run group. MainToolbarViewModel.Density decides what gives way (R1.6). -->

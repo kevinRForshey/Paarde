@@ -34,11 +34,22 @@ public class SpecStepViewModelTests : IDisposable
     private readonly FakeDialogService _dialog = new();
     private readonly string _root = Directory.CreateTempSubdirectory("PaardeSpecStep_").FullName;
 
+    // A refresh the test started can still be reading a spec file when the test ends; Windows
+    // won't delete an open file, so a leftover temp folder is fine rather than a failed test.
     public void Dispose()
     {
-        if (Directory.Exists(_root))
+        try
         {
-            Directory.Delete(_root, recursive: true);
+            if (Directory.Exists(_root))
+            {
+                Directory.Delete(_root, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
@@ -52,8 +63,10 @@ public class SpecStepViewModelTests : IDisposable
 
     private sealed record Harness(SpecStepViewModel Sut, FlowCoordinator Coordinator, SpecTodoViewModel Spec, PromptViewModel Prompt, BuildStepViewModel Build);
 
-    private async Task<Harness> CreateAsync(bool workingDirectory = true, SpecApprovalChecks? approvalChecks = null, bool withQuickRun = false, FakeAgentGate? gate = null, FakeReviewPolicyProvider? quickRunReview = null)
+    private async Task<Harness> CreateAsync(bool workingDirectory = true, SpecApprovalChecks? approvalChecks = null, bool withQuickRun = false, FakeAgentGate? gate = null, FakeReviewPolicyProvider? quickRunReview = null, bool opensLastSpec = true)
     {
+        // The app's own setting (no spec opens by itself) unless a test asks for the old behaviour.
+        var options = opensLastSpec ? null : Microsoft.Extensions.Options.Options.Create(new LocalSettingsOptions());
         SpecStepViewModel.SuggestDelay = TimeSpan.Zero;
         if (workingDirectory)
         {
@@ -62,14 +75,14 @@ public class SpecStepViewModelTests : IDisposable
 
         var prompt = new PromptViewModel(_llm, _settings, new FakeFolderPickerService(), new FakeFilePickerService(), _results, new PromptTemplateProvider(), new FakeRunSessionStore(), new FakeCodebaseIndexService(), _workingDirectory, new FakeUiDispatcher());
         var tutorial = new TutorialViewModel(_results, new FakeApplyOrchestrationService(), new FakeApplyHistoryLog(), _dialog, _llm, new PromptTemplateProvider(), new FakeFileSavePickerService(), _settings, new FakeBuildTestRunner(), new FakeFileChangeApplyService());
-        var spec = new SpecTodoViewModel(new FakeSpecFileService(), () => new FakeSpecFileWatcher(), _settings, _workingDirectory, new FakeFilePickerService(), new FakeFolderPickerService(), _dialog, _navigation, new FakeUiDispatcher());
+        var spec = new SpecTodoViewModel(new FakeSpecFileService(), () => new FakeSpecFileWatcher(), _settings, _workingDirectory, new FakeFilePickerService(), new FakeFolderPickerService(), _dialog, _navigation, new FakeUiDispatcher(), options: options);
         var coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
         _navigator = new SpecStepNavigator(coordinator);
         var build = new BuildStepViewModel(coordinator, prompt, tutorial, spec, _results, specNavigator: _navigator);
         var quickRun = withQuickRun
             ? new QuickRunViewModel(coordinator, new PromptQuickRunAgent(prompt, _results), new FakeApplyOrchestrationService(), new FakeBuildTestRunner(), new FakeGitService(), _settings, quickRunReview)
             : null;
-        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks, quickRun: quickRun, navigator: _navigator, agentGate: gate);
+        var sut = new SpecStepViewModel(coordinator, spec, prompt, _results, build, _dialog, new FakeUiDispatcher(), () => new FakeSpecFolderWatcher(), _settings, approvalChecks, quickRun: quickRun, navigator: _navigator, agentGate: gate, options: options);
         if (workingDirectory)
         {
             _workingDirectory.SetCurrent(_root);
@@ -558,6 +571,33 @@ public class SpecStepViewModelTests : IDisposable
 
         Assert.Equal("other", again.Sut.SelectedSpec?.Name);
         Assert.Equal(other, again.Spec.OpenSpecPath);
+    }
+
+    // Opening a project opens no spec: the step asks the user to choose one, and the task editor
+    // has none open behind it, not even the one used last in that project.
+    [Fact]
+    public async Task OpeningAProject_OpensNoSpec_UntilTheUserChoosesOne()
+    {
+        WriteSpec();
+        WriteSpec("other", "# Other\n\n- [ ] One\n");
+        var first = await CreateAsync();
+        await first.Sut.RefreshAsync();
+        first.Sut.SelectedSpec = first.Sut.Specs.Single(s => s.Name == "other");
+        await Task.Delay(50);
+
+        var h = await CreateAsync(opensLastSpec: false);
+        await h.Sut.RefreshAsync();
+
+        Assert.Null(h.Sut.Workspace);
+        Assert.Null(h.Sut.SelectedSpec);
+        Assert.Null(h.Spec.OpenSpecPath);
+        Assert.Equal("Choose what to build.", h.Sut.FlowInstruction);
+
+        h.Sut.SelectedSpec = h.Sut.Specs.Single(s => s.Name == "demo");
+        await WaitUntilAsync(() => h.Sut.Workspace is not null);
+
+        Assert.Equal("demo", h.Sut.Workspace!.Spec.Name);
+        Assert.NotNull(h.Spec.OpenSpecPath);
     }
 
     [Fact]

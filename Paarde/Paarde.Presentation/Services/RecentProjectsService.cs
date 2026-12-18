@@ -5,7 +5,7 @@ using Paarde.Presentation.ViewModels;
 
 namespace Paarde.Presentation.Services;
 
-// Moved out of MainViewModel (specs/passenger-style-shell T4) so the toolbar can share it.
+// Moved out of MainViewModel (specs/tool-window-shell T4) so the toolbar can share it.
 public sealed class RecentProjectsService : IRecentProjects
 {
     public const int MaxRecentProjects = 6;

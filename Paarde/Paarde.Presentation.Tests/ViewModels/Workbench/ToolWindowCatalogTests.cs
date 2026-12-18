@@ -2,7 +2,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.ViewModels.Workbench;
 
-// specs/passenger-style-shell T1 (R2.2, R5.8, R9.1).
+// specs/tool-window-shell T1 (R2.2, R5.8, R9.1).
 public class ToolWindowCatalogTests
 {
     [Fact]

@@ -12,8 +12,31 @@ public class LocalSettingsServiceTests
 
     private readonly FakeFileService _files = new();
 
-    private LocalSettingsService Create() =>
-        new(_files, Options.Create(new LocalSettingsOptions { ApplicationDataFolder = Folder, LocalSettingsFile = "settings.json" }));
+    private LocalSettingsService Create(bool reopenLastProject = false) =>
+        new(_files, Options.Create(new LocalSettingsOptions { ApplicationDataFolder = Folder, LocalSettingsFile = "settings.json", ReopenLastProject = reopenLastProject }));
+
+    // The app starts with no project (and so no spec) open.
+    [Fact]
+    public async Task ANewSession_StartsWithNoProject_ButKeepsOtherSettings()
+    {
+        var previous = Create();
+        await previous.SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, "/work/project");
+        await previous.SaveSettingAsync("Keep", "yes");
+        Assert.Equal("/work/project", await previous.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory));
+
+        var next = Create();
+
+        Assert.Null(await next.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory));
+        Assert.Equal("yes", await next.ReadSettingAsync<string>("Keep"));
+    }
+
+    [Fact]
+    public async Task ReopenLastProject_KeepsTheSavedProject()
+    {
+        await Create().SaveSettingAsync(WorkingDirectorySettingsKeys.WorkingDirectory, "/work/project");
+
+        Assert.Equal("/work/project", await Create(reopenLastProject: true).ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory));
+    }
 
     [Fact]
     public async Task RemoveSettingAsync_DeletesTheKeyFromTheFile()

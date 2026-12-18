@@ -1,47 +1,112 @@
-<!-- specs/passenger-style-shell R6: the centre - a tab row (the pinned step tab first, then tool
+<!-- specs/tool-window-shell R6: the centre - a tab row (the pinned step tab first, then tool
      pages such as Settings or History, and open files) over the selected tab's content. Every open tab's view stays
-     alive so switching tabs keeps scroll positions and unsaved edits (code-behind). -->
+     alive so switching tabs keeps scroll positions and unsaved edits (code-behind).
+     T21 follow-up: a file tab can be pinned (it moves first, and shows a pin in place of its close
+     button) or split into a second group on the right, which shows only while it has a tab. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
              xmlns:icons="using:Paarde.Presentation.Icons"
              x:Class="Paarde.Avalonia.Views.Workbench.DocumentHost"
              x:DataType="wb:WorkbenchDocumentsViewModel">
-    <DockPanel Background="{DynamicResource CentreBackgroundBrush}">
-        <Border DockPanel.Dock="Top"
-                Background="{DynamicResource ChromeBackgroundBrush}"
-                BorderBrush="{DynamicResource SeparatorBrush}"
-                BorderThickness="0,0,0,1">
-            <ListBox Name="TabsList"
-                     ItemsSource="{Binding Documents}"
-                     SelectedItem="{Binding Selected}"
-                     ItemContainerTheme="{StaticResource WorkbenchTabItem}"
-                     Background="Transparent"
-                     AutomationProperties.Name="Open tabs">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="wb:WorkbenchDocument">
-                        <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding Title}">
-                            <TextBlock Classes="glyph small" Text="{Binding Glyph}" />
-                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
-                            <TextBlock Text="●" FontSize="9" VerticalAlignment="Center" IsVisible="{Binding IsDirty}"
-                                       ToolTip.Tip="Unsaved changes" />
-                            <Button Classes="chrome-icon tab-close"
-                                    IsVisible="{Binding CanClose}"
-                                    Click="OnCloseTabClick"
-                                    ToolTip.Tip="Close"
-                                    AutomationProperties.Name="{Binding Title, StringFormat='Close {0}'}">
-                                <TextBlock Classes="glyph" FontSize="14" Text="{x:Static icons:NavIcons.Close}" />
-                            </Button>
-                        </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-        </Border>
-        <Panel Name="ContentPanel" />
-    </DockPanel>
+    <UserControl.DataTemplates>
+        <!-- A file's tab: its menu pins, splits, moves back and closes it. -->
+        <DataTemplate x:DataType="wb:FileDocument">
+            <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent"
+                        AutomationProperties.Name="{Binding Title}">
+                <StackPanel.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="{Binding Tab.PinMenuItemLabel}" Command="{Binding Tab.TogglePinCommand}" />
+                        <MenuItem Header="Split right" Command="{Binding Tab.RequestSplitRightCommand}"
+                                  IsVisible="{Binding !IsInSplit}" />
+                        <MenuItem Header="Move to left group" Command="{Binding Tab.RequestMoveLeftCommand}"
+                                  IsVisible="{Binding IsInSplit}" />
+                        <Separator />
+                        <MenuItem Header="Close" Click="OnCloseTabClick" />
+                    </ContextMenu>
+                </StackPanel.ContextMenu>
+                <TextBlock Classes="glyph small" Text="{Binding Glyph}" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                <TextBlock Text="●" FontSize="9" VerticalAlignment="Center" IsVisible="{Binding IsDirty}"
+                           ToolTip.Tip="Unsaved changes" />
+                <Button Classes="chrome-icon tab-close" Name="UnpinButton"
+                        IsVisible="{Binding IsPinned}"
+                        Command="{Binding Tab.TogglePinCommand}"
+                        ToolTip.Tip="Unpin"
+                        AutomationProperties.Name="{Binding Title, StringFormat='Unpin {0}'}">
+                    <TextBlock Classes="glyph" FontSize="14" Text="{x:Static icons:NavIcons.Pin}" />
+                </Button>
+                <Button Classes="chrome-icon tab-close"
+                        IsVisible="{Binding !IsPinned}"
+                        Click="OnCloseTabClick"
+                        ToolTip.Tip="Close"
+                        AutomationProperties.Name="{Binding Title, StringFormat='Close {0}'}">
+                    <TextBlock Classes="glyph" FontSize="14" Text="{x:Static icons:NavIcons.Close}" />
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:DataType="wb:WorkbenchDocument">
+            <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding Title}">
+                <TextBlock Classes="glyph small" Text="{Binding Glyph}" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                <TextBlock Text="●" FontSize="9" VerticalAlignment="Center" IsVisible="{Binding IsDirty}"
+                           ToolTip.Tip="Unsaved changes" />
+                <Button Classes="chrome-icon tab-close"
+                        IsVisible="{Binding CanClose}"
+                        Click="OnCloseTabClick"
+                        ToolTip.Tip="Close"
+                        AutomationProperties.Name="{Binding Title, StringFormat='Close {0}'}">
+                    <TextBlock Classes="glyph" FontSize="14" Text="{x:Static icons:NavIcons.Close}" />
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <!-- The right column's width is set in code-behind: 0 until a tab is split right. -->
+    <Grid Name="GroupsGrid" ColumnDefinitions="*,Auto,0" Background="{DynamicResource CentreBackgroundBrush}">
+        <DockPanel Grid.Column="0">
+            <Border DockPanel.Dock="Top"
+                    Background="{DynamicResource ChromeBackgroundBrush}"
+                    BorderBrush="{DynamicResource SeparatorBrush}"
+                    BorderThickness="0,0,0,1">
+                <ListBox Name="TabsList"
+                         ItemsSource="{Binding Documents}"
+                         SelectedItem="{Binding Selected}"
+                         ItemContainerTheme="{StaticResource WorkbenchTabItem}"
+                         Background="Transparent"
+                         AutomationProperties.Name="Open tabs">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+            </Border>
+            <Panel Name="ContentPanel" />
+        </DockPanel>
+
+        <GridSplitter Grid.Column="1" Name="GroupsSplitter" Width="4" IsVisible="{Binding HasSplit}"
+                      Background="{DynamicResource SeparatorBrush}" ResizeDirection="Columns" />
+
+        <DockPanel Grid.Column="2" Name="SplitGroup" IsVisible="{Binding HasSplit}">
+            <Border DockPanel.Dock="Top"
+                    Background="{DynamicResource ChromeBackgroundBrush}"
+                    BorderBrush="{DynamicResource SeparatorBrush}"
+                    BorderThickness="0,0,0,1">
+                <ListBox Name="SplitTabsList"
+                         ItemsSource="{Binding SplitDocuments}"
+                         SelectedItem="{Binding SplitSelected}"
+                         ItemContainerTheme="{StaticResource WorkbenchTabItem}"
+                         Background="Transparent"
+                         AutomationProperties.Name="Split tabs">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+            </Border>
+            <Panel Name="SplitContentPanel" />
+        </DockPanel>
+    </Grid>
 </UserControl>

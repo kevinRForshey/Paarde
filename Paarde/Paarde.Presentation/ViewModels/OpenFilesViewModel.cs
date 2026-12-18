@@ -15,7 +15,7 @@ using Paarde.Presentation.Strings;
 
 namespace Paarde.Presentation.ViewModels;
 
-// specs/passenger-style-shell T21 (R6.3): the files open in the editor, taken out of
+// specs/tool-window-shell T21 (R6.3): the files open in the editor, taken out of
 // ExplorerViewModel so they can be centre tabs (WorkbenchDocumentsViewModel shows each one as a
 // FileDocument) whether or not the Explorer page is open. A singleton: the Project tool window,
 // Quick Open, review links and Go to Definition all open files here, and there's one place a file
@@ -45,7 +45,8 @@ public partial class OpenFilesViewModel : ObservableObject
         IUiDispatcher uiDispatcher,
         ExplorerTreeViewModel tree,
         TutorialViewModel? review = null,
-        ILogger<OpenFilesViewModel>? logger = null)
+        ILogger<OpenFilesViewModel>? logger = null,
+        IPromptResultStore? results = null)
     {
         _llmRunner = llmRunner;
         _fileChangeApplyService = fileChangeApplyService;
@@ -56,9 +57,20 @@ public partial class OpenFilesViewModel : ObservableObject
         Tree = tree;
 
         // R6.3: a review's "View in diff" or "Show lines" opens the file, wherever the review is.
+        // T22 follow-ups: the review shows the selected file's proposed change, and its file list
+        // opens the file it picks. Both were the Explorer page's, so they only worked while it was
+        // open; the centre tabs are always there.
         if (review is not null)
         {
             review.FileLinkRequested += OnReviewLinkRequested;
+            review.FileFocusRequested += OnReviewFileFocusRequested;
+            review.AttachOpenFiles(this);
+        }
+
+        // T22 follow-up: a run's files open as tabs with their proposed changes, whatever page is open.
+        if (results is not null)
+        {
+            results.Files.CollectionChanged += OnResultFilesChanged;
         }
 
         _languageServerSessionManager.DiagnosticsPublished += OnDiagnosticsPublished;
@@ -72,8 +84,7 @@ public partial class OpenFilesViewModel : ObservableObject
     // Every open file, each with its own content, unsaved edits, outline and diagnostics.
     public ObservableCollection<OpenFileTabViewModel> OpenTabs { get; } = new();
 
-    // The file the user is on. The review follows it while the Explorer page is open
-    // (TutorialViewModel.AttachExplorer).
+    // The file the user is on. The review follows it (TutorialViewModel.AttachOpenFiles).
     [ObservableProperty]
     private OpenFileTabViewModel? selectedTab;
 
@@ -108,7 +119,8 @@ public partial class OpenFilesViewModel : ObservableObject
     // Opens a file (or selects it if it's open) and, unless show is false, brings its tab forward.
     // An open tab keeps the proposed change it already has rather than letting a later open
     // replace it.
-    public OpenFileTabViewModel Open(string filePath, ProposedFileChangeViewModel? pendingChange = null, bool show = true)
+    // select false opens it in the background: the selected tab (which the review follows) stays.
+    public OpenFileTabViewModel Open(string filePath, ProposedFileChangeViewModel? pendingChange = null, bool show = true, bool select = true)
     {
         var tab = OpenTabs.FirstOrDefault(t => string.Equals(t.FilePath, filePath, StringComparison.Ordinal));
         if (tab is not null)
@@ -126,13 +138,18 @@ public partial class OpenFilesViewModel : ObservableObject
             var created = tab;
             created.PinToggled += () => OnTabPinToggled(created);
             created.SplitRightRequested += () => OnTabSplitRightRequested(created);
+            created.MoveLeftRequested += () => OnTabMoveLeftRequested(created);
 
             OpenTabs.Add(created);
             PrimaryGroupTabs.Add(created);
             _ = NotifyOpenedAsync(filePath, content);
         }
 
-        SelectedTab = tab;
+        if (select || show)
+        {
+            SelectedTab = tab;
+        }
+
         if (show)
         {
             ShowRequested?.Invoke(tab);
@@ -270,6 +287,45 @@ public partial class OpenFilesViewModel : ObservableObject
         PrimaryGroupTabs.Remove(tab);
         tab.TabGroup = 1;
         SecondaryGroupTabs.Add(tab);
+    }
+
+    // Back from the split into the first group, after its pinned tabs if it's pinned.
+    private void OnTabMoveLeftRequested(OpenFileTabViewModel tab)
+    {
+        if (tab.TabGroup == 0)
+        {
+            return;
+        }
+
+        SecondaryGroupTabs.Remove(tab);
+        tab.TabGroup = 0;
+        PrimaryGroupTabs.Insert(tab.IsPinned ? PrimaryGroupTabs.Count(t => t.IsPinned) : PrimaryGroupTabs.Count, tab);
+    }
+
+    // A run's new files open in the background with their proposed changes, so the page the user
+    // is on stays in front and the review keeps the file they picked.
+    private void OnResultFilesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems is null)
+        {
+            return;
+        }
+
+        foreach (ProposedFileChangeViewModel change in e.NewItems)
+        {
+            Open(ResolveFullPath(change.FilePath), change, show: false, select: false);
+        }
+    }
+
+    // The review's file list picks a file: its tab is selected (not brought forward, since the user
+    // is on the review), scrolled to the hunk when there is one.
+    private void OnReviewFileFocusRequested(ProposedFileChangeViewModel change, DiffHunk? hunk)
+    {
+        var tab = Open(ResolveFullPath(change.FilePath), change, show: false);
+        if (hunk is not null)
+        {
+            tab.RequestScrollTo(hunk);
+        }
     }
 
     // Ctrl+Tab: the first press highlights the previous file, as in every mainstream editor.

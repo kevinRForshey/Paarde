@@ -35,7 +35,7 @@ public class WorkbenchDockViewModelTests
         new(_runPanelViewModel, _terminalViewModel, _diagnosticsAggregator,
             new WorkbenchLayoutViewModel(_localSettingsService, _layoutDispatcher, _ => new object()));
 
-    // specs/passenger-style-shell R4.4: the layout owns persistence now, debounced by a timer.
+    // specs/tool-window-shell R4.4: the layout owns persistence now, debounced by a timer.
     private void FlushLayoutSave()
     {
         foreach (var timer in _layoutDispatcher.CreatedTimers.Where(t => t.IsRunning).ToList())

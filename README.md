@@ -15,11 +15,7 @@ tutorial you review, edit and selectively apply before anything touches disk.
 It's built for learning *with* an LLM, not just accepting its output blindly. Specs are plain
 Markdown in your repository, so they outlive the chat and get committed with the code.
 
-Two front ends share the same view models and services:
-
-- **Paarde.Avalonia**: the full app, on Windows, Linux and macOS.
-- **Paarde.WinUI** (preview): a native Windows (WinUI 3) app with a Monaco code editor. It
-  doesn't have all of the spec-driven workflow yet, so use the Avalonia build for that.
+Paarde is an [Avalonia](https://avaloniaui.net/) app that runs on Windows, Linux and macOS.
 
 ## Quick start
 
@@ -29,13 +25,8 @@ logged in. The code lives in the [`Paarde/`](Paarde) folder:
 ```bash
 cd Paarde
 
-# Any platform
 dotnet build Paarde.slnx
 dotnet run --project Paarde.Avalonia
-
-# Windows only: the solution that also builds the WinUI app (preview)
-dotnet build Paarde.Windows.slnx
-dotnet run --project Paarde.WinUI
 ```
 
 ## More

@@ -1,6 +1,6 @@
 namespace Paarde.Presentation.ViewModels.Workbench;
 
-// specs/passenger-style-shell R2: which edge of the window a tool window docks to.
+// specs/tool-window-shell R2: which edge of the window a tool window docks to.
 public enum ToolWindowSide
 {
     Left,

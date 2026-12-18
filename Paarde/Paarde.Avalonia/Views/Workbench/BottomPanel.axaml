@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell R4: the bottom panel - Build, Run, Problems and Terminal as tabs in
+<!-- specs/tool-window-shell R4: the bottom panel - Build, Run, Problems and Terminal as tabs in
      one tool window header, under the centre. It replaces the old Output expander; the PTY,
      focus and problems wiring moved here from ShellView unchanged (code-behind). -->
 <UserControl xmlns="https://github.com/avaloniaui"

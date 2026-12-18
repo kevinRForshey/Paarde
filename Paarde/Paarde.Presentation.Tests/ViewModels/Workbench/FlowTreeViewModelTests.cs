@@ -6,7 +6,7 @@ using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.ViewModels.Workbench;
 
-// specs/passenger-style-shell T5 (R5.1, R5.2).
+// specs/tool-window-shell T5 (R5.1, R5.2).
 public class FlowTreeViewModelTests
 {
     private readonly FakeWorkingDirectoryContext _workingDirectory = new();

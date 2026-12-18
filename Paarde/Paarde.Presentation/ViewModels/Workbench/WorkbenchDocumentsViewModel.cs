@@ -12,7 +12,7 @@ namespace Paarde.Presentation.ViewModels.Workbench;
 
 public sealed record ToolPageOpenedEventArgs(ToolPageDocument Document, object? Parameter);
 
-// specs/passenger-style-shell R6.1/R6.2: the centre tab strip. Documents[0] is always the step tab;
+// specs/tool-window-shell R6.1/R6.2: the centre tab strip. Documents[0] is always the step tab;
 // tools pages open once each (opening one again selects it), and closing a tab selects its left
 // neighbour. Views are kept alive by the front end, so switching tabs loses nothing (R3.5, AC-2).
 public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWorkbenchDocuments

@@ -6,7 +6,7 @@ using Paarde.Presentation.ViewModels;
 
 namespace Paarde.Presentation.Tests.ViewModels;
 
-// specs/passenger-style-shell T20: the file tree the Project tool window and the Explorer page share.
+// specs/tool-window-shell T20: the file tree the Project tool window and the Explorer page share.
 public class ExplorerTreeViewModelTests : IDisposable
 {
     private readonly FakeLocalSettingsService _settings = new();
@@ -154,22 +154,28 @@ public class ExplorerTreeViewModelTests : IDisposable
         Assert.Single(explorer.OpenTabs);
     }
 
-    // The Explorer page is a tab that closes (T20). Once closed it opens no tabs for new results and
-    // no longer picks the review's file.
+    // The Explorer page is a tab that closes (T20). The open files outlive it (T22 follow-ups): a
+    // new result's files still open as tabs, and the review still follows the selected one.
     [Fact]
-    public void AClosedExplorerPage_LetsGoOfTheReviewAndTheResults()
+    public void AClosedExplorerPage_LeavesTheOpenFilesFollowingTheResults()
     {
         var tree = CreateSut();
         _workingDirectory.SetCurrent(_folder);
         var explorer = CreateExplorer(tree);
         var review = explorer.AssistantPanel.Review;
         _promptResultStore.SetResult("first", [new ProposedFileChangeViewModel("README.md", "# todo", "# todo-cli")], _folder);
-        Assert.Same(_promptResultStore.Files[0], review.Selected);
 
         explorer.OnNavigatedFrom();
         _promptResultStore.SetResult("second", [new ProposedFileChangeViewModel("src/Program.cs", "// todo", "// done")], _folder);
 
-        Assert.Single(explorer.OpenTabs);
+        Assert.Equal(2, explorer.Files.OpenTabs.Count);
+        Assert.Null(review.Selected);
+
+        explorer.Files.SelectedTab = explorer.Files.OpenTabs[1];
+        Assert.Same(_promptResultStore.Files[0], review.Selected);
+
+        // The first run's tab is kept, but its change isn't part of this result.
+        explorer.Files.SelectedTab = explorer.Files.OpenTabs[0];
         Assert.Null(review.Selected);
     }
 }

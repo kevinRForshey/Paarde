@@ -68,7 +68,7 @@ public partial class MainViewModel : ObservableRecipient, INavigationAware, IFlo
     [ObservableProperty]
     private bool flowPrimaryPulse;
 
-    // Shared with the toolbar's project menu (specs/passenger-style-shell R1.3.2).
+    // Shared with the toolbar's project menu (specs/tool-window-shell R1.3.2).
     public ObservableCollection<string> RecentProjects => _recentProjects.Items;
 
     // specs/ease-of-use R1: the Ready to go card, shown once a project is open.

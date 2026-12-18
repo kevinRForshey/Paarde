@@ -169,7 +169,7 @@ public class StatusBarViewModelTests
         Assert.Null(sut.CaretPositionText);
     }
 
-    // specs/passenger-style-shell T6 (R7.2–R7.5).
+    // specs/tool-window-shell T6 (R7.2–R7.5).
     private StatusBarViewModel CreateWorkbenchSut(FakeUiDispatcher dispatcher, Paarde.Presentation.Contracts.Services.IFlowCoordinator? coordinator = null, FakeDiagnosticsAggregator? diagnostics = null) =>
         new(_workingDirectoryContext, _gitStatusService, _languageServerSessionManager, _runPanelViewModel, _activeEditorContext, _localSettingsService, dispatcher,
             coordinator: coordinator, diagnostics: diagnostics);

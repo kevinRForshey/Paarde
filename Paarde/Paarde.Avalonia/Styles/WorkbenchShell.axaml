@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell §7: the workbench shell's control styles - toolbar buttons, strip
+<!-- specs/tool-window-shell §7: the workbench shell's control styles - toolbar buttons, strip
      pills, tool window frames, centre and bottom tabs, tree rows and the status bar. Colours and
      sizes come from Styles/Workbench.axaml's tokens only (R8.2). -->
 <Styles xmlns="https://github.com/avaloniaui"

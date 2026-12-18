@@ -1,4 +1,4 @@
-<!-- specs/passenger-style-shell R5.3-R5.5: the step tab - where-am-I line ("Spec › Tasks"), the
+<!-- specs/tool-window-shell R5.3-R5.5: the step tab - where-am-I line ("Spec › Tasks"), the
      headline, one help line with "Why this step?", the step's page in the navigation frame, and
      the action bar with Back and the primary action at the bottom. -->
 <UserControl xmlns="https://github.com/avaloniaui"

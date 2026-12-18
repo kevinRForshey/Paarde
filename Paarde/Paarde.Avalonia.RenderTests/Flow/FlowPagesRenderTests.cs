@@ -78,9 +78,22 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         card.DataContext = appReadiness;
 
         var spec = App.GetService<SpecStepViewModel>();
-        await Checkpoint("Spec step, requirements", () => coordinator.GoTo(FlowStep.Spec), () =>
+        // Opening a project opens no spec by itself: the step asks the user to choose one.
+        await Checkpoint("Spec step, no spec chosen", () => coordinator.GoTo(FlowStep.Spec), () =>
         {
             Expect<SpecStepView>("the Spec page");
+            Expect(spec.Workspace is null, "no spec open");
+            Expect(spec.FlowInstruction == "Choose what to build.", $"'Choose what to build.', got '{spec.FlowInstruction}'");
+        });
+
+        spec.SelectedSpec = spec.Specs.First(s => s.Name == "todo");
+        for (var i = 0; i < 100 && spec.Workspace is null; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        await Checkpoint("Spec step, requirements", () => { }, () =>
+        {
             Expect(spec.Workspace is not null, "the todo spec loaded");
             Expect(coordinator.SpecProgress == "Requirements · 1/3", $"rail text 'Requirements · 1/3', got '{coordinator.SpecProgress}'");
         });
@@ -283,7 +296,7 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         });
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));
 
-        // specs/passenger-style-shell R5.2: the Flow tool window lists the five steps.
+        // specs/tool-window-shell R5.2: the Flow tool window lists the five steps.
         await Checkpoint("Flow tool window", () => App.GetService<WorkbenchLayoutViewModel>().Open(ToolWindowCatalog.Flow), () =>
         {
             var flow = shell.GetVisualDescendants().OfType<FlowToolWindow>().FirstOrDefault();
@@ -329,7 +342,7 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
             Expect(view.FindDescendant<StackPanel>("ThemeSection") is { IsVisible: true }, "every section back");
         });
 
-        // specs/passenger-style-shell T17: the whole shell, every step, both themes, every width.
+        // specs/tool-window-shell T17: the whole shell, every step, both themes, every width.
         // Last in the walk, because it leaves the window resized.
         await SweepWorkbenchAsync();
 

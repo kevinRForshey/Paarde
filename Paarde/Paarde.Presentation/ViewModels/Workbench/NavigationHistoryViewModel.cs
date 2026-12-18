@@ -14,7 +14,7 @@ public enum NavLocationKind
 // A place Back/Forward can return to: a flow step on the step tab, or another centre tab by id.
 public sealed record NavLocation(NavLocationKind Kind, string Key);
 
-// specs/passenger-style-shell R1.3.4: the toolbar's Back/Forward. Records a location whenever the
+// specs/tool-window-shell R1.3.4: the toolbar's Back/Forward. Records a location whenever the
 // step or the selected tab changes (not when the change came from Back/Forward, and not repeats),
 // keeps at most 50, and skips places that can't be reached any more (a closed tab, a blocked step).
 // Going back to a step uses IFlowCoordinator.GoTo, so the flow's gates still apply.

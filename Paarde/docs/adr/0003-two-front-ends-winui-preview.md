@@ -1,6 +1,7 @@
 # 3. Two front ends; WinUI 3 ships as a preview
 
-**Status:** Accepted, 2026-12-08. Builds on [ADR 2](0002-ui-free-presentation.md).
+**Status:** Superseded by [ADR 8](0008-retire-winui-front-end.md), 2026-12-17. Was accepted
+2026-12-08; builds on [ADR 2](0002-ui-free-presentation.md).
 
 ## Context
 
