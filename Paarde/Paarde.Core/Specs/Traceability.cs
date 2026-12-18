@@ -12,10 +12,22 @@ public sealed partial class RequirementIndex
 
     private readonly Dictionary<string, string> _texts;
 
-    private RequirementIndex(IReadOnlyList<string> ids, Dictionary<string, string>? texts = null)
+    private readonly Dictionary<string, int> _lines;
+
+    private RequirementIndex(
+        IReadOnlyList<string> ids,
+        Dictionary<string, string>? texts = null,
+        IReadOnlyList<RequirementDefinition>? definitions = null)
     {
         Ids = ids;
         _texts = texts ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Definitions = definitions ?? [];
+        _lines = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in Definitions)
+        {
+            _lines.TryAdd(definition.Id, definition.Line);
+        }
+
         _defined = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
         _known = new HashSet<string>(ids.SelectMany(SelfAndAncestors), StringComparer.OrdinalIgnoreCase);
         Leaves = ids
@@ -32,7 +44,14 @@ public sealed partial class RequirementIndex
     // AC- and NFR- items are excluded because no single task implements them.
     public IReadOnlyList<string> Leaves { get; }
 
+    // specs/spec-closed-loop R1.2, R1.3.1: every definition in document order, duplicates included,
+    // with its 1-based line, so the quality check can point at the line and find a second "R2".
+    public IReadOnlyList<RequirementDefinition> Definitions { get; }
+
     public bool IsDefined(string id) => _defined.Contains(id);
+
+    // The 1-based line of the ID's first definition; 0 when it isn't defined.
+    public int LineOf(string id) => _lines.TryGetValue(id, out var line) ? line : 0;
 
     // specs/enforced-code-review R3.11: the text on the line that defines an ID, without its
     // Markdown ("**R2.3** The checkbox lives..." → "The checkbox lives..."). Empty when the line is
@@ -48,11 +67,14 @@ public sealed partial class RequirementIndex
     {
         var ids = new List<string>();
         var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var definitions = new List<RequirementDefinition>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? fence = null;
+        var lineNumber = 0;
 
         foreach (var raw in requirementsMarkdown.Split('\n'))
         {
+            lineNumber++;
             var line = raw.TrimEnd('\r');
             var fenceMatch = FencePattern().Match(line);
             if (fenceMatch.Success)
@@ -76,15 +98,22 @@ public sealed partial class RequirementIndex
             }
 
             var match = DefinitionPattern().Match(line);
-            if (match.Success && seen.Add(Normalize(match.Groups["id"].Value)))
+            if (!match.Success)
             {
-                var id = Normalize(match.Groups["id"].Value);
+                continue;
+            }
+
+            var id = Normalize(match.Groups["id"].Value);
+            var text = CleanText(line[(match.Index + match.Length)..]);
+            definitions.Add(new RequirementDefinition(id, lineNumber, text));
+            if (seen.Add(id))
+            {
                 ids.Add(id);
-                texts[id] = CleanText(line[(match.Index + match.Length)..]);
+                texts[id] = text;
             }
         }
 
-        return new RequirementIndex(ids, texts);
+        return new RequirementIndex(ids, texts, definitions);
     }
 
     private static string CleanText(string rest)
@@ -126,6 +155,9 @@ public sealed partial class RequirementIndex
     [GeneratedRegex(@"^(?:\s{0,3}#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*(?=\*\*))(?:\*\*|_)?(?<id>" + IdPattern + @")(?!\w|\.\d)")]
     private static partial Regex DefinitionPattern();
 }
+
+// specs/spec-closed-loop T1: one place an ID is defined. Line is 1-based.
+public sealed record RequirementDefinition(string Id, int Line, string Text);
 
 // specs/sdd-workflow R5.2, R5.4: which requirements the tasks cover, which they don't, and any
 // references to requirements that don't exist.

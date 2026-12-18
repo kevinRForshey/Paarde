@@ -48,6 +48,39 @@ public class TraceabilityTests
         Assert.False(index.IsDefined("R7"));
     }
 
+    // specs/spec-closed-loop T1.
+    [Fact]
+    public void IndexRecordsOneBasedDefinitionLines()
+    {
+        var index = RequirementIndex.Parse(Requirements);
+
+        Assert.Equal(5, index.LineOf("R1"));
+        Assert.Equal(7, index.LineOf("R1.1"));
+        Assert.Equal(8, index.LineOf("r1.2"));
+        Assert.Equal(0, index.LineOf("R7"));
+        Assert.Equal(0, index.LineOf("R9"));
+    }
+
+    // specs/spec-closed-loop T1: duplicates stay out of Ids but are kept in Definitions.
+    [Fact]
+    public void DefinitionsKeepDuplicatesInOrder()
+    {
+        var index = RequirementIndex.Parse("""
+            ### R2 — First
+
+            - **R2.1** One.
+
+            ### R2 — Again
+            """);
+
+        Assert.Equal(["R2", "R2.1"], index.Ids);
+        Assert.Equal(
+            [new RequirementDefinition("R2", 1, "First"), new RequirementDefinition("R2.1", 3, "One."), new RequirementDefinition("R2", 5, "Again")],
+            index.Definitions);
+        Assert.Equal(1, index.LineOf("R2"));
+        Assert.Equal("First", index.TextOf("R2"));
+    }
+
     [Fact]
     public void ParentsOfDefinedIdsAreKnown()
     {

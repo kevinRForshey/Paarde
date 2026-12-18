@@ -6,8 +6,9 @@ Phases A and B have no dependency on C or D.
 
 ## Phase A — Quality check
 
-- [ ] T1 `RequirementIndex`: record definition lines (`LineOf`) and all definitions including
+- [x] T1 `RequirementIndex`: record definition lines (`LineOf`) and all definitions including
   duplicates (`Definitions`); existing traceability tests still pass. _(R1.2, R1.3.1)_
+  _2026-12-18: Done. `RequirementDefinition(Id, Line, Text)`, with 1-based lines._
 - [ ] T2 `SpecLint` core: `LintFinding`, `LintResult`, `ILintRule`, `LintContext`, ignore-comment
   pre-pass and `IgnoredCount`; tests for the same-line and line-above ignores. _(R1.2, R1.7)_
 - [ ] T3 Requirements rules R1.3.1–R1.3.5 (vague-term set, whole-word matching, leaf-only scope);
