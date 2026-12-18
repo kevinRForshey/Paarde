@@ -1,0 +1,81 @@
+# Implementation tasks — Spec closed loop
+
+Implements `requirements.md` using `design.md` (proposed Epic 41). Each task names the requirements it
+covers. Each phase leaves the app building (0 warnings), tested and usable, and can ship on its own.
+Phases A and B have no dependency on C or D.
+
+## Phase A — Quality check
+
+- [ ] T1 `RequirementIndex`: record definition lines (`LineOf`) and all definitions including
+  duplicates (`Definitions`); existing traceability tests still pass. _(R1.2, R1.3.1)_
+- [ ] T2 `SpecLint` core: `LintFinding`, `LintResult`, `ILintRule`, `LintContext`, ignore-comment
+  pre-pass and `IgnoredCount`; tests for the same-line and line-above ignores. _(R1.2, R1.7)_
+- [ ] T3 Requirements rules R1.3.1–R1.3.5 (vague-term set, whole-word matching, leaf-only scope);
+  a table-driven test for each rule, including the no-false-positive cases. _(R1.3)_
+- [ ] T4 Tasks and design rules R1.4.1–R1.4.4 and R1.5 over `TraceabilityReport` / `SpecParser`;
+  tests. A benchmark-style test checks a 2,000-line document in under 50 ms. _(R1.4, R1.5, NFR-2)_
+- [ ] T5 `SpecLintViewModel` (debounce on `FakeTimeProvider`, summary text, go-to-line request) wired
+  into `SpecPhaseViewModel`; Approve confirms on Errors; tests. _(R1.1, R1.6, R1.8)_
+- [ ] T6 Avalonia Check panel under the phase editor, with the error marker on the phase chip;
+  caret navigation; render test with no binding errors. _(R1.1, R1.2, R1.8, NFR-6)_
+
+## Phase B — Change impact
+
+- [ ] T7 `SpecStatus`: optional `RequirementHashes`, `RequirementTexts`, and `[JsonExtensionData]`
+  round-trip; tests that version-1 files read and unknown fields survive a rewrite. _(R3.1, NFR-3)_
+- [ ] T8 `RequirementHashes.Compute` (whitespace-collapsed `TextOf`) and `RequirementDiff.Compare` /
+  `AffectedTasks`, with ancestor/descendant matching; tests for change, add, remove, rewrap-only,
+  and parent-only change. _(R3.2, R3.3)_
+- [ ] T9 Record hashes and texts on Requirements approval (`SpecPhaseViewModel` approve path); test.
+  _(R3.1)_
+- [ ] T10 `IFlowSpecSource.AddTaskNotesAsync` and the dated Reopened note format; tests against
+  `SpecEditor` / `SpecSerializer` round-trip. _(R3.7, R3.8)_
+- [ ] T11 `ChangeImpactViewModel`: rows, defaults, the three outcomes, and "Not planned yet"; tests.
+  _(R3.4, R3.5)_
+- [ ] T12 **Requirement changed** chips on Tasks-page rows while requirements are unapproved,
+  falling back to the phase banner without recorded hashes; tests. _(R3.6)_
+- [ ] T13 Avalonia Impact dialog (old → new text, checkboxes, keyboard reachable); render test.
+  _(R3.4, NFR-6)_
+
+## Phase C — Trace
+
+- [ ] T14 `IdMentionScanner`: dictionary regex with boundaries, the `R1_2` alias in test files, the
+  comment/string lexer by extension, and `IsTestPath`; tests including the `R10`/`GR1`/`R1.2`
+  non-matches (AC-5). _(R2.3, R2.4)_
+- [ ] T15 `TraceEntry`, `trace.json` serializer (sorted, relative `/` paths, `\n`); deterministic
+  output test. _(R2.2, NFR-4)_
+- [ ] T16 `ITraceStore` / `TraceStore` hooked into apply, undo and revert-all; the `targetTasks` field
+  on `PromptResultStore.SetResult`, set by the Build step; tests. _(R2.1, R2.2)_
+- [ ] T17 `IdMentionIndex`: git tracked files or a filtered walk, skip rules, cancellation, and
+  background execution; tests on a temp folder. A test checks 20,000 small files in under 5 s.
+  _(R2.6, NFR-2)_
+- [ ] T18 `SpecTrace.Build` rows (tasks, files, mentions, filters); tests. _(R2.5, R2.8)_
+- [ ] T19 `TraceViewModel` (rebuild triggers, Rescan, open location, empty states for no IDs and for
+  single-document specs); tests. _(R2.7, R2.9, NFR-5)_
+- [ ] T20 Avalonia Trace tab in the Spec step (table, expanders, filter chips); render test.
+  _(R2.7, R2.8, NFR-6, NFR-7)_
+
+## Phase D — Verify & close
+
+- [ ] T21 `TestViewModel.LastCheckRun` (time, passed, counts), raised after each run; tests. _(R4.2,
+  R4.3)_
+- [ ] T22 `VerificationPlan.Build` (precedence, Tested rule, AC items, the synthetic Spec item) and
+  `CloseBlockedReason`; table-driven tests. _(R4.2, R4.6, R4.7, R4.10)_
+- [ ] T23 `Prompts/VerifySpecV1.txt`, `VerifyPrompt.Build` (60 KB budget), and
+  `VerifyResponseParser` with validation; tests. _(R4.4, R4.5)_
+- [ ] T24 `spec.json` verification block, `VerificationMarkdown.Render` (deterministic), and
+  `SpecCloseService`; `GateResult.Closure` with reopen detection; tests. _(R4.7, R4.8, R4.9, NFR-4)_
+- [ ] T25 `VerifySpecViewModel`: visibility and open-task warning, agent run as `RunKind.Verify` in
+  History, sign-off and not-met with note, Close and Close with exceptions; tests. _(R4.1, R4.4, R4.6,
+  R4.7)_
+- [ ] T26 **Done ✓** and **Reopened** in the spec list, the rail and the Spec step banner; tests.
+  _(R4.7, R4.9)_
+- [ ] T27 Avalonia Verify card and Close dialog; render test with every evidence kind. _(R4.1, R4.2,
+  NFR-6)_
+
+## Phase E — Finish
+
+- [ ] T28 End-to-end acceptance pass for AC-1 … AC-10 in the running app; record results here.
+- [ ] T29 README and `ARCHITECTURE.md` sections, README screenshots (Check panel, Trace, Verify), and
+  the Epic 41 entry in `ROADMAP.md`.
+- [ ] T30 Dogfood: run Verify on this spec and commit its `verification.md`.
