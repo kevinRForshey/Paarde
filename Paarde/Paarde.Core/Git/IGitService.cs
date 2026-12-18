@@ -10,6 +10,10 @@ public interface IGitService
     Task<GitRepositoryState> GetStateAsync(string workingDirectoryPath, CancellationToken cancellationToken = default);
 
     // The file's content at HEAD, or null when it's new (or there is no HEAD yet).
+    // specs/spec-closed-loop R2.6: tracked files plus untracked ones git doesn't ignore, relative with
+    // '/' separators. Null when the folder isn't a repository or git isn't there.
+    Task<IReadOnlyList<string>?> ListFilesAsync(string workingDirectoryPath, CancellationToken cancellationToken = default);
+
     Task<string?> GetHeadContentAsync(string workingDirectoryPath, string relativePath, CancellationToken cancellationToken = default);
 
     Task<GitResult> StageAsync(string workingDirectoryPath, IReadOnlyList<string> relativePaths, CancellationToken cancellationToken = default);

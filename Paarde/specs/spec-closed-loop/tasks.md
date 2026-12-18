@@ -92,9 +92,14 @@ Phases A and B have no dependency on C or D.
   written batch, traced or not, so Undo always takes back the matching apply. Revert all removes only
   this session's entries. Line counts ignore the final newline. `PromptViewModel` keeps kind and target
   in one `_launch` field to stay under the 800-line limit._
-- [ ] T17 `IdMentionIndex`: git tracked files or a filtered walk, skip rules, cancellation, and
+- [x] T17 `IdMentionIndex`: git tracked files or a filtered walk, skip rules, cancellation, and
   background execution; tests on a temp folder. A test checks 20,000 small files in under 5 s.
   _(R2.6, NFR-2)_
+  _2026-12-18: Done (`Presentation/Services/IdMentionIndex`). Git's list is `ls-files --cached --others
+  --exclude-standard` (new `IGitService.ListFilesAsync`), so ignored files are skipped. The open spec's
+  own folder is skipped too, since its documents define the IDs. Files are scanned in parallel with one
+  shared scanner. A newer scan cancels the running one, and a cancelled scan keeps the last result.
+  The 20,000-file test takes about 0.5 s here._
 - [ ] T18 `SpecTrace.Build` rows (tasks, files, mentions, filters); tests. _(R2.5, R2.8)_
 - [ ] T19 `TraceViewModel` (rebuild triggers, Rescan, open location, empty states for no IDs and for
   single-document specs); tests. _(R2.7, R2.9, NFR-5)_

@@ -207,6 +207,7 @@ public static class ServiceCollectionExtensions
         // singletons so the flow's state (step, run number, check results) survives navigation.
         services.AddSingleton<IGitCli, GitCli>();
         services.AddSingleton<IGitService, GitService>();
+        services.AddSingleton<IIdMentionIndex, IdMentionIndex>();
         services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
         services.AddSingleton<IFlowUndoService, FlowUndoService>();
         services.AddSingleton<ISpecStepNavigator, SpecStepNavigator>();
