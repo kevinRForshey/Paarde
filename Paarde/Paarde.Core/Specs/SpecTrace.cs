@@ -86,7 +86,7 @@ public sealed class SpecTrace
                 .Where(pair => taskIds.ContainsKey(pair.Key) && pair.Value.Any(r => RequirementIndex.AreRelated(r, leaf)))
                 .Select(pair => pair.Key)
                 .OrderBy(item => item.SourceLine)
-                .Select(item => new TracedTask(taskIds[item], item.Title, item.Checked == true))
+                .Select(item => new TracedTask(taskIds[item], SpecBuildContext.DisplayTitle(item.Title), item.Checked == true))
                 .ToList();
 
             var files = covering

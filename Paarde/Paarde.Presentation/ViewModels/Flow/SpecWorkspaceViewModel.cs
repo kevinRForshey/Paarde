@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Specs;
 using Paarde.Core.SpecTodo;
@@ -30,6 +31,11 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
     private SpecPhase? draftingPhase;
 
     private bool _draftingIsRevision;
+
+    // specs/spec-closed-loop R2.7, NFR-7: the Trace tab, shown in place of the selected phase. The
+    // phase keeps its selection underneath, so choosing any phase tab goes back to it.
+    [ObservableProperty]
+    private bool isTraceShown;
 
     public SpecWorkspaceViewModel(
         SpecFolder spec,
@@ -173,8 +179,14 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
         }
 
         newValue.IsSelected = true;
+        IsTraceShown = false;
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    partial void OnIsTraceShownChanged(bool value) => SelectedPhase.IsSelected = !value;
+
+    [RelayCommand]
+    private void ShowTrace() => IsTraceShown = true;
 
     public void Reload()
     {

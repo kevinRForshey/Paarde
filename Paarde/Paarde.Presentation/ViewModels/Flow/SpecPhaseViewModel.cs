@@ -477,6 +477,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         if (CanSelect)
         {
             _workspace.SelectedPhase = this;
+            _workspace.IsTraceShown = false;
         }
     }
 

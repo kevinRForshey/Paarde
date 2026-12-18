@@ -32,7 +32,11 @@ public sealed partial class TraceViewModel : ObservableObject
         _index = index;
         _dispatcher = dispatcher;
         _documents = documents;
-        _index.ScanCompleted += (_, _) => _dispatcher.Post(Rebuild);
+        _index.ScanCompleted += (_, _) => _dispatcher.Post(() =>
+        {
+            IsScanning = _index.IsScanning;
+            Rebuild();
+        });
         traceStore.Changed += (_, folder) => _dispatcher.Post(() =>
         {
             if (IsOpenSpec(folder))
@@ -89,7 +93,7 @@ public sealed partial class TraceViewModel : ObservableObject
         }
 
         Rebuild();
-        Rescan();
+        StartScan();
     }
 
     // R2.6: a scan each time the Test step is opened.
@@ -103,14 +107,21 @@ public sealed partial class TraceViewModel : ObservableObject
         _lastStep = step;
         if (step == FlowStep.Test)
         {
-            Rescan();
+            StartScan();
         }
     }
 
+    // The button waits for the running scan; the automatic scans replace it (the index cancels it).
     [RelayCommand(CanExecute = nameof(CanRescan))]
-    private void Rescan()
+    private void Rescan() => StartScan();
+
+    private bool CanRescan() => !IsScanning && CanScan();
+
+    private bool CanScan() => _projectRoot is not null && _workspace?.Spec.FolderPath is not null && HasTable;
+
+    private void StartScan()
     {
-        if (!CanRescan() || IdsToFind() is not { Count: > 0 } ids)
+        if (!CanScan() || IdsToFind() is not { Count: > 0 } ids)
         {
             return;
         }
@@ -118,8 +129,6 @@ public sealed partial class TraceViewModel : ObservableObject
         IsScanning = true;
         _ = ScanAsync(_projectRoot!, _workspace!.Spec.FolderPath!, ids);
     }
-
-    private bool CanRescan() => !IsScanning && _projectRoot is not null && _workspace?.Spec.FolderPath is not null && HasTable;
 
     private async Task ScanAsync(string root, string specFolder, IReadOnlySet<string> ids)
     {
@@ -219,7 +228,7 @@ public sealed partial class TraceViewModel : ObservableObject
         var rows = _trace.Rows;
         Summary = rows.Count == 0
             ? string.Empty
-            : $"{rows.Count(r => r.Tasks.Count > 0)} of {rows.Count} requirements have tasks · {rows.Count(r => r.HasTests)} have tests";
+            : $"{rows.Count(r => r.Tasks.Count > 0)} of {rows.Count} requirements have tasks · {rows.Count(r => r.HasTests)} of {rows.Count} have tests";
         OnPropertyChanged(nameof(HasNoFilteredRows));
     }
 }
@@ -295,6 +304,14 @@ public sealed partial class TraceRowViewModel : ObservableObject
     public IReadOnlyList<TraceLocation> Code { get; }
 
     public IReadOnlyList<TraceLocation> Tests { get; }
+
+    public bool HasTasks => Row.Tasks.Count > 0;
+
+    public bool HasFiles => Files.Count > 0;
+
+    public bool HasCode => Code.Count > 0;
+
+    public bool HasTests => Tests.Count > 0;
 
     public string TasksText => Row.Tasks.Count == 0 ? "No tasks" : $"{Row.DoneCount} / {Row.Tasks.Count}";
 

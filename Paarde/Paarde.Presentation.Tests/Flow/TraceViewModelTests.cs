@@ -65,7 +65,7 @@ public sealed class TraceViewModelTests : IDisposable
         Assert.Equal(["R1.1", "R1.2", "R2"], _trace.Rows.Select(r => r.Id));
         Assert.Equal("1 / 1", _trace.Rows[0].TasksText);
         Assert.Equal("No tests", _trace.Rows[0].TestsText);
-        Assert.Equal("3 of 3 requirements have tasks · 0 have tests", _trace.Summary);
+        Assert.Equal("3 of 3 requirements have tasks · 0 of 3 have tests", _trace.Summary);
         Assert.Equal((_root, SpecFolderPath), (_index.LastRoot, _index.LastSpecFolder));
         Assert.Equal(["R1", "R1.1", "R1.2", "R2", "T1", "T2"], _index.LastIds!.Order(StringComparer.Ordinal));
         Assert.True(_trace.IsScanning);
@@ -80,7 +80,7 @@ public sealed class TraceViewModelTests : IDisposable
 
         Assert.False(_trace.IsScanning);
         Assert.Equal("1 test", _trace.Rows[0].TestsText);
-        Assert.Equal("3 of 3 requirements have tasks · 1 have tests", _trace.Summary);
+        Assert.Equal("3 of 3 requirements have tasks · 1 of 3 have tests", _trace.Summary);
 
         TraceFile.Write(SpecFolderPath, [new TraceEntry("T1", "src/Login.cs", 5, 1, DateTimeOffset.UnixEpoch, "a")]);
         _store.Raise(Path.Combine(_root, "specs", "other"));
@@ -177,13 +177,13 @@ public sealed class TraceViewModelTests : IDisposable
         Assert.True(_index.Cancelled > 0);
     }
 
+    // ScanAsync's task never completes, so no continuation runs on the thread pool; the view model
+    // learns a scan finished from ScanCompleted, as it does from the real index.
     private sealed class FakeMentionIndex : IIdMentionIndex
     {
-        private TaskCompletionSource? _pending;
-
         public IReadOnlyList<IdMention> Mentions { get; private set; } = [];
 
-        public bool IsScanning => _pending is not null;
+        public bool IsScanning { get; private set; }
 
         public string? LastRoot { get; private set; }
 
@@ -201,8 +201,8 @@ public sealed class TraceViewModelTests : IDisposable
         {
             (LastRoot, LastSpecFolder, LastIds) = (projectRoot, specFolderPath, ids);
             ScanCount++;
-            _pending = new TaskCompletionSource();
-            return _pending.Task;
+            IsScanning = true;
+            return new TaskCompletionSource().Task;
         }
 
         public void Cancel() => Cancelled++;
@@ -210,10 +210,8 @@ public sealed class TraceViewModelTests : IDisposable
         public void Complete(IReadOnlyList<IdMention> mentions)
         {
             Mentions = mentions;
-            var pending = _pending;
-            _pending = null;
+            IsScanning = false;
             ScanCompleted?.Invoke(this, EventArgs.Empty);
-            pending?.SetResult();
         }
     }
 

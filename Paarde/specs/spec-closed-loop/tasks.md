@@ -114,8 +114,15 @@ Phases A and B have no dependency on C or D.
   when the coordinator moves to the Test step. The scan looks for requirement IDs and the tasks' own
   IDs, not the `#n` stand-ins. Locations open through `IWorkbenchDocuments.OpenFile`. Filter chips
   show counts, and expanded rows stay open across rebuilds._
-- [ ] T20 Avalonia Trace tab in the Spec step (table, expanders, filter chips); render test.
+- [x] T20 Avalonia Trace tab in the Spec step (table, expanders, filter chips); render test.
   _(R2.7, R2.8, NFR-6, NFR-7)_
+  _2026-12-18: Done (`Views/TraceView`). Trace is a fourth segment in the phase bar, after Tasks;
+  `SpecWorkspaceViewModel.IsTraceShown` swaps the phase page for the trace, and picking a phase swaps
+  back. Each row is an `Expander` with its tasks (ID and display title), changed files, and code and
+  test mentions; every location is a button that opens the file at the line. The filters are radio
+  buttons with counts. Automatic scans now replace a running scan, and the Rescan button still waits
+  for one. Checkpoints "Spec step, trace" and "Spec step, back from trace" in `FlowPagesRenderTests`,
+  and the 1000 px checkpoint now checks four tabs for clipping._
 
 ## Phase D — Verify & close
 

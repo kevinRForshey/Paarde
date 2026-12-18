@@ -42,6 +42,7 @@ public sealed class SpecTraceTests
         var r11 = trace.Rows[0];
         Assert.Equal("With a password.", r11.Text);
         Assert.Equal(["T1", "T3"], r11.Tasks.Select(t => t.Id));
+        Assert.Equal("Password form", r11.Tasks[0].Title);
         Assert.Equal(2, r11.DoneCount);
         Assert.Equal(["T2", "T3"], trace.Rows[1].Tasks.Select(t => t.Id));
         Assert.Equal(1, trace.Rows[1].DoneCount);
