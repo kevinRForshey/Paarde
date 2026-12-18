@@ -115,7 +115,5 @@ public static class RequirementDiff
     private static string JoinAnd(IReadOnlyList<string> ids) =>
         ids.Count == 1 ? ids[0] : string.Join(", ", ids.Take(ids.Count - 1)) + " and " + ids[^1];
 
-    private static bool Related(string a, string b) =>
-        RequirementIndex.SelfAndAncestors(a).Contains(b, StringComparer.OrdinalIgnoreCase) ||
-        RequirementIndex.SelfAndAncestors(b).Contains(a, StringComparer.OrdinalIgnoreCase);
+    private static bool Related(string a, string b) => RequirementIndex.AreRelated(a, b);
 }

@@ -100,7 +100,12 @@ Phases A and B have no dependency on C or D.
   own folder is skipped too, since its documents define the IDs. Files are scanned in parallel with one
   shared scanner. A newer scan cancels the running one, and a cancelled scan keeps the last result.
   The 20,000-file test takes about 0.5 s here._
-- [ ] T18 `SpecTrace.Build` rows (tasks, files, mentions, filters); tests. _(R2.5, R2.8)_
+- [x] T18 `SpecTrace.Build` rows (tasks, files, mentions, filters); tests. _(R2.5, R2.8)_
+  _2026-12-18: Done (`Core/Specs/SpecTrace.cs`). `Build` also takes the `TaskIdAssigner`, so trace
+  entries can be matched by task ID, and the set of IDs changed since approval (R3), for the Changed
+  filter. A row's mentions include its covering tasks' IDs, so a `// T7` comment traces to T7's
+  requirements. Files are summed per path across applies. `RequirementIndex.AreRelated` is now shared
+  with `RequirementDiff`._
 - [ ] T19 `TraceViewModel` (rebuild triggers, Rescan, open location, empty states for no IDs and for
   single-document specs); tests. _(R2.7, R2.9, NFR-5)_
 - [ ] T20 Avalonia Trace tab in the Spec step (table, expanders, filter chips); render test.
