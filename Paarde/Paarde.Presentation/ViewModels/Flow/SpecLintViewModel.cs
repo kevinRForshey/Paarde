@@ -31,7 +31,7 @@ public sealed partial class SpecLintViewModel : ObservableObject
     public ObservableCollection<SpecLintFindingRow> Findings { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ErrorCount), nameof(WarningCount), nameof(HasErrors), nameof(HasFindings), nameof(Summary),
+    [NotifyPropertyChangedFor(nameof(ErrorCount), nameof(WarningCount), nameof(HasErrors), nameof(ErrorBadgeText), nameof(HasFindings), nameof(Summary),
         nameof(AccessibleName))]
     private LintResult result = LintResult.Empty;
 
@@ -44,6 +44,9 @@ public sealed partial class SpecLintViewModel : ObservableObject
     public int WarningCount => Result.WarningCount;
 
     public bool HasErrors => Result.HasErrors;
+
+    // R1.8: the marker on the phase's status chip.
+    public string ErrorBadgeText => Count(ErrorCount, "error");
 
     public bool HasFindings => Result.Findings.Count > 0;
 
@@ -106,7 +109,7 @@ public sealed partial class SpecLintViewModel : ObservableObject
         Findings.Clear();
         foreach (var finding in lint.Findings)
         {
-            Findings.Add(new SpecLintFindingRow(finding));
+            Findings.Add(new SpecLintFindingRow(finding, GoToCommand));
         }
 
         Result = lint;
@@ -126,8 +129,11 @@ public sealed partial class SpecLintViewModel : ObservableObject
     private static bool CanGoTo(SpecLintFindingRow? row) => row is { CanGoTo: true };
 }
 
-public sealed class SpecLintFindingRow(LintFinding finding)
+public sealed class SpecLintFindingRow(LintFinding finding, System.Windows.Input.ICommand? goTo = null)
 {
+    // The panel's GoToCommand, here so a row's button needn't reach up the visual tree for it.
+    public System.Windows.Input.ICommand? GoToCommand { get; } = goTo;
+
     public LintFinding Finding { get; } = finding;
 
     public string RuleId => Finding.RuleId;
@@ -139,6 +145,8 @@ public sealed class SpecLintFindingRow(LintFinding finding)
     public bool IsError => Finding.Severity == LintSeverity.Error;
 
     public bool CanGoTo => Finding.Line > 0;
+
+    public string Glyph => IsError ? "✕" : "⚠";
 
     // NFR-6: severity is said in words as well as shown by the icon's colour.
     public string SeverityText => IsError ? "Error" : "Warning";

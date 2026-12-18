@@ -28,8 +28,12 @@ Phases A and B have no dependency on C or D.
   _2026-12-18: Done. Debounces with the house `IUiTimer` pattern (`FakeUiTimer.Tick()` in tests) in
   place of `TimeProvider`. `SpecPhaseViewModel.Lint`, `ShowCheckPanel` and `GoToLineRequested`;
   `SpecWorkspaceViewModel.RequirementsIndex`._
-- [ ] T6 Avalonia Check panel under the phase editor, with the error marker on the phase chip;
+- [x] T6 Avalonia Check panel under the phase editor, with the error marker on the phase chip;
   caret navigation; render test with no binding errors. _(R1.1, R1.2, R1.8, NFR-6)_
+  _2026-12-18: Done. An `Expander` under the document or editor (open when there are findings) and a
+  "✕ n errors" chip beside the status chip. `SpecEditorNavigation.FollowsPhase` on the editor TextBox
+  selects the finding's line. Each row carries `GoToCommand` so its button needn't reach up the tree.
+  Two checkpoints in `FlowPagesRenderTests`._
 
 ## Phase B — Change impact
 
