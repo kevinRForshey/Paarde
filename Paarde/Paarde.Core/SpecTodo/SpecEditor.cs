@@ -206,6 +206,31 @@ public sealed class SpecEditor(SpecDocument doc)
         return item;
     }
 
+    // ---------------------------------------------------------------- notes
+
+    // specs/spec-closed-loop R3.7: a line of text under the item, after any notes it already has and
+    // before its subtasks, indented to sit under the item's title so it re-parses as the item's own.
+    public void AddNote(SpecItem item, string note)
+    {
+        var text = LineBreaks.Replace(note, " ").Trim();
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        var indent = item.Style is CheckboxStyle box ? box.Indent + new string(' ', box.Marker.Length + 1) : string.Empty;
+        var index = item.Children.FindIndex(c => c is SpecItem);
+        index = index < 0 ? item.Children.Count : index;
+        while (index > 0 && item.Children[index - 1] is TextLine line && string.IsNullOrWhiteSpace(line.Text))
+        {
+            index--;
+        }
+
+        var cr = Document.LineSeparator == "\r\n" ? "\r" : string.Empty;
+        item.AddChild(new TextLine(indent + text + cr), index);
+        Document.StructureModified = true;
+    }
+
     // ---------------------------------------------------------------- deleting (R5.4)
 
     public void Delete(SpecItem item)

@@ -935,6 +935,27 @@ public class SpecStepViewModelTests : IDisposable
         Assert.Equal(0, await h.Spec.MarkTasksDoneAsync(["T2"]));
     }
 
+    // specs/spec-closed-loop T10 (R3.7): reopening unticks and notes the task in one save.
+    [Fact]
+    public async Task TheOpenSpec_ReopensTasksWithANote()
+    {
+        var path = WriteSpec(text: "# Demo\n\n## Tasks\n\n- [x] **T1** Parse the CSV _(R1.1)_\n- [ ] **T2** Write the JSON\n- [x] **T3** Help\n");
+        var h = await CreateAsync();
+        await h.Sut.RefreshAsync();
+
+        var reopened = await h.Spec.ReopenTasksAsync(new Dictionary<string, string>
+        {
+            ["T1"] = "_2026-12-18: Reopened — R1.1 changed._",
+            ["T2"] = "_not done, so no note_",
+        });
+
+        Assert.Equal(1, reopened);
+        var text = File.ReadAllText(path);
+        Assert.Contains("- [ ] **T1** Parse the CSV _(R1.1)_\n  _2026-12-18: Reopened — R1.1 changed._\n- [ ] **T2**", text);
+        Assert.DoesNotContain("no note", text);
+        Assert.Contains("- [x] **T3** Help", text);
+    }
+
     [Fact]
     public async Task WithNoSpecOpen_ThereIsNoBuildContext()
     {

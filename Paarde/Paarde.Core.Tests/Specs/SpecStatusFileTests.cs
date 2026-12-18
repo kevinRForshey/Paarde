@@ -180,4 +180,77 @@ public class SpecStatusFileTests : IDisposable
         Assert.Equal("requirements", SpecStatus.Key(SpecPhase.Requirements));
         Assert.Equal("tasks", SpecStatus.Key(SpecPhase.Tasks));
     }
+
+    // specs/spec-closed-loop T7 (NFR-3): a spec.json written before requirement hashes existed reads
+    // with none, and writes back without them.
+    [Fact]
+    public void VersionOneFileWithoutRequirementHashesRoundTrips()
+    {
+        const string old = """
+            {
+              "version": 1,
+              "kind": "full",
+              "phases": {
+                "requirements": { "approvedAt": "2026-12-08T14:03:00+00:00", "sha256": "abc" }
+              }
+            }
+            """;
+        File.WriteAllText(SpecStatusFile.PathIn(_dir), old);
+
+        var status = SpecStatusFile.Read(_dir);
+        Assert.True(status.Exists);
+        Assert.Null(status.RequirementHashes);
+        Assert.Null(status.RequirementTexts);
+        Assert.NotNull(status.GetApproval(SpecPhase.Requirements));
+
+        SpecStatusFile.Write(_dir, status);
+        var written = File.ReadAllText(SpecStatusFile.PathIn(_dir));
+        Assert.DoesNotContain("requirementHashes", written);
+        Assert.DoesNotContain("requirementTexts", written);
+    }
+
+    [Fact]
+    public void RequirementMapsKeepTheirIdsAsWritten()
+    {
+        var status = new SpecStatus
+        {
+            RequirementHashes = new() { ["R1.1"] = "h1", ["AC-2"] = "h2", ["NFR-3"] = "h3" },
+            RequirementTexts = new() { ["R1.1"] = "Show the rows." },
+        };
+
+        SpecStatusFile.Write(_dir, status);
+        var written = File.ReadAllText(SpecStatusFile.PathIn(_dir));
+        Assert.Contains("\"R1.1\": \"h1\"", written);
+        Assert.Contains("\"AC-2\"", written);
+        Assert.Contains("\"NFR-3\"", written);
+
+        var read = SpecStatusFile.Read(_dir);
+        Assert.Equal("h2", read.RequirementHashes!["AC-2"]);
+        Assert.Equal("h1", read.RequirementHashes["r1.1"]); // looked up case-insensitively
+        Assert.Equal("Show the rows.", read.RequirementTexts!["R1.1"]);
+    }
+
+    [Fact]
+    public void UnknownFieldsSurviveARewrite()
+    {
+        File.WriteAllText(SpecStatusFile.PathIn(_dir), """
+            {
+              "version": 1,
+              "kind": "full",
+              "phases": {},
+              "futureThing": { "Keep": ["me", 2] },
+              "flag": true
+            }
+            """);
+
+        var status = SpecStatusFile.Read(_dir);
+        status.SetApproval(SpecPhase.Design, new PhaseApproval(DateTimeOffset.UnixEpoch, "d"));
+        SpecStatusFile.Write(_dir, status);
+
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(SpecStatusFile.PathIn(_dir)));
+        var root = json.RootElement;
+        Assert.Equal("me", root.GetProperty("futureThing").GetProperty("Keep")[0].GetString());
+        Assert.True(root.GetProperty("flag").GetBoolean());
+        Assert.Equal("d", root.GetProperty("phases").GetProperty("design").GetProperty("sha256").GetString());
+    }
 }

@@ -187,6 +187,62 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         requirements.ApprovalCheck = null;
         window.Width = 1400;
 
+        // specs/spec-closed-loop T6 (R1.1, R1.2, R1.8): the Check panel under the editor, the error
+        // marker on the status chip, and a finding's line link moving the editor's caret.
+        await Checkpoint("Spec step, check finds an error", () =>
+        {
+            spec.Workspace!.SelectedPhase = requirements;
+            requirements.EditCommand.Execute(null);
+            requirements.EditText = "# Requirements\n\n- **R1.1** Users can add a todo.\n- **R1.1** Again.\n";
+            requirements.Lint.CheckNow(requirements.EditText, null);
+        }, () =>
+        {
+            Expect(shell.FindDescendant<Expander>("CheckPanel") is { IsEffectivelyVisible: true, IsExpanded: true }, "the Check panel, open");
+            Expect(shell.FindDescendant<Border>("LintErrorChip")?.IsEffectivelyVisible == true, "the error marker on the status chip");
+            Expect(requirements.Lint.Summary.StartsWith("1 error"), $"'1 error…', got '{requirements.Lint.Summary}'");
+            Expect(shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Classes.Contains("lint-row")
+                && AutomationProperties.GetName(b)?.StartsWith("Error, Line 4:") == true), "a finding row for line 4");
+        });
+
+        await Checkpoint("Spec step, go to a finding", () =>
+            requirements.Lint.GoToCommand.Execute(requirements.Lint.Findings.First(f => f.IsError)), () =>
+        {
+            var box = shell.FindDescendant<TextBox>("PhaseEditor");
+            Expect(box?.SelectedText == "- **R1.1** Again.", $"line 4 selected, got '{box?.SelectedText}'");
+        });
+        requirements.CancelEditCommand.Execute(null);
+
+        // specs/spec-closed-loop T13 (R3.4, NFR-6): the Impact dialog over the shell, its old → new
+        // text, ticked task checkboxes that Tab reaches, and the primary button following the ticks.
+        var impactTasks = Paarde.Core.SpecTodo.SpecParser.Parse("- [x] T1 Show the rows _(R1.1)_\n- [x] T2 Export _(R2.1)_\n");
+        var impactReq = RequirementIndex.Parse("- **R1.1** Show ten rows at a time.\n- **R1.3** Filter the rows.\n");
+        var impactChanges = RequirementDiff.Compare(
+            new Dictionary<string, string> { ["R1.1"] = "x", ["R2.1"] = "y" },
+            new Dictionary<string, string> { ["R1.1"] = "Show the rows.", ["R2.1"] = "Export to CSV." },
+            impactReq);
+        var impactReport = TraceabilityReport.Build(impactReq, impactTasks);
+        var impact = new ChangeImpactViewModel(impactChanges, RequirementDiff.AffectedTasks(impactChanges, impactReport),
+            TaskIdAssigner.Assign(impactTasks), impactReport.Uncovered, new DateOnly(2026, 12, 18));
+        var impactDialog = Paarde.Avalonia.Services.ChangeImpactDialog.Create(impact);
+        await Checkpoint("Spec step, change impact dialog", () => _ = impactDialog.ShowAsync(window), () =>
+        {
+            var view = window.GetVisualDescendants().OfType<ChangeImpactView>().FirstOrDefault();
+            Expect(view is { IsEffectivelyVisible: true }, "the Impact dialog's body");
+            var boxes = view?.GetVisualDescendants().OfType<CheckBox>().ToList() ?? [];
+            Expect(boxes.Count == 2 && boxes.All(b => b is { IsChecked: true, Focusable: true, IsTabStop: true }), $"two ticked, focusable task boxes, got {boxes.Count}");
+            Expect(impact.Changes.Select(c => c.KindText).SequenceEqual(["Changed", "New", "Removed"]), "changed, new and removed rows");
+            Expect(impact.HasNotPlanned, "R1.3 not planned yet");
+            boxes.FirstOrDefault()?.Focus();
+            if (boxes.Count > 0)
+            {
+                boxes[0].IsChecked = false;
+            }
+
+            Expect(impactDialog.PrimaryButtonText == "Reopen 1 task and approve", $"the button follows the ticks, got '{impactDialog.PrimaryButtonText}'");
+        });
+        impactDialog.Hide();
+        await FlowRenderSession.SettleAsync();
+
         await Checkpoint("Spec step, draft failed", () =>
             spec.Workspace!.SelectedPhase.DraftError = "The agent didn't write tasks.md.",
             () => { });

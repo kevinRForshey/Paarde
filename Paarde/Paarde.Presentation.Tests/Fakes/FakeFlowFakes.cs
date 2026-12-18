@@ -87,6 +87,19 @@ public class FakeFlowSpecSource : IFlowSpecSource
 
     private readonly List<BuildTask> _doneTasks = new();
 
+    public Dictionary<string, string> ReopenNotes { get; } = new();
+
+    public async Task<int> ReopenTasksAsync(IReadOnlyDictionary<string, string> notesById)
+    {
+        var reopened = await MarkTasksOpenAsync(notesById.Keys.ToList());
+        foreach (var (id, note) in notesById.Where(n => MarkedOpen.Contains(n.Key)))
+        {
+            ReopenNotes[id] = note;
+        }
+
+        return reopened;
+    }
+
     public Task<int> MarkTasksOpenAsync(IReadOnlyList<string> ids)
     {
         var reopened = ids.Where(id => MarkedDone.Remove(id)).ToList();
