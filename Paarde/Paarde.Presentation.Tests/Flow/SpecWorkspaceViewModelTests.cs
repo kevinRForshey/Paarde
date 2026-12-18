@@ -391,4 +391,36 @@ public class SpecWorkspaceViewModelTests : IDisposable
         var empty = SpecGate.Evaluate(SpecFolder.ForDocument("x.md", "x.md"), new SpecStatus(), _ => "# none\n");
         Assert.Equal("No tasks", SpecPickerOption.Summarize(empty));
     }
+
+    // specs/spec-closed-loop T9 (R3.1).
+    [Fact]
+    public async Task ApprovingRequirementsRecordsEachRequirementsHashAndText()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        using var ws = Open();
+
+        await Approve(ws[SpecPhase.Requirements]);
+
+        var status = SpecStatusFile.Read(_folder);
+        Assert.Equal(["R1", "R1.1", "R1.2"], status.RequirementHashes!.Keys.Order());
+        Assert.Equal(SpecContentHash.Compute("Show."), status.RequirementHashes["R1.1"]);
+        Assert.Equal("Add.", status.RequirementTexts!["R1.2"]);
+
+        ws.Unapprove(SpecPhase.Requirements);
+        Assert.NotNull(SpecStatusFile.Read(_folder).RequirementHashes);
+    }
+
+    [Fact]
+    public async Task ApprovingOtherPhasesRecordsNoRequirementHashes()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Design, Design);
+        File.WriteAllText(SpecStatusFile.PathIn(_folder),
+            $$"""{ "version": 1, "kind": "full", "phases": { "requirements": { "approvedAt": "2026-12-08T14:03:00+00:00", "sha256": "{{SpecContentHash.ComputeFor(SpecPhase.Requirements, Requirements)}}" } } }""");
+        using var ws = Open();
+
+        Assert.True(await ws.ApproveAsync(SpecPhase.Design));
+
+        Assert.Null(SpecStatusFile.Read(_folder).RequirementHashes);
+    }
 }

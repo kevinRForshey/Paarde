@@ -16,13 +16,17 @@ public sealed partial class RequirementIndex
 
     private readonly HashSet<string> _parents;
 
+    private readonly Dictionary<string, string> _fullTexts;
+
     private RequirementIndex(
         IReadOnlyList<string> ids,
         Dictionary<string, string>? texts = null,
-        IReadOnlyList<RequirementDefinition>? definitions = null)
+        IReadOnlyList<RequirementDefinition>? definitions = null,
+        Dictionary<string, string>? fullTexts = null)
     {
         Ids = ids;
         _texts = texts ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        _fullTexts = fullTexts ?? _texts;
         Definitions = definitions ?? [];
         _lines = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var definition in Definitions)
@@ -65,6 +69,10 @@ public sealed partial class RequirementIndex
     // Defined, or the parent of something defined (R2 when only R2.1 has its own line).
     // Also known: a child of a defined requirement whose own items aren't labelled (### R2 with a
     // numbered list below it, cited as R2.2).
+    // specs/spec-closed-loop R3.1: the ID's whole text, its wrapped lines included, with runs of
+    // whitespace collapsed and HTML comments dropped, so re-wrapping a paragraph doesn't change it.
+    public string FullTextOf(string id) => _fullTexts.TryGetValue(id, out var text) ? text : string.Empty;
+
     public bool IsKnown(string id) => _known.Contains(id) || SelfAndAncestors(id).Any(_defined.Contains);
 
     public static RequirementIndex Parse(string requirementsMarkdown)
@@ -75,11 +83,11 @@ public sealed partial class RequirementIndex
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? fence = null;
         var lineNumber = 0;
+        var lines = requirementsMarkdown.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
 
-        foreach (var raw in requirementsMarkdown.Split('\n'))
+        foreach (var line in lines)
         {
             lineNumber++;
-            var line = raw.TrimEnd('\r');
             var fenceMatch = FencePattern().Match(line);
             if (fenceMatch.Success)
             {
@@ -117,8 +125,27 @@ public sealed partial class RequirementIndex
             }
         }
 
-        return new RequirementIndex(ids, texts, definitions);
+        var fullTexts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in definitions)
+        {
+            if (fullTexts.ContainsKey(definition.Id))
+            {
+                continue;
+            }
+
+            var wrapped = SpecLintText.Continuation(lines, definition.Line).Select(n => lines[n - 1]);
+            var joined = string.Join(' ', wrapped.Prepend(definition.Text));
+            fullTexts[definition.Id] = Whitespace().Replace(HtmlComment().Replace(joined, " "), " ").Trim();
+        }
+
+        return new RequirementIndex(ids, texts, definitions, fullTexts);
     }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+
+    [GeneratedRegex(@"<!--.*?-->")]
+    private static partial Regex HtmlComment();
 
     private static string CleanText(string rest)
     {

@@ -37,15 +37,24 @@ Phases A and B have no dependency on C or D.
 
 ## Phase B — Change impact
 
-- [ ] T7 `SpecStatus`: optional `RequirementHashes`, `RequirementTexts`, and `[JsonExtensionData]`
+- [x] T7 `SpecStatus`: optional `RequirementHashes`, `RequirementTexts`, and `[JsonExtensionData]`
   round-trip; tests that version-1 files read and unknown fields survive a rewrite. _(R3.1, NFR-3)_
-- [ ] T8 `RequirementHashes.Compute` (whitespace-collapsed `TextOf`) and `RequirementDiff.Compare` /
+  _2026-12-18: Done. `Unknown` is the `[JsonExtensionData]` bag. The requirement maps use
+  `VerbatimKeysConverter`, because the file's camelCase key policy would write R1.1 as r1.1._
+- [x] T8 `RequirementHashes.Compute` (whitespace-collapsed `TextOf`) and `RequirementDiff.Compare` /
   `AffectedTasks`, with ancestor/descendant matching; tests for change, add, remove, rewrap-only,
   and parent-only change. _(R3.2, R3.3)_
-- [ ] T9 Record hashes and texts on Requirements approval (`SpecPhaseViewModel` approve path); test.
+  _2026-12-18: Done. Hashes `RequirementIndex.FullTextOf` (the definition plus its wrapped lines),
+  not `TextOf`, which holds only the first line, so re-wrapping isn't a change._
+- [x] T9 Record hashes and texts on Requirements approval (`SpecPhaseViewModel` approve path); test.
   _(R3.1)_
-- [ ] T10 `IFlowSpecSource.AddTaskNotesAsync` and the dated Reopened note format; tests against
+  _2026-12-18: Done. Unapproving keeps the hashes, so re-approval compares with the last approved
+  text._
+- [x] T10 `IFlowSpecSource.AddTaskNotesAsync` and the dated Reopened note format; tests against
   `SpecEditor` / `SpecSerializer` round-trip. _(R3.7, R3.8)_
+  _2026-12-18: Done. Each task's note names its own IDs, so the call is
+  `ReopenTasksAsync(notesById)`, which unticks and adds the notes in one save, in place of
+  `AddTaskNotesAsync(ids, note)`. `SpecEditor.AddNote`; `RequirementDiff.ReopenedNote`._
 - [ ] T11 `ChangeImpactViewModel`: rows, defaults, the three outcomes, and "Not planned yet"; tests.
   _(R3.4, R3.5)_
 - [ ] T12 **Requirement changed** chips on Tasks-page rows while requirements are unapproved,

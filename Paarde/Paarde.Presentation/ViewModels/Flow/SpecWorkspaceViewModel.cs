@@ -354,6 +354,15 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
 
         Status.Kind = Kind;
         Status.SetApproval(phase, new PhaseApproval(_now(), SpecContentHash.ComputeFor(phase, text)));
+        if (phase == SpecPhase.Requirements)
+        {
+            // specs/spec-closed-loop R3.1: what each requirement said when it was approved. Unapproving
+            // keeps these, so the next approval is compared with the last approved text.
+            var index = RequirementIndex.Parse(text);
+            Status.RequirementHashes = RequirementHashes.Compute(index);
+            Status.RequirementTexts = RequirementHashes.Texts(index);
+        }
+
         if (!TryWriteStatus(folder))
         {
             return false;

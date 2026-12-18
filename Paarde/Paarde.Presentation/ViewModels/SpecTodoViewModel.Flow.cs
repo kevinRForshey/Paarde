@@ -76,6 +76,34 @@ public partial class SpecTodoViewModel : IFlowSpecSource
         return unticked;
     }
 
+    public async Task<int> ReopenTasksAsync(IReadOnlyDictionary<string, string> notesById)
+    {
+        if (_session.Document is null || _session.Editor is not { } editor || notesById.Count == 0)
+        {
+            return 0;
+        }
+
+        var assigner = TaskIdAssigner.Assign(_session.Document);
+        var reopened = 0;
+        foreach (var (id, note) in notesById)
+        {
+            if (assigner.Find(id) is { Checked: true } item && editor.SetChecked(item, false))
+            {
+                editor.AddNote(item, note);
+                reopened++;
+            }
+        }
+
+        if (reopened > 0)
+        {
+            Checklist.Refresh();
+            UpdatePendingState();
+            await SaveCoreAsync();
+        }
+
+        return reopened;
+    }
+
     // A readable name for the open spec: its folder for the usual specs/<name>/tasks.md layout,
     // otherwise the file name without extension.
     public string? OpenSpecDisplayName
