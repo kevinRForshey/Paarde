@@ -3433,8 +3433,7 @@ requirement afterwards shows the spec as **Reopened**. Full spec: `specs/spec-cl
 
 > **Status 2026-12-18:** 🚧 Built in the Avalonia front end (Phases A–D, T1–T27). The acceptance
 > criteria run as scenarios in `SpecClosedLoopAcceptanceTests`, and the render walk covers the Check
-> panel, Trace tab, Impact dialog, Verify card and Close dialog (T28). Open: the click-through in
-> the desktop app, README screenshots (T29) and verifying this spec with itself (T30).
+> panel, Trace tab, Impact dialog, Verify card and Close dialog (T28). Open: README screenshots (T29) and verifying this spec with itself (T30).
 
 ---
 

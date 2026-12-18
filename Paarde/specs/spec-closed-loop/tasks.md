@@ -200,7 +200,8 @@ Phases A and B have no dependency on C or D.
   | AC-9 | Pass | Edit after close → Reopened banner; the picker no longer says Done. |
   | AC-10 | Pass | Only Warning R1.3.5 (TBD); Trace shows the R2.9 text; one "Spec" item closes by sign-off. |
 
-  - [ ] Click through AC-1 … AC-10 in the desktop app (Kevin).
+  - [x] Click through AC-1 … AC-10 in the desktop app (Kevin).
+    _2026-12-18: Dropped at Kevin's request; the headless scenarios above stand as the pass._
 - [ ] T29 README and `ARCHITECTURE.md` sections, README screenshots (Check panel, Trace, Verify), and
   the Epic 41 entry in `ROADMAP.md`.
   _2026-12-18: `ARCHITECTURE.md` ("Closing the loop") and the Epic 41 entry are written. The README
