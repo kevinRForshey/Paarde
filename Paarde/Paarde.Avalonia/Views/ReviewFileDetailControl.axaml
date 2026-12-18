@@ -13,54 +13,56 @@
          header already shows it) and the CodeEditor are both gone, since editing now happens on the
          file's own Explorer tab via EffectiveContent (T1/T5/T13), not here. Undo/Redo went with the
          editor; Revert still works since it acts on EditedContent directly. -->
-    <Grid RowDefinitions="Auto,Auto,Auto,*">
-        <StackPanel Grid.Row="0" Margin="0,0,0,8" Orientation="Horizontal" Spacing="8">
-            <Button Command="{Binding RevertToProposedCommand}"
-                     Classes="danger"
-                     ToolTip.Tip="Discard your edits and go back to what Claude proposed.">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:SymbolIcon Symbol="Restore" FontSize="14" />
-                    <TextBlock Text="Revert to proposed" />
+    <Grid RowDefinitions="Auto,Auto,*">
+        <!-- One toolbar for the file: select all/none and the selection count, the inline revert
+             only once the user has edited, and the rarer actions (invert, both reverts) under ⋯. -->
+        <Grid Grid.Row="0" Margin="0,0,0,8" ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSelectableHunks}">
+                    <Button Command="{Binding SelectAllHunksCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:SymbolIcon Symbol="SelectAll" FontSize="14" />
+                            <TextBlock Text="Select all" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding SelectNoHunksCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:SymbolIcon Symbol="ClearSelection" FontSize="14" />
+                            <TextBlock Text="Select none" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" Opacity="0.7" />
                 </StackPanel>
+                <TextBlock Text="Edited" IsVisible="{Binding IsDirty}" VerticalAlignment="Center" FontStyle="Italic" Opacity="0.7" />
+                <Button Command="{Binding RevertToProposedCommand}"
+                        Classes="danger"
+                        IsVisible="{Binding IsDirty}"
+                        ToolTip.Tip="Discard your edits and go back to what Claude proposed.">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:SymbolIcon Symbol="Restore" FontSize="14" />
+                        <TextBlock Text="Revert to proposed" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <Button Grid.Column="1" Name="FileMoreButton" VerticalAlignment="Center" ToolTip.Tip="More actions for this file">
+                <ui:SymbolIcon Symbol="More" FontSize="14" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem Header="Invert selection" Command="{Binding InvertHunkSelectionCommand}"
+                                  IsVisible="{Binding HasSelectableHunks}" />
+                        <MenuItem Header="Revert to proposed" Command="{Binding RevertToProposedCommand}"
+                                  ToolTip.Tip="Discard your edits and go back to what Claude proposed." />
+                        <MenuItem Header="Revert to original" Command="{Binding RevertToOriginalCommand}"
+                                  ToolTip.Tip="Discard your edits and the proposed change, going back to the file on disk." />
+                    </MenuFlyout>
+                </Button.Flyout>
             </Button>
-            <Button Command="{Binding RevertToOriginalCommand}"
-                     Classes="danger"
-                     ToolTip.Tip="Discard your edits and the proposed change, going back to the file on disk.">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:SymbolIcon Symbol="Restore" FontSize="14" />
-                    <TextBlock Text="Revert to original" />
-                </StackPanel>
-            </Button>
-            <TextBlock Text="Edited" IsVisible="{Binding IsDirty}" VerticalAlignment="Center" FontStyle="Italic" Opacity="0.7" />
-        </StackPanel>
-
-        <StackPanel Grid.Row="1" Margin="0,0,0,8" Orientation="Horizontal" Spacing="8"
-                    IsVisible="{Binding HasSelectableHunks}">
-            <Button Command="{Binding SelectAllHunksCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:SymbolIcon Symbol="SelectAll" FontSize="14" />
-                    <TextBlock Text="Select all" />
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding SelectNoHunksCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:SymbolIcon Symbol="ClearSelection" FontSize="14" />
-                    <TextBlock Text="Select none" />
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding InvertHunkSelectionCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:SymbolIcon Symbol="Switch" FontSize="14" />
-                    <TextBlock Text="Invert selection" />
-                </StackPanel>
-            </Button>
-            <TextBlock Text="{Binding SelectionSummary}" VerticalAlignment="Center" Opacity="0.7" />
-        </StackPanel>
+        </Grid>
 
         <!-- T8.4.3: lets the user jump between steps instead of only scrolling, with a position
              indicator for tutorials with many steps. Hidden entirely for a file with no resolved
              steps (RebuildSteps leaves Steps empty), same as the select-all row above. -->
-        <StackPanel Name="StepNavigationPanel" Grid.Row="2" Margin="0,0,0,8" Orientation="Horizontal" Spacing="8">
+        <StackPanel Name="StepNavigationPanel" Grid.Row="1" Margin="0,0,0,8" Orientation="Horizontal" Spacing="8">
             <Button Name="PreviousStepButton" Click="OnPreviousStepButtonClick"
                      ToolTip.Tip="Jump to the previous step.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -79,7 +81,7 @@
             <ProgressBar Name="StepProgressBar" Width="120" Height="6" VerticalAlignment="Center" Minimum="0" />
         </StackPanel>
 
-        <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
             <ItemsControl Name="StepsItemsControl">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="viewmodels:TutorialStepViewModel">
@@ -93,17 +95,26 @@
                                            FontStyle="Italic" Opacity="0.7" />
                             </StackPanel>
                             <controls:MarkdownTextBlock Text="{Binding Explanation}" />
+                            <!-- A disabled action (View in Diff with no Diffs page open) is hidden, not
+                                 greyed out, and the question box opens from Ask instead of showing
+                                 on every step. -->
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Apply this change" Command="{Binding ApplyCommand}" />
+                                <Button Content="Apply this change" Command="{Binding ApplyCommand}"
+                                        IsVisible="{Binding $self.IsEffectivelyEnabled}" />
                                 <Button Content="Explain further" Command="{Binding ExplainFurtherCommand}"
-                                         ToolTip.Tip="Ask Claude Code to go deeper on this step, continuing this tutorial's conversation." />
+                                        IsVisible="{Binding $self.IsEffectivelyEnabled}"
+                                        ToolTip.Tip="Ask Claude Code to go deeper on this step, continuing this tutorial's conversation." />
+                                <ToggleButton Name="AskToggle" Content="Ask…"
+                                              ToolTip.Tip="Ask Claude Code about this step, continuing this tutorial's conversation." />
                                 <Button Content="View in Diff" Command="{Binding ViewInDiffCommand}"
-                                         ToolTip.Tip="Jump to this step's change on the Diffs page." />
+                                        IsVisible="{Binding $self.IsEffectivelyEnabled}"
+                                        ToolTip.Tip="Jump to this step's change on the Diffs page." />
                                 <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center" />
                             </StackPanel>
                             <controls:MarkdownTextBlock Text="{Binding FurtherExplanation}" FontStyle="Italic" Opacity="0.85"
                                        IsVisible="{Binding FurtherExplanation, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="8"
+                                        IsVisible="{Binding #AskToggle.IsChecked}">
                                 <TextBox Text="{Binding QuestionText, Mode=TwoWay}"
                                          Watermark="Ask a question about this step..."
                                          Width="320" />
