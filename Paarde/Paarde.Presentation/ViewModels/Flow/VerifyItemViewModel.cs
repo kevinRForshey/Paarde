@@ -28,6 +28,13 @@ public sealed partial class VerifyItemViewModel(VerificationItem item, bool hasU
 
     public bool IsOpen => Item.IsOpen;
 
+    // T27: the evidence chip's colour, green when met and amber when judged not met.
+    public bool IsMet => !Item.IsOpen;
+
+    public bool IsNotMet => Item.Evidence is EvidenceKind.AgentNotMet or EvidenceKind.UserNotMet;
+
+    public string AccessibleName => $"{Id}: {Text}. {EvidenceText}";
+
     // Clear is only offered when there's a user verdict to clear.
     public bool HasUserVerdict { get; } = hasUserVerdict;
 

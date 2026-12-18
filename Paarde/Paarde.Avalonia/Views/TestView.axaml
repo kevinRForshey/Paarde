@@ -5,6 +5,7 @@
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:views="using:Paarde.Avalonia.Views"
              x:Class="Paarde.Avalonia.Views.TestView"
              x:DataType="vm:TestViewModel">
 
@@ -139,6 +140,15 @@
                     <TextBlock Text="{Binding Claims.ResultText}" IsVisible="{Binding Claims.IsResolved}" Opacity="0.75" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
+
+            <!-- specs/spec-closed-loop T27 (R4.1–R4.7): verify the spec and close it. -->
+            <ContentControl Name="VerifySpec" Content="{Binding Verify}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="flow:VerifySpecViewModel">
+                        <views:VerifySpecView />
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
 
             <!-- Still open in the spec. -->
             <Border Classes="card" IsVisible="{Binding HasOpenItems}">

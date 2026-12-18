@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
+             x:Class="Paarde.Avalonia.Views.CloseSpecView"
+             x:DataType="flow:VerifySpecViewModel"
+             MaxWidth="640">
+    <!-- specs/spec-closed-loop T27 (R4.7, NFR-6): the body of the Close dialog. Each item that
+         isn't verified stays open as an exception, and needs a note saying why. -->
+    <ScrollViewer MaxHeight="520" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12" Margin="0,0,12,0">
+            <TextBlock TextWrapping="Wrap"
+                       Text="These items aren't verified. Close the spec anyway by saying why each one can stay open. The notes go into verification.md." />
+            <ItemsControl Name="ExceptionItems" ItemsSource="{Binding OpenItems}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="10" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="flow:VerifyItemViewModel">
+                        <StackPanel Spacing="4">
+                            <TextBlock TextWrapping="Wrap">
+                                <Run Text="{Binding Id}" FontWeight="SemiBold" />
+                                <Run Text=" · " />
+                                <Run Text="{Binding Text}" />
+                            </TextBlock>
+                            <TextBlock Opacity="0.7" FontSize="12" Text="{Binding EvidenceText}" />
+                            <TextBox Text="{Binding ExceptionNote}" Watermark="Why it can stay open" TextWrapping="Wrap"
+                                     AutomationProperties.Name="{Binding Id, StringFormat='Note for {0}'}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

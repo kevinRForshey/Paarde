@@ -170,8 +170,14 @@ Phases A and B have no dependency on C or D.
   `SpecRailText` show it in place of the phases (or prefix "Reopened · "). The workspace exposes the
   banner's title and text, shown as a Success or Warning `InfoBar` above the phase card. All refresh
   through the workspace's `Changed` event, which a close's `Reload` raises._
-- [ ] T27 Avalonia Verify card and Close dialog; render test with every evidence kind. _(R4.1, R4.2,
+- [x] T27 Avalonia Verify card and Close dialog; render test with every evidence kind. _(R4.1, R4.2,
   NFR-6)_
+  _2026-12-18: Done. `VerifySpecView` is the card, hosted on the Test step through a `ContentControl`
+  so its bindings never see the `TestViewModel` (binding `DataContext` directly raised a cast error
+  on first layout). Each row's ⋯ flyout takes an optional note and offers Sign off, Mark not met and
+  Clear. `CloseSpecDialog` lists the open items with a note box each and enables its button once
+  every note is filled. The render walk drives a card over a canned agent through all six evidence
+  kinds and then the dialog._
 
 ## Phase E — Finish
 

@@ -398,6 +398,7 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
             Expect(shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == TestViewModel.UnrecognizedText),
                 "the unrecognized-project text");
         });
+        await VerifyCheckpointsAsync(spec, window);
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));
 
         // specs/tool-window-shell R5.2: the Flow tool window lists the five steps.

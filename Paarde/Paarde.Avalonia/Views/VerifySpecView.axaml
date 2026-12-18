@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="Paarde.Avalonia.Views.VerifySpecView"
+             x:DataType="flow:VerifySpecViewModel">
+    <!-- specs/spec-closed-loop T27 (R4.1–R4.7, NFR-6): the Test step's Verify card. One row per
+         leaf requirement with its evidence chip, the agent's or the user's note, and a ⋯ menu to
+         sign it off or mark it not met; then close the spec. -->
+    <UserControl.Styles>
+        <Style Selector="Border.chip.success">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.chip.caution">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Name="VerifyCard" Classes="card" IsVisible="{Binding IsAvailable}">
+        <StackPanel Spacing="10">
+            <TextBlock Text="Verify the spec" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Classes="muted" Text="{Binding CheckRunText}" />
+            <ui:InfoBar IsOpen="{Binding OpenTasksWarning, Converter={x:Static ObjectConverters.IsNotNull}}" IsClosable="False"
+                        Severity="Warning" Message="{Binding OpenTasksWarning}" />
+            <ui:InfoBar IsOpen="{Binding ClosedText, Converter={x:Static ObjectConverters.IsNotNull}}" IsClosable="False"
+                        Severity="Success" Message="{Binding ClosedText}" />
+            <ItemsControl Name="VerifyItems" ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="flow:VerifyItemViewModel">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,3"
+                              AutomationProperties.Name="{Binding AccessibleName}">
+                            <TextBlock Classes="taskid" Text="{Binding Id}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Border Classes="chip evidence" Classes.success="{Binding IsMet}" Classes.caution="{Binding IsNotMet}">
+                                        <TextBlock Text="{Binding EvidenceText}" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" />
+                                <ItemsControl ItemsSource="{Binding References}" IsVisible="{Binding HasReferences}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Classes="muted" FontSize="12" Text="{Binding StringFormat='→ {0}'}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <Button Grid.Column="2" Classes="verify-more" Content="⋯" VerticalAlignment="Top"
+                                    ToolTip.Tip="Sign off or mark not met"
+                                    AutomationProperties.Name="{Binding Id, StringFormat='More for {0}'}">
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                        <StackPanel Spacing="8" Width="280">
+                                            <TextBox Text="{Binding NoteDraft}" Watermark="Note (optional)" TextWrapping="Wrap" AcceptsReturn="True"
+                                                     AutomationProperties.Name="Note" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button Content="Sign off" Command="{Binding SignOffCommand}" Classes="accent" />
+                                                <Button Content="Mark not met" Command="{Binding MarkNotMetCommand}" />
+                                                <Button Content="Clear" Command="{Binding ClearCommand}" IsVisible="{Binding HasUserVerdict}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted" Text="{Binding AgentStatus}" IsVisible="{Binding AgentStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <ui:InfoBar IsOpen="{Binding HasAgentError}" IsClosable="False" Severity="Error" Message="{Binding AgentError}" />
+            <ui:InfoBar IsOpen="{Binding CloseError, Converter={x:Static ObjectConverters.IsNotNull}}" IsClosable="False"
+                        Severity="Error" Message="{Binding CloseError}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Name="AskAgentButton" Content="{Binding AskAgentLabel}" Command="{Binding AskAgentCommand}" />
+                <Button Content="Cancel" Command="{Binding CancelAskCommand}" IsVisible="{Binding IsAsking}" />
+                <Button Name="CloseSpecButton" Content="Close spec" Classes="accent" Command="{Binding CloseCommand}"
+                        ToolTip.Tip="{Binding CloseBlockedReason}" />
+                <Button Content="Close with exceptions…" Command="{Binding CloseWithExceptionsCommand}"
+                        IsVisible="{Binding HasOpenItems}" />
+            </StackPanel>
+            <TextBlock Classes="muted" FontSize="12" Text="{Binding CloseBlockedReason}"
+                       IsVisible="{Binding CloseBlockedReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+    </Border>
+</UserControl>
