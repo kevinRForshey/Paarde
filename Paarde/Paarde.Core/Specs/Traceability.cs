@@ -135,14 +135,37 @@ public sealed partial class RequirementIndex
 
             var wrapped = SpecLintText.Continuation(lines, definition.Line).Select(n => lines[n - 1]);
             var joined = string.Join(' ', wrapped.Prepend(definition.Text));
-            fullTexts[definition.Id] = Whitespace().Replace(HtmlComment().Replace(joined, " "), " ").Trim();
+            fullTexts[definition.Id] = CollapseWhitespace(joined.Contains("<!--", StringComparison.Ordinal) ? HtmlComment().Replace(joined, " ") : joined);
         }
 
         return new RequirementIndex(ids, texts, definitions, fullTexts);
     }
 
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Whitespace();
+    // Runs of whitespace become one space, trimmed. A loop rather than a regex: it runs once per
+    // requirement on every check (specs/spec-closed-loop NFR-2).
+    private static string CollapseWhitespace(string text)
+    {
+        var result = new System.Text.StringBuilder(text.Length);
+        var pendingSpace = false;
+        foreach (var c in text)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                pendingSpace = result.Length > 0;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                result.Append(' ');
+                pendingSpace = false;
+            }
+
+            result.Append(c);
+        }
+
+        return result.ToString();
+    }
 
     [GeneratedRegex(@"<!--.*?-->")]
     private static partial Regex HtmlComment();

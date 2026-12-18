@@ -139,6 +139,10 @@ public class SpecLintTests
     [InlineData("- **R1** Files, folders, etc.", "etc.")]
     [InlineData("- **NFR-1** Fast.", "fast")]
     [InlineData("- **R1** Show some rows.", "some")]
+    [InlineData("- **R1** Export CSV and/or JSON.", "and/or")]
+    [InlineData("- **R1** Cache the rows If Possible.", "if possible")]
+    [InlineData("- **R1** Scale as appropriate.", "as appropriate")] // the phrase, not "appropriate" on its own
+    [InlineData("- **R1** Respond QUICKLY.", "quickly")]
     public void VagueTermsAreFoundWholeWordAndCaseInsensitive(string line, string term)
     {
         var finding = Assert.Single(Rule("R1.3.3", Requirements(line + "\n\n- **AC-1** Works.")));
@@ -147,6 +151,8 @@ public class SpecLintTests
 
     [Theory]
     [InlineData("- **R1** Something breakfast steadfast handsome.")] // only inside other words
+    [InlineData("- **R1** A fast-paced, some-what, etcetera list.")]   // part of a hyphenated or longer word
+    [InlineData("- **R1** Save as needs be, and/order, if possibly.")]  // phrases that only start like a term
     [InlineData("- **R1** Reject the word \"fast\" in names.")]       // quoted mention
     [InlineData("- **R1** Call `Fast()` first.")]                     // code
     [InlineData("### R1 — Make it fast\n\n- **R1.1** Under 50 ms.")]   // parent with children

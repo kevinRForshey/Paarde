@@ -85,21 +85,90 @@ internal static partial class RequirementsRules
                 {
                     var text = SpecLintText.WithoutQuotesAndCode(context.Lines[line - 1]);
                     var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (Match match in TermPattern().Matches(text))
+                    foreach (var term in FindTerms(text))
                     {
-                        if (Terms.Contains(match.Value) && reported.Add(match.Value))
+                        if (reported.Add(term))
                         {
                             yield return new LintFinding(Id, LintSeverity.Warning, line,
-                                $"\"{match.Value.ToLowerInvariant()}\" in {definition.Id} is vague. Say what it means in numbers or behaviour someone can check.");
+                                $"\"{term.ToLowerInvariant()}\" in {definition.Id} is vague. Say what it means in numbers or behaviour someone can check.");
                         }
                     }
                 }
             }
         }
 
-        // Every term, longest first so "as needed" wins over a shorter overlap.
-        [GeneratedRegex(@"(?<![\w-])(?:user-friendly|as needed|as appropriate|if possible|and/or|etc\.|appropriately|appropriate|efficiently|efficient|seamlessly|seamless|sufficient|reasonable|intuitive|flexible|adequate|normally|usually|optimal|minimal|quickly|several|robust|simply|simple|easily|quick|easy|fast|some)(?![\w-])", RegexOptions.IgnoreCase)]
-        private static partial Regex TermPattern();
+        // The phrases that span more than one word: (first word, the rest straight after it).
+        private static readonly (string First, string Tail)[] Phrases =
+        [
+            ("as", " needed"), ("as", " appropriate"), ("if", " possible"), ("and", "/or"), ("etc", "."),
+        ];
+
+        // The vague terms in a line, left to right. A word is a run of letters, digits, '_' and '-', so
+        // "fast-paced" isn't "fast" and "user-friendly" is one word. A plain scan, not a regex of
+        // every term: it keeps a 2,000-line document well inside NFR-2's 50 ms on slow machines.
+        internal static IEnumerable<string> FindTerms(string text)
+        {
+            var i = 0;
+            while (i < text.Length)
+            {
+                if (!IsWordChar(text[i]))
+                {
+                    i++;
+                    continue;
+                }
+
+                var start = i;
+                while (i < text.Length && IsWordChar(text[i]))
+                {
+                    i++;
+                }
+
+                var length = i - start;
+                if (length <= 3 && PhraseTail(text, start, i) is { } tail)
+                {
+                    i += tail.Length;
+                    yield return text[start..i];
+                }
+                else if (length is >= 4 and <= LongestTerm && TermLookup.Contains(text.AsSpan(start, length)))
+                {
+                    yield return text[start..i];
+                }
+            }
+        }
+
+        private const int LongestTerm = 13; // "appropriately", "user-friendly"
+
+        private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> TermLookup =
+            Terms.GetAlternateLookup<ReadOnlySpan<char>>();
+
+        // The rest of a phrase whose first word is text[start..end], or null.
+        private static string? PhraseTail(string text, int start, int end)
+        {
+            var word = text.AsSpan(start, end - start);
+            foreach (var (first, tail) in Phrases)
+            {
+                if (word.Equals(first, StringComparison.OrdinalIgnoreCase) && EndsPhrase(text, end, tail))
+                {
+                    return tail;
+                }
+            }
+
+            return null;
+        }
+
+        // `rest` follows at `at`, and a word doesn't carry on after it (a trailing "." ends "etc.").
+        private static bool EndsPhrase(string text, int at, string rest)
+        {
+            if (string.Compare(text, at, rest, 0, rest.Length, StringComparison.OrdinalIgnoreCase) != 0 || at + rest.Length > text.Length)
+            {
+                return false;
+            }
+
+            var after = at + rest.Length;
+            return rest == "." || after == text.Length || !IsWordChar(text[after]);
+        }
+
+        private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '-';
     }
 
     // R1.3.4
@@ -342,7 +411,8 @@ internal static partial class SpecLintText
     public static bool HasChildren(RequirementIndex index, string id) => index.HasDefinedChildren(id);
 
     // Inline code, "quoted" and “quoted” text, and HTML comments are mentions, not uses.
-    public static string WithoutQuotesAndCode(string line) => QuotedPattern().Replace(line, " ");
+    public static string WithoutQuotesAndCode(string line) =>
+        line.AsSpan().IndexOfAny("`\"“<") < 0 ? line : QuotedPattern().Replace(line, " ");
 
     public static string Shorten(string title)
     {
