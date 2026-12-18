@@ -132,8 +132,14 @@ Phases A and B have no dependency on C or D.
   `VerificationPlan` can take it. The time comes from an optional `TimeProvider`, the clock
   `TraceStore` uses for apply times, so the two can be compared. A cancelled or stopped run counts as
   not passed._
-- [ ] T22 `VerificationPlan.Build` (precedence, Tested rule, AC items, the synthetic Spec item) and
+- [x] T22 `VerificationPlan.Build` (precedence, Tested rule, AC items, the synthetic Spec item) and
   `CloseBlockedReason`; table-driven tests. _(R4.2, R4.6, R4.7, R4.10)_
+  _2026-12-18: Done (`Core/Specs/VerificationPlan.cs`). `Build` also takes the project's mentions,
+  because trace rows cover only R leaves and `AC-` items can be Tested too. Only a test mention of the
+  item or a deeper ID counts: a parent's or a task's doesn't. An item that tests mention but that isn't
+  Tested yet says why in `Detail` (no run, failed run, or code changed since). An Unsure verdict stays
+  None but keeps its reason. `CloseBlockedReason` takes optional exception notes, and a user's Not met
+  note counts as one._
 - [ ] T23 `Prompts/VerifySpecV1.txt`, `VerifyPrompt.Build` (60 KB budget), and
   `VerifyResponseParser` with validation; tests. _(R4.4, R4.5)_
 - [ ] T24 `spec.json` verification block, `VerificationMarkdown.Render` (deterministic), and
