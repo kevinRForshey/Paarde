@@ -203,4 +203,6 @@ Phases A and B have no dependency on C or D.
   - [ ] Click through AC-1 … AC-10 in the desktop app (Kevin).
 - [ ] T29 README and `ARCHITECTURE.md` sections, README screenshots (Check panel, Trace, Verify), and
   the Epic 41 entry in `ROADMAP.md`.
+  _2026-12-18: `ARCHITECTURE.md` ("Closing the loop") and the Epic 41 entry are written. The README
+  section and screenshots are waiting on the README and `docs/images` work that's still uncommitted._
 - [ ] T30 Dogfood: run Verify on this spec and commit its `verification.md`.
