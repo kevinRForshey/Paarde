@@ -255,7 +255,8 @@ public sealed class SpecClosedLoopAcceptanceTests : IDisposable
         Assert.Equal(("R1.2", "Adding an empty todo is rejected.", "Adding an empty or blank todo is rejected."), (change.Id, change.OldText, change.NewText));
         Assert.Equal(["T2"], impact.Tasks.Select(t => t.Id));
         Assert.Equal("Reopen 1 task and approve", impact.ReopenButtonText);
-        var tasks = File.ReadAllText(Spec.PathFor(SpecPhase.Tasks)!);
+        // On Windows the raw-string fixtures check out with CRLF, and the editor keeps the file's endings.
+        var tasks = File.ReadAllText(Spec.PathFor(SpecPhase.Tasks)!).ReplaceLineEndings("\n");
         Assert.Contains("- [ ] T2 Reject empty input _(R1.2)_\n  _2026-12-18: Reopened", tasks);
         Assert.Contains("- [x] T3 Done command _(R1.3)_", tasks);
     }
