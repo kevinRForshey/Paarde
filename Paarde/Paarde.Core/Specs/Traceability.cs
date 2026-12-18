@@ -14,6 +14,8 @@ public sealed partial class RequirementIndex
 
     private readonly Dictionary<string, int> _lines;
 
+    private readonly HashSet<string> _parents;
+
     private RequirementIndex(
         IReadOnlyList<string> ids,
         Dictionary<string, string>? texts = null,
@@ -30,9 +32,8 @@ public sealed partial class RequirementIndex
 
         _defined = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
         _known = new HashSet<string>(ids.SelectMany(SelfAndAncestors), StringComparer.OrdinalIgnoreCase);
-        Leaves = ids
-            .Where(id => IsImplementable(id) && !ids.Any(other => ParentOf(other) is { } p && string.Equals(p, id, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
+        _parents = new HashSet<string>(ids.Select(ParentOf).OfType<string>(), StringComparer.OrdinalIgnoreCase);
+        Leaves = ids.Where(id => IsImplementable(id) && !_parents.Contains(id)).ToList();
     }
 
     public static RequirementIndex Empty { get; } = new([]);
@@ -49,6 +50,9 @@ public sealed partial class RequirementIndex
     public IReadOnlyList<RequirementDefinition> Definitions { get; }
 
     public bool IsDefined(string id) => _defined.Contains(id);
+
+    // True when another defined ID is a direct child of this one (R2 when R2.1 is defined).
+    public bool HasDefinedChildren(string id) => _parents.Contains(id);
 
     // The 1-based line of the ID's first definition; 0 when it isn't defined.
     public int LineOf(string id) => _lines.TryGetValue(id, out var line) ? line : 0;

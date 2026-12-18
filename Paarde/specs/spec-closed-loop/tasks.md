@@ -9,12 +9,20 @@ Phases A and B have no dependency on C or D.
 - [x] T1 `RequirementIndex`: record definition lines (`LineOf`) and all definitions including
   duplicates (`Definitions`); existing traceability tests still pass. _(R1.2, R1.3.1)_
   _2026-12-18: Done. `RequirementDefinition(Id, Line, Text)`, with 1-based lines._
-- [ ] T2 `SpecLint` core: `LintFinding`, `LintResult`, `ILintRule`, `LintContext`, ignore-comment
+- [x] T2 `SpecLint` core: `LintFinding`, `LintResult`, `ILintRule`, `LintContext`, ignore-comment
   pre-pass and `IgnoredCount`; tests for the same-line and line-above ignores. _(R1.2, R1.7)_
-- [ ] T3 Requirements rules R1.3.1–R1.3.5 (vague-term set, whole-word matching, leaf-only scope);
+  _2026-12-18: Done (`Paarde.Core/Specs/SpecLint.cs`). Line 0 marks a whole-document finding, which
+  has no line to jump to and can't be ignored per line._
+- [x] T3 Requirements rules R1.3.1–R1.3.5 (vague-term set, whole-word matching, leaf-only scope);
   a table-driven test for each rule, including the no-false-positive cases. _(R1.3)_
-- [ ] T4 Tasks and design rules R1.4.1–R1.4.4 and R1.5 over `TraceabilityReport` / `SpecParser`;
+  _2026-12-18: Done (`SpecLintRules.cs`). Vague terms are checked in every leaf definition, NFR and AC
+  included, and quoted or code text is skipped. The templates have no `<…>` placeholders (their
+  guidance is HTML comments, which aren't flagged), so R1.3.5 flags the sample requirement instead
+  (`SpecTemplates.SampleRequirementTitle` / `SampleRequirementText`)._
+- [x] T4 Tasks and design rules R1.4.1–R1.4.4 and R1.5 over `TraceabilityReport` / `SpecParser`;
   tests. A benchmark-style test checks a 2,000-line document in under 50 ms. _(R1.4, R1.5, NFR-2)_
+  _2026-12-18: Done. R1.4.4 findings are document-level (line 0). About 19 ms for 2,000 lines, after
+  `RequirementIndex.HasDefinedChildren` replaced the O(n²) leaf scan._
 - [ ] T5 `SpecLintViewModel` (debounce on `FakeTimeProvider`, summary text, go-to-line request) wired
   into `SpecPhaseViewModel`; Approve confirms on Errors; tests. _(R1.1, R1.6, R1.8)_
 - [ ] T6 Avalonia Check panel under the phase editor, with the error marker on the phase chip;

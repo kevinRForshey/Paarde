@@ -13,6 +13,12 @@ public static class SpecTemplates
         _ => throw new ArgumentOutOfRangeException(nameof(phase)),
     };
 
+    // specs/spec-closed-loop R1.3.5: the sample text a new requirements.md starts with. The quality
+    // check flags it when it's still there.
+    public const string SampleRequirementTitle = "First requirement";
+
+    public const string SampleRequirementText = "Describe one thing the software must do.";
+
     public static string Requirements(string specName) => $"""
         # Requirements — {specName}
 
@@ -24,9 +30,9 @@ public static class SpecTemplates
 
         <!-- Number every requirement (R1, R1.1, ...) so tasks can refer to it. One testable statement each. -->
 
-        ### R1 — First requirement
+        ### R1 — {SampleRequirementTitle}
 
-        - **R1.1** Describe one thing the software must do.
+        - **R1.1** {SampleRequirementText}
 
         ## Acceptance criteria
 
