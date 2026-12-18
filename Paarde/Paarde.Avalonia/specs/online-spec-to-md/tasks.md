@@ -5,7 +5,8 @@
 ### Core types and address validation
 
 - [x] T1 Check the licences of AngleSharp (MIT) and SmartReader (Apache-2.0), add both packages to Paarde.Core, and create the `SpecImport` folder with `SpecImportFailure`, `SpecImportException` (with `Failure` and `StatusCode`), `FetchedPage` and `ImportedSpecDraft` as defined in the design _(R2.1, R3.1)_
-- [ ] T2 Add `SpecImportAddress`: trim the input, return a validation message for empty input, and accept only absolute `http`/`https` URIs with a non-empty host; any other input returns *That isn't a valid web address. Use a full address starting with http:// or https://.* _(R1.3, R1.4)_
+- [x] T2 Add `SpecImportAddress`: trim the input, return a validation message for empty input, and accept only absolute `http`/`https` URIs with a non-empty host; any other input returns *That isn't a valid web address. Use a full address starting with http:// or https://.* _(R1.3, R1.4)_
+  - Done 2026-12-17: `Paarde.Core/SpecImport/SpecImportAddress.cs`, `TryParse` plus `InvalidAddressMessage`; empty input gets its own `EmptyAddressMessage`. Fixes the build broken by T2.1 landing first.
   - [x] T2.1 Test `SpecImportAddress` with empty and whitespace-only input, `ftp://`, `file:///`, `example.com` without a scheme, a bare `http://`, http and https addresses with ports, and an IDN host _(R1.3, R1.4, AC-4)_
     - Done 2026-12-17: `Paarde.Core.Tests/SpecImport/SpecImportAddressTests.cs`. Expects T2 to provide `SpecImportAddress.TryParse(string?, out Uri?, out string?)` and `SpecImportAddress.InvalidAddressMessage`; the tests won't compile until T2 is built.
 
