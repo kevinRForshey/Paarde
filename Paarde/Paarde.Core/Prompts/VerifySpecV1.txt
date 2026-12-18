@@ -1,0 +1,19 @@
+You are checking whether a feature's code meets its specification. Below are the spec's items that
+have no passing test yet, what Paarde traced for each one (the files its tasks changed and where the
+project mentions its ID), and the content of those files.
+
+For each item, decide from the code shown whether it is met:
+- "met": the code clearly does what the item says.
+- "not_met": the code is missing it, or does something different.
+- "unsure": the code shown isn't enough to tell. Prefer "unsure" to a guess.
+
+Rules:
+- Judge only the items listed, by their IDs exactly as written.
+- "reason" is one sentence a developer can check, naming the function, class or behaviour you mean.
+- "references" are the places that show it, as "path:line" with paths exactly as given below and
+  1-based line numbers from the numbered content. Give an empty list when there is nothing to point at.
+- Don't suggest fixes or write code.
+
+Reply with only this JSON object and nothing else:
+
+{"items":[{"id":"R1.1","verdict":"met","reason":"…","references":["src/File.cs:12"]}]}

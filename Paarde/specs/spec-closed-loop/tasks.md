@@ -140,8 +140,14 @@ Phases A and B have no dependency on C or D.
   Tested yet says why in `Detail` (no run, failed run, or code changed since). An Unsure verdict stays
   None but keeps its reason. `CloseBlockedReason` takes optional exception notes, and a user's Not met
   note counts as one._
-- [ ] T23 `Prompts/VerifySpecV1.txt`, `VerifyPrompt.Build` (60 KB budget), and
+- [x] T23 `Prompts/VerifySpecV1.txt`, `VerifyPrompt.Build` (60 KB budget), and
   `VerifyResponseParser` with validation; tests. _(R4.4, R4.5)_
+  _2026-12-18: Done. `VerifyPrompt.FilesFor` picks the files to read: those the items' tasks changed
+  (newest first), then code and then tests that mention them, each with its mention lines. `Build`
+  shows files whole until the budget runs short, then only the lines around the mentions, and names
+  any file it left out so the agent answers "unsure" rather than "not met". The parser drops unknown
+  IDs and verdicts, repeated IDs, and absolute or `..`-escaping references. An answer with no JSON,
+  no `items`, or no usable verdict fails with an error._
 - [ ] T24 `spec.json` verification block, `VerificationMarkdown.Render` (deterministic), and
   `SpecCloseService`; `GateResult.Closure` with reopen detection; tests. _(R4.7, R4.8, R4.9, NFR-4)_
 - [ ] T25 `VerifySpecViewModel`: visibility and open-task warning, agent run as `RunKind.Verify` in
