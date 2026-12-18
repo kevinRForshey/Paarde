@@ -96,6 +96,26 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
 
     public SpecKind Kind => Gate.Kind;
 
+    // specs/spec-closed-loop R4.7, R4.9: the Spec step's banner for a closed or reopened spec.
+    public string? ClosureBannerTitle => Gate.Closure switch
+    {
+        SpecClosure.Reopened => "Reopened",
+        SpecClosure.Done or SpecClosure.DoneWithExceptions => FlowGuidance.ClosureLabel(Gate.Closure),
+        _ => null,
+    };
+
+    public string? ClosureBannerText => Gate.Closure switch
+    {
+        SpecClosure.Reopened => "Requirements changed since verification. Verify the spec again on the Test step to close it.",
+        SpecClosure.Done or SpecClosure.DoneWithExceptions when Status.Verification?.ClosedAt is { } at =>
+            $"Verified and closed on {at.ToLocalTime():d}. See {VerificationMarkdown.FileName} for the record.",
+        _ => null,
+    };
+
+    public bool IsClosedBannerShown => Gate.IsClosed;
+
+    public bool IsReopenedBannerShown => Gate.Closure == SpecClosure.Reopened;
+
     public IReadOnlyList<SpecPhaseViewModel> Phases { get; }
 
     // The Tasks document as last read, for the Build step and progress counts.
@@ -215,6 +235,10 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
 
         OnPropertyChanged(nameof(Gate));
         OnPropertyChanged(nameof(Kind));
+        OnPropertyChanged(nameof(ClosureBannerTitle));
+        OnPropertyChanged(nameof(ClosureBannerText));
+        OnPropertyChanged(nameof(IsClosedBannerShown));
+        OnPropertyChanged(nameof(IsReopenedBannerShown));
         OnPropertyChanged(nameof(VisiblePhases));
         Changed?.Invoke(this, EventArgs.Empty);
     }

@@ -164,8 +164,12 @@ Phases A and B have no dependency on C or D.
   CLI run and records it with the new `IRunSessionStore.RecordStandaloneRun`, so the Build session
   stays active; History labels it "Verify". The Close dialog is `ICloseSpecDialog` (Avalonia in T27).
   Agent verdicts last for the session; user verdicts are in `spec.json`._
-- [ ] T26 **Done ✓** and **Reopened** in the spec list, the rail and the Spec step banner; tests.
+- [x] T26 **Done ✓** and **Reopened** in the spec list, the rail and the Spec step banner; tests.
   _(R4.7, R4.9)_
+  _2026-12-18: Done. `FlowGuidance.ClosureLabel` names the closure; `SpecPickerOption.Summarize` and
+  `SpecRailText` show it in place of the phases (or prefix "Reopened · "). The workspace exposes the
+  banner's title and text, shown as a Success or Warning `InfoBar` above the phase card. All refresh
+  through the workspace's `Changed` event, which a close's `Reload` raises._
 - [ ] T27 Avalonia Verify card and Close dialog; render test with every evidence kind. _(R4.1, R4.2,
   NFR-6)_
 

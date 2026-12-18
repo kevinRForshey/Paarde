@@ -378,6 +378,20 @@
                        Text="{Binding SpecCostText}"
                        IsVisible="{Binding SpecCostText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
+            <!-- specs/spec-closed-loop R4.7, R4.9: a closed spec, or one reopened by a requirements change. -->
+            <ContentControl Name="ClosureBanner" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
+                        <StackPanel>
+                            <ui:InfoBar Severity="Success" IsClosable="False" IsOpen="{Binding IsClosedBannerShown}"
+                                        Title="{Binding ClosureBannerTitle}" Message="{Binding ClosureBannerText}" />
+                            <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding IsReopenedBannerShown}"
+                                        Title="{Binding ClosureBannerTitle}" Message="{Binding ClosureBannerText}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+
             <!-- The open spec: the selected phase (its phase bar is in the picker row above). -->
             <!-- A template, so nothing binds through Workspace while it is still null. -->
             <ContentControl Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}">
