@@ -25,6 +25,49 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     {
         _workspace = workspace;
         Phase = phase;
+        Lint = new SpecLintViewModel(phase, workspace.Dispatcher, GoToLine);
+    }
+
+    // specs/spec-closed-loop R1.1: the quality check for this phase's document.
+    public SpecLintViewModel Lint { get; }
+
+    // The Check panel shows under the document and under the editor (R1.1).
+    public bool ShowCheckPanel => (ShowDocument || IsEditing) && Lint.HasChecked;
+
+    // R1.2: the view moves the editor caret to this 1-based line.
+    public event EventHandler<int>? GoToLineRequested;
+
+    private void GoToLine(int line)
+    {
+        if (!IsEditing)
+        {
+            if (!CanEdit)
+            {
+                return;
+            }
+
+            Edit();
+        }
+
+        GoToLineRequested?.Invoke(this, line);
+    }
+
+    partial void OnEditTextChanged(string value)
+    {
+        if (IsEditing)
+        {
+            Lint.Schedule(value, _workspace.RequirementsIndex);
+        }
+    }
+
+    partial void OnIsEditingChanged(bool value)
+    {
+        if (!value)
+        {
+            Lint.CheckNow(DocumentText, _workspace.RequirementsIndex);
+        }
+
+        OnPropertyChanged(nameof(ShowCheckPanel));
     }
 
     public SpecPhase Phase { get; }
@@ -66,12 +109,12 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusChipText), nameof(StatusChipKind), nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove),
-        nameof(CanUnapprove), nameof(IsMissing), nameof(IsSkipped), nameof(ShowDocument), nameof(CanEdit), nameof(CanDraft),
+        nameof(CanUnapprove), nameof(IsMissing), nameof(IsSkipped), nameof(ShowDocument), nameof(ShowCheckPanel), nameof(CanEdit), nameof(CanDraft),
         nameof(CanRevise), nameof(CanSendRevision))]
     private PhaseStatus status;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(ShowDocument),
+    [NotifyPropertyChangedFor(nameof(StatusGlyph), nameof(AccessibleName), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(ShowDocument), nameof(ShowCheckPanel),
         nameof(CanDraft), nameof(CanRevise), nameof(CanSendRevision))]
     private bool isLocked;
 
@@ -94,7 +137,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private bool isSelected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowDocument), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(CanDraft), nameof(CanRevise),
+    [NotifyPropertyChangedFor(nameof(ShowDocument), nameof(ShowCheckPanel), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(CanDraft), nameof(CanRevise),
         nameof(CanSendRevision))]
     private bool isEditing;
 
@@ -146,7 +189,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     private string? draftError;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasProposal), nameof(ShowDocument), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(CanDraft),
+    [NotifyPropertyChangedFor(nameof(HasProposal), nameof(ShowDocument), nameof(ShowCheckPanel), nameof(CanApprove), nameof(ShowApprove), nameof(CanEdit), nameof(CanDraft),
         nameof(CanRevise), nameof(CanSendRevision))]
     private string? proposedText;
 
@@ -284,6 +327,12 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         NeedsReview = state.NeedsReview;
         Approval = state.Approval;
         DocumentText = text ?? string.Empty;
+        if (!IsEditing)
+        {
+            Lint.CheckNow(DocumentText, _workspace.RequirementsIndex);
+            OnPropertyChanged(nameof(ShowCheckPanel));
+        }
+
         if (ApprovalCheck is { } check && (check.ContentHash != SpecApprovalChecks.HashOf(Phase, DocumentText) || !CanApprove))
         {
             // The question was about content that's gone, or there's nothing to approve now.

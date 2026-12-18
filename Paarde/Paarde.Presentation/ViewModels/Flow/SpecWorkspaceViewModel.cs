@@ -90,6 +90,12 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
 
     public TraceabilityReport? Coverage { get; private set; }
 
+    // specs/spec-closed-loop R1.4: the requirements the Tasks quality check reads. Null when there's
+    // no requirements document.
+    public RequirementIndex? RequirementsIndex { get; private set; }
+
+    internal IUiDispatcher Dispatcher => _dispatcher;
+
     // Highlights the open tasks while the spec is reworked after a failed test.
     public bool HighlightOpenTasks
     {
@@ -163,6 +169,7 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
         Gate = SpecGate.Evaluate(Spec, Status, path => texts.FirstOrDefault(kv => Spec.PathFor(kv.Key) == path).Value);
 
         TasksDocument = texts[SpecPhase.Tasks] is { } tasksText ? SpecParser.Parse(tasksText) : null;
+        RequirementsIndex = texts[SpecPhase.Requirements] is { } requirementsText ? RequirementIndex.Parse(requirementsText) : null;
         Coverage = TasksDocument is not null && Gate.Kind == SpecKind.Full && texts[SpecPhase.Requirements] is { } req
             ? TraceabilityReport.Build(RequirementIndex.Parse(req), TasksDocument)
             : null;
@@ -324,6 +331,20 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
             if (!await _dialogs.ConfirmAsync(
                     "Approve tasks with gaps?",
                     SpecPhaseViewModel.CoverageSummary(coverage) + " Approve the tasks anyway?",
+                    "Approve anyway",
+                    "Cancel"))
+            {
+                return false;
+            }
+        }
+
+        // specs/spec-closed-loop R1.6: errors ask first; warnings never do.
+        if (SpecLint.Check(phase, text, phase == SpecPhase.Tasks ? RequirementsIndex : null) is { HasErrors: true } lint)
+        {
+            var count = lint.ErrorCount == 1 ? "1 error" : $"{lint.ErrorCount} errors";
+            if (!await _dialogs.ConfirmAsync(
+                    $"Approve {title.ToLowerInvariant()} with errors?",
+                    $"This document has {count}. Approve anyway?",
                     "Approve anyway",
                     "Cancel"))
             {

@@ -23,8 +23,11 @@ Phases A and B have no dependency on C or D.
   tests. A benchmark-style test checks a 2,000-line document in under 50 ms. _(R1.4, R1.5, NFR-2)_
   _2026-12-18: Done. R1.4.4 findings are document-level (line 0). About 19 ms for 2,000 lines, after
   `RequirementIndex.HasDefinedChildren` replaced the O(n²) leaf scan._
-- [ ] T5 `SpecLintViewModel` (debounce on `FakeTimeProvider`, summary text, go-to-line request) wired
+- [x] T5 `SpecLintViewModel` (debounce on `FakeTimeProvider`, summary text, go-to-line request) wired
   into `SpecPhaseViewModel`; Approve confirms on Errors; tests. _(R1.1, R1.6, R1.8)_
+  _2026-12-18: Done. Debounces with the house `IUiTimer` pattern (`FakeUiTimer.Tick()` in tests) in
+  place of `TimeProvider`. `SpecPhaseViewModel.Lint`, `ShowCheckPanel` and `GoToLineRequested`;
+  `SpecWorkspaceViewModel.RequirementsIndex`._
 - [ ] T6 Avalonia Check panel under the phase editor, with the error marker on the phase chip;
   caret navigation; render test with no binding errors. _(R1.1, R1.2, R1.8, NFR-6)_
 
