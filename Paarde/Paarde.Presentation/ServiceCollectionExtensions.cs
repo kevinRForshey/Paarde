@@ -63,6 +63,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<IFileChangeApplyService, FileChangeApplyService>();
         services.AddSingleton<IApplyBackupStore, ApplyBackupStore>();
         services.AddSingleton<IApplyHistoryStore, ApplyHistoryStore>();
+        services.AddSingleton<ITraceStore, TraceStore>();
         services.AddSingleton<IApplyHistoryLog, ApplyHistoryLog>();
 
         // Persists each run to %AppData%/<ApplicationDataFolder>/Sessions/*.json - reads

@@ -85,8 +85,13 @@ Phases A and B have no dependency on C or D.
   output test. _(R2.2, NFR-4)_
   _2026-12-18: Done (`TraceFile.cs`). Times are written in UTC, and writing no entries deletes the
   file. `SpecIdOrder` sorts IDs numerically (T2 before T10, R1.2 before R1.10)._
-- [ ] T16 `ITraceStore` / `TraceStore` hooked into apply, undo and revert-all; the `targetTasks` field
+- [x] T16 `ITraceStore` / `TraceStore` hooked into apply, undo and revert-all; the `targetTasks` field
   on `PromptResultStore.SetResult`, set by the Build step; tests. _(R2.1, R2.2)_
+  _2026-12-18: Done. The field is `BuildTarget(SpecFolder, TaskIds)`, carried on `PromptLaunchRequest`
+  and `SetResult`. `ApplyOrchestrationService` takes an optional `ITraceStore` and records one apply per
+  written batch, traced or not, so Undo always takes back the matching apply. Revert all removes only
+  this session's entries. Line counts ignore the final newline. `PromptViewModel` keeps kind and target
+  in one `_launch` field to stay under the 800-line limit._
 - [ ] T17 `IdMentionIndex`: git tracked files or a filtered walk, skip rules, cancellation, and
   background execution; tests on a temp folder. A test checks 20,000 small files in under 5 s.
   _(R2.6, NFR-2)_
