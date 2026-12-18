@@ -202,8 +202,11 @@ Phases A and B have no dependency on C or D.
 
   - [x] Click through AC-1 … AC-10 in the desktop app (Kevin).
     _2026-12-18: Dropped at Kevin's request; the headless scenarios above stand as the pass._
-- [ ] T29 README and `ARCHITECTURE.md` sections, README screenshots (Check panel, Trace, Verify), and
+- [x] T29 README and `ARCHITECTURE.md` sections, README screenshots (Check panel, Trace, Verify), and
   the Epic 41 entry in `ROADMAP.md`.
   _2026-12-18: `ARCHITECTURE.md` ("Closing the loop") and the Epic 41 entry are written. The README
   section and screenshots are waiting on the README and `docs/images` work that's still uncommitted._
+  _2026-12-18: Done. README sections for the Check panel, change impact, Trace and Verify & close;
+  `ReadmeScreenshots` takes `spec-check`, `spec-trace` and `verify`. The Trace row's text now
+  trims instead of running into the Tasks column._
 - [ ] T30 Dogfood: run Verify on this spec and commit its `verification.md`.
