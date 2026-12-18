@@ -74,9 +74,13 @@ Phases A and B have no dependency on C or D.
 
 ## Phase C — Trace
 
-- [ ] T14 `IdMentionScanner`: dictionary regex with boundaries, the `R1_2` alias in test files, the
+- [x] T14 `IdMentionScanner`: dictionary regex with boundaries, the `R1_2` alias in test files, the
   comment/string lexer by extension, and `IsTestPath`; tests including the `R10`/`GR1`/`R1.2`
   non-matches (AC-5). _(R2.3, R2.4)_
+  _2026-12-18: Done. A sealed class: `IdMentionScanner.For(ids, specFolderName)` builds the regexes
+  once for the whole project walk, and the static `Scan` from the design remains for one file. A line
+  naming another spec's folder (`specs/other R1`) is skipped, so two specs' `R1`s don't mix. Markdown
+  and unknown extensions count everywhere. Each ID is reported once per line._
 - [ ] T15 `TraceEntry`, `trace.json` serializer (sorted, relative `/` paths, `\n`); deterministic
   output test. _(R2.2, NFR-4)_
 - [ ] T16 `ITraceStore` / `TraceStore` hooked into apply, undo and revert-all; the `targetTasks` field
