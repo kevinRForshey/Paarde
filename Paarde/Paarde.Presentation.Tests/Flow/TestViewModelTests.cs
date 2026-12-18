@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
 using Paarde.Presentation.Services;
@@ -38,7 +39,31 @@ public class TestViewModelTests
             await _settings.SaveSettingAsync(BuildTestSettingsKeys.TestCommand, test);
         }
 
-        return new TestViewModel(_coordinator, _runner, _settings, _spec, _launcher, _dialogs, _navigation, _results);
+        return new TestViewModel(_coordinator, _runner, _settings, _spec, _launcher, _dialogs, _navigation, _results, time: _time);
+    }
+
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public async Task LastCheckRun_RecordsEachRunsTimeAndCounts()
+    {
+        var vm = await CreateAsync();
+        await vm.LoadChecksAsync();
+        Assert.Null(vm.LastCheckRun);
+        var raised = 0;
+        vm.PropertyChanged += (_, e) => raised += e.PropertyName == nameof(TestViewModel.LastCheckRun) ? 1 : 0;
+
+        _runner.ResultsToReturn.Enqueue(Ok());
+        _runner.ResultsToReturn.Enqueue(Ok());
+        await vm.RunChecksCommand.ExecuteAsync(null);
+        Assert.Equal(new CheckRunSummary(_time.GetUtcNow(), true, 2, 2), vm.LastCheckRun);
+
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _runner.ResultsToReturn.Enqueue(Ok());
+        _runner.ResultsToReturn.Enqueue(Fail("1 failed"));
+        await vm.RunChecksCommand.ExecuteAsync(null);
+        Assert.Equal(new CheckRunSummary(_time.GetUtcNow(), false, 1, 2), vm.LastCheckRun);
+        Assert.Equal(2, raised);
     }
 
     private static CommandResult Ok() => new(0, "ok", string.Empty, TimeSpan.FromSeconds(2));

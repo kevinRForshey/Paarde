@@ -126,8 +126,12 @@ Phases A and B have no dependency on C or D.
 
 ## Phase D — Verify & close
 
-- [ ] T21 `TestViewModel.LastCheckRun` (time, passed, counts), raised after each run; tests. _(R4.2,
+- [x] T21 `TestViewModel.LastCheckRun` (time, passed, counts), raised after each run; tests. _(R4.2,
   R4.3)_
+  _2026-12-18: Done. `CheckRunSummary(At, Passed, PassedCount, Total)` lives in `Core/Specs`, so
+  `VerificationPlan` can take it. The time comes from an optional `TimeProvider`, the clock
+  `TraceStore` uses for apply times, so the two can be compared. A cancelled or stopped run counts as
+  not passed._
 - [ ] T22 `VerificationPlan.Build` (precedence, Tested rule, AC items, the synthetic Spec item) and
   `CloseBlockedReason`; table-driven tests. _(R4.2, R4.6, R4.7, R4.10)_
 - [ ] T23 `Prompts/VerifySpecV1.txt`, `VerifyPrompt.Build` (60 KB budget), and
