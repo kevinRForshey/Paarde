@@ -81,8 +81,10 @@ Phases A and B have no dependency on C or D.
   once for the whole project walk, and the static `Scan` from the design remains for one file. A line
   naming another spec's folder (`specs/other R1`) is skipped, so two specs' `R1`s don't mix. Markdown
   and unknown extensions count everywhere. Each ID is reported once per line._
-- [ ] T15 `TraceEntry`, `trace.json` serializer (sorted, relative `/` paths, `\n`); deterministic
+- [x] T15 `TraceEntry`, `trace.json` serializer (sorted, relative `/` paths, `\n`); deterministic
   output test. _(R2.2, NFR-4)_
+  _2026-12-18: Done (`TraceFile.cs`). Times are written in UTC, and writing no entries deletes the
+  file. `SpecIdOrder` sorts IDs numerically (T2 before T10, R1.2 before R1.10)._
 - [ ] T16 `ITraceStore` / `TraceStore` hooked into apply, undo and revert-all; the `targetTasks` field
   on `PromptResultStore.SetResult`, set by the Build step; tests. _(R2.1, R2.2)_
 - [ ] T17 `IdMentionIndex`: git tracked files or a filtered walk, skip rules, cancellation, and
