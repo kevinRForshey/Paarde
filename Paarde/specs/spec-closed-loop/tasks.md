@@ -148,8 +148,14 @@ Phases A and B have no dependency on C or D.
   any file it left out so the agent answers "unsure" rather than "not met". The parser drops unknown
   IDs and verdicts, repeated IDs, and absolute or `..`-escaping references. An answer with no JSON,
   no `items`, or no usable verdict fails with an error._
-- [ ] T24 `spec.json` verification block, `VerificationMarkdown.Render` (deterministic), and
+- [x] T24 `spec.json` verification block, `VerificationMarkdown.Render` (deterministic), and
   `SpecCloseService`; `GateResult.Closure` with reopen detection; tests. _(R4.7, R4.8, R4.9, NFR-4)_
+  _2026-12-18: Done (`Core/Specs/SpecClose.cs`). `SpecStatus.Verification` holds `closedAt`,
+  `verdict`, `requirementsSha256`, `userVerdicts` and the exception notes (`exceptions`), and keeps
+  unknown fields. Verdict maps keep their IDs as written through a generic `VerbatimKeysConverter<T>`.
+  A quick spec has no requirements.md, so its close hashes tasks.md, and ticking a box doesn't
+  reopen it. `SpecCloseService` is a static class in Core, next to `SpecStatusFile`, with
+  `SetUserVerdict` for T25. Times in `verification.md` are UTC._
 - [ ] T25 `VerifySpecViewModel`: visibility and open-task warning, agent run as `RunKind.Verify` in
   History, sign-off and not-met with note, Close and Close with exceptions; tests. _(R4.1, R4.4, R4.6,
   R4.7)_
