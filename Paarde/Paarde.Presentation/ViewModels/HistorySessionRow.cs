@@ -15,9 +15,13 @@ public record HistorySessionRow(RunSession Session, string DisplayText)
     {
         var timestamp = session.StartedAt.ToLocalTime().ToString("g");
         // specs/sdd-workflow R4.4: a spec draft isn't a code change, so it's labelled as one.
-        var displayText = session.Kind == RunKind.SpecDraft
-            ? string.Format("History_SpecDraftRow".Resolve(), timestamp, Excerpt(session.UserPromptText))
-            : string.Format("History_SessionRow".Resolve(), timestamp, Excerpt(session.UserPromptText), session.FileCount);
+        // specs/spec-closed-loop R4.4: so is a Verify run.
+        var displayText = session.Kind switch
+        {
+            RunKind.SpecDraft => string.Format("History_SpecDraftRow".Resolve(), timestamp, Excerpt(session.UserPromptText)),
+            RunKind.Verify => string.Format("History_VerifyRow".Resolve(), timestamp, Excerpt(session.UserPromptText)),
+            _ => string.Format("History_SessionRow".Resolve(), timestamp, Excerpt(session.UserPromptText), session.FileCount),
+        };
 
         // specs/enforced-code-review R7.2: one line on how the change was reviewed.
         if (session.Review is { } review)

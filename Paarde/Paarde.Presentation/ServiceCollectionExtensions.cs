@@ -232,6 +232,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IQuickRunAgent, PromptQuickRunAgent>();
         services.AddSingleton<QuickRunViewModel>();
         services.AddSingleton<TraceViewModel>();
+
+        // specs/spec-closed-loop T25: the Test step's Verify card and its agent run.
+        services.AddSingleton<IVerifyAgent, LlmVerifyAgent>();
+        services.AddSingleton<VerifySpecViewModel>();
         services.AddSingleton<SpecStepViewModel>();
         services.AddSingleton<CodeReviewViewModel>();
         services.AddSingleton<BuildStepViewModel>();

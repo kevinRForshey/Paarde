@@ -179,7 +179,7 @@ public sealed class TraceViewModelTests : IDisposable
 
     // ScanAsync's task never completes, so no continuation runs on the thread pool; the view model
     // learns a scan finished from ScanCompleted, as it does from the real index.
-    private sealed class FakeMentionIndex : IIdMentionIndex
+    internal sealed class FakeMentionIndex : IIdMentionIndex
     {
         public IReadOnlyList<IdMention> Mentions { get; private set; } = [];
 
@@ -215,7 +215,7 @@ public sealed class TraceViewModelTests : IDisposable
         }
     }
 
-    private sealed class FakeTraceStore : ITraceStore
+    internal sealed class FakeTraceStore : ITraceStore
     {
         public bool IsTracing => false;
 

@@ -56,6 +56,17 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
     [ObservableProperty]
     private CheckRunSummary? lastCheckRun;
 
+    partial void OnLastCheckRunChanged(CheckRunSummary? value)
+    {
+        if (Verify is not null)
+        {
+            Verify.CheckRun = value;
+        }
+    }
+
+    // specs/spec-closed-loop T25: the Verify card, under the completion claims. Null in tests that don't need it.
+    public VerifySpecViewModel? Verify { get; }
+
     private readonly TimeProvider _time;
 
     [ObservableProperty]
@@ -185,8 +196,10 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         ILogger<TestViewModel>? logger = null,
         IFlowUndoService? undo = null,
         IBackgroundActivity? activity = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        VerifySpecViewModel? verify = null)
     {
+        Verify = verify;
         _logger = logger ?? NullLogger<TestViewModel>.Instance;
         _time = time ?? TimeProvider.System;
         _undo = undo;

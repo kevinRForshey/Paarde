@@ -37,6 +37,14 @@ public class FakeRunSessionStore : IRunSessionStore
         LastRecordedUserPromptText = userPromptText;
     }
 
+    public List<(string Prompt, string RawOutput, RunKind Kind)> StandaloneRuns { get; } = [];
+
+    public string RecordStandaloneRun(string workingDirectory, string prompt, string rawOutput, string userPromptText, RunKind kind)
+    {
+        StandaloneRuns.Add((prompt, rawOutput, kind));
+        return $"run-{StandaloneRuns.Count}";
+    }
+
     public void Resave() => ResaveCallCount++;
 
     public List<ReviewRecord> AttachedReviews { get; } = [];

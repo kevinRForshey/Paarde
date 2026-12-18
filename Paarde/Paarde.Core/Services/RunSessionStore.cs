@@ -53,6 +53,16 @@ public class RunSessionStore : IRunSessionStore
         Save(_active);
     }
 
+    public string RecordStandaloneRun(string workingDirectory, string prompt, string rawOutput, string userPromptText, RunKind kind)
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        var id = Guid.NewGuid().ToString("N");
+        var sequence = Interlocked.Increment(ref _sequenceCounter);
+        var session = new RunSession(id, startedAt, workingDirectory, prompt, rawOutput, string.Empty, [], [], userPromptText, kind);
+        _fileService.Save(_sessionsFolderPath, $"{startedAt:yyyyMMddHHmmssfff}_{sequence:D19}_{id}.json", session);
+        return id;
+    }
+
     public void Resave()
     {
         if (_active is { } active)

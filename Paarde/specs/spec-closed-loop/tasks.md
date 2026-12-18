@@ -156,9 +156,14 @@ Phases A and B have no dependency on C or D.
   A quick spec has no requirements.md, so its close hashes tasks.md, and ticking a box doesn't
   reopen it. `SpecCloseService` is a static class in Core, next to `SpecStatusFile`, with
   `SetUserVerdict` for T25. Times in `verification.md` are UTC._
-- [ ] T25 `VerifySpecViewModel`: visibility and open-task warning, agent run as `RunKind.Verify` in
+- [x] T25 `VerifySpecViewModel`: visibility and open-task warning, agent run as `RunKind.Verify` in
   History, sign-off and not-met with note, Close and Close with exceptions; tests. _(R4.1, R4.4, R4.6,
   R4.7)_
+  _2026-12-18: Done. `VerifySpecViewModel` is a singleton fed by `TraceViewModel` (new `Rebuilt` event)
+  and hosted as `TestViewModel.Verify`, which passes `LastCheckRun` on. `LlmVerifyAgent` runs a fresh
+  CLI run and records it with the new `IRunSessionStore.RecordStandaloneRun`, so the Build session
+  stays active; History labels it "Verify". The Close dialog is `ICloseSpecDialog` (Avalonia in T27).
+  Agent verdicts last for the session; user verdicts are in `spec.json`._
 - [ ] T26 **Done ✓** and **Reopened** in the spec list, the rail and the Spec step banner; tests.
   _(R4.7, R4.9)_
 - [ ] T27 Avalonia Verify card and Close dialog; render test with every evidence kind. _(R4.1, R4.2,

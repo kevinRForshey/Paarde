@@ -54,6 +54,18 @@ public sealed partial class TraceViewModel : ObservableObject
 
     public ObservableCollection<TraceRowViewModel> Rows { get; } = [];
 
+    // specs/spec-closed-loop T25: what the Verify card builds its items from. Rebuilt fires after each
+    // rebuild (attach, spec change, scan, trace write).
+    public event EventHandler? Rebuilt;
+
+    public SpecWorkspaceViewModel? Workspace => _workspace;
+
+    public string? ProjectRoot => _projectRoot;
+
+    public SpecTrace Trace => _trace;
+
+    public IReadOnlyList<IdMention> Mentions => _index.Mentions;
+
     public IReadOnlyList<TraceFilterOption> Filters { get; }
 
     [ObservableProperty]
@@ -214,6 +226,7 @@ public sealed partial class TraceViewModel : ObservableObject
 
         OnPropertyChanged(nameof(HasTable));
         RescanCommand.NotifyCanExecuteChanged();
+        Rebuilt?.Invoke(this, EventArgs.Empty);
     }
 
     private void ShowRows()
