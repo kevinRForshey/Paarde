@@ -107,13 +107,16 @@
                                 <Expander.Header>
                                     <Grid ColumnDefinitions="72,*,72,72,80" ColumnSpacing="8">
                                         <TextBlock Text="{Binding Id}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                            <Border Classes="chip caution" IsVisible="{Binding IsChanged}" VerticalAlignment="Center">
+                                        <!-- A Grid, not a horizontal StackPanel: the StackPanel gave the text unlimited
+                                             width, so a long requirement ran into the Tasks column instead of trimming. -->
+                                        <Grid Grid.Column="1" ColumnDefinitions="Auto,*">
+                                            <Border Classes="chip caution" IsVisible="{Binding IsChanged}" VerticalAlignment="Center"
+                                                    Margin="0,0,8,0">
                                                 <TextBlock Text="Changed" FontSize="12" />
                                             </Border>
-                                            <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                                       ToolTip.Tip="{Binding Text}" />
-                                        </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding Text}" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" ToolTip.Tip="{Binding Text}" />
+                                        </Grid>
                                         <TextBlock Grid.Column="2" Text="{Binding TasksText}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="3" Text="{Binding FilesText}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="4" Text="{Binding TestsText}" VerticalAlignment="Center" />
