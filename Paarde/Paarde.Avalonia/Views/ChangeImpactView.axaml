@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
+             x:Class="Paarde.Avalonia.Views.ChangeImpactView"
+             x:DataType="flow:ChangeImpactViewModel"
+             MaxWidth="640">
+    <!-- specs/spec-closed-loop R3.4, R3.5, NFR-6: the body of the Impact dialog. What changed in
+         the requirements (old → new), the done tasks to reopen, and new requirements no task covers. -->
+    <UserControl.Styles>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="Border.impact-change">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <Style Selector="TextBlock.old-text">
+            <Setter Property="TextDecorations" Value="Strikethrough" />
+            <Setter Property="Opacity" Value="0.75" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer MaxHeight="520" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12" Margin="0,0,12,0">
+            <TextBlock Name="ImpactSummary" Text="{Binding Summary}" TextWrapping="Wrap" />
+
+            <ItemsControl Name="ImpactChanges" ItemsSource="{Binding Changes}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="6" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="flow:RequirementChangeRow">
+                        <Border Classes="impact-change" AutomationProperties.Name="{Binding AccessibleName}">
+                            <StackPanel Spacing="4">
+                                <TextBlock FontWeight="SemiBold">
+                                    <Run Text="{Binding Id}" />
+                                    <Run Text=" · " />
+                                    <Run Text="{Binding KindText}" />
+                                </TextBlock>
+                                <TextBlock Classes="old-text" Text="{Binding OldText}" TextWrapping="Wrap"
+                                           IsVisible="{Binding HasOldText}" />
+                                <TextBlock TextWrapping="Wrap" IsVisible="{Binding HasNewText}">
+                                    <Run Text="→ " />
+                                    <Run Text="{Binding NewText}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel Spacing="4" IsVisible="{Binding HasTasks}">
+                <TextBlock Text="Reopen these done tasks" FontWeight="SemiBold" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="A reopened task is unticked and gets a dated note saying why." />
+                <ItemsControl Name="ImpactTasks" ItemsSource="{Binding Tasks}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="flow:AffectedTaskRow">
+                            <CheckBox IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding AccessibleName}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                    <TextBlock Classes="muted" Text="{Binding ReasonText}" />
+                                </StackPanel>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <TextBlock Name="ImpactNotPlanned" Text="{Binding NotPlannedText}" TextWrapping="Wrap"
+                       IsVisible="{Binding HasNotPlanned}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

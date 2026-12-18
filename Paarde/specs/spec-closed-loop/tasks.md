@@ -55,12 +55,22 @@ Phases A and B have no dependency on C or D.
   _2026-12-18: Done. Each task's note names its own IDs, so the call is
   `ReopenTasksAsync(notesById)`, which unticks and adds the notes in one save, in place of
   `AddTaskNotesAsync(ids, note)`. `SpecEditor.AddNote`; `RequirementDiff.ReopenedNote`._
-- [ ] T11 `ChangeImpactViewModel`: rows, defaults, the three outcomes, and "Not planned yet"; tests.
+- [x] T11 `ChangeImpactViewModel`: rows, defaults, the three outcomes, and "Not planned yet"; tests.
   _(R3.4, R3.5)_
-- [ ] T12 **Requirement changed** chips on Tasks-page rows while requirements are unapproved,
+  _2026-12-18: Done. `IChangeImpactDialog` returns a `ChangeImpactOutcome`; `SpecWorkspaceViewModel`
+  takes it and a `ReopenTasks` delegate as init properties (set by `SpecStepViewModel`, which reopens
+  through the open task list). No dialog without recorded hashes or when nothing differs. With no
+  task ticked the primary button reads "Approve"._
+- [x] T12 **Requirement changed** chips on Tasks-page rows while requirements are unapproved,
   falling back to the phase banner without recorded hashes; tests. _(R3.6)_
-- [ ] T13 Avalonia Impact dialog (old → new text, checkboxes, keyboard reachable); render test.
+  _2026-12-18: Done. `SpecWorkspaceViewModel.PendingRequirementChanges` / `TasksTouchedByChanges`,
+  `SpecChecklistRow.ChangedRequirements`. The Tasks status text and Flow help name the changed IDs
+  in place of "an earlier phase changed". The Trace view's chips wait for T20._
+- [x] T13 Avalonia Impact dialog (old → new text, checkboxes, keyboard reachable); render test.
   _(R3.4, NFR-6)_
+  _2026-12-18: Done. `ChangeImpactView` in a `ContentDialog` (`Services/ChangeImpactDialog`), widened to
+  720 px so the button labels fit. Checkpoint "Spec step, change impact dialog" in
+  `FlowPagesRenderTests`._
 
 ## Phase C — Trace
 

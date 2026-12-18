@@ -586,7 +586,15 @@
                                                                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
                                                                     <Border Width="{Binding IndentWidth}" />
                                                                     <TextBlock Grid.Column="1" Text="{Binding Glyph}" IsVisible="{Binding IsTask}" FontSize="15" />
-                                                                    <TextBlock Grid.Column="2" Text="{Binding Title}" TextWrapping="Wrap" Classes.heading="{Binding IsHeading}" />
+                                                                    <StackPanel Grid.Column="2" Spacing="3">
+                                                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Classes.heading="{Binding IsHeading}" />
+                                                                        <!-- specs/spec-closed-loop R3.6 -->
+                                                                        <Border Name="RequirementChangedChip" Classes="chip caution" HorizontalAlignment="Left"
+                                                                                IsVisible="{Binding HasRequirementChange}"
+                                                                                AutomationProperties.Name="{Binding RequirementChangeText}">
+                                                                            <TextBlock Text="{Binding RequirementChangeText}" />
+                                                                        </Border>
+                                                                    </StackPanel>
                                                                     <ItemsControl Grid.Column="3" ItemsSource="{Binding References}"
                                                                                   IsVisible="{Binding HasReferences}"
                                                                                   AutomationProperties.Name="{Binding ReferencesText, StringFormat='Covers {0}'}">

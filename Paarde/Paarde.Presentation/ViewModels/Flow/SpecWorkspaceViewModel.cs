@@ -77,6 +77,13 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
     // specs/ease-of-use R9.6: opens the task list in the checklist editor (the Spec step sets it).
     public System.Windows.Input.ICommand? OpenTaskEditor { get; init; }
 
+    // specs/spec-closed-loop R3.4: asks what to do about done tasks when approved requirements
+    // changed. Without it (or without recorded hashes) requirements are approved as before.
+    public IChangeImpactDialog? ImpactDialog { get; init; }
+
+    // Unticks done tasks and adds their dated notes (IFlowSpecSource.ReopenTasksAsync).
+    public Func<IReadOnlyDictionary<string, string>, Task<int>>? ReopenTasks { get; init; }
+
     public SpecStatus Status { get; private set; } = new();
 
     public GateResult Gate { get; private set; } = null!;
@@ -93,6 +100,13 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
     // specs/spec-closed-loop R1.4: the requirements the Tasks quality check reads. Null when there's
     // no requirements document.
     public RequirementIndex? RequirementsIndex { get; private set; }
+
+    // specs/spec-closed-loop R3.6: requirements that differ from their last approval while
+    // requirements.md isn't approved, and the done tasks they touch. Null when no hashes were recorded
+    // (a spec approved before per-requirement hashes), so the phase-wide Needs review stays.
+    public IReadOnlyList<RequirementChange>? PendingRequirementChanges { get; private set; }
+
+    public IReadOnlyList<AffectedTask> TasksTouchedByChanges { get; private set; } = [];
 
     internal IUiDispatcher Dispatcher => _dispatcher;
 
@@ -173,6 +187,14 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
         Coverage = TasksDocument is not null && Gate.Kind == SpecKind.Full && texts[SpecPhase.Requirements] is { } req
             ? TraceabilityReport.Build(RequirementIndex.Parse(req), TasksDocument)
             : null;
+
+        PendingRequirementChanges = Status.RequirementHashes is { } recorded && RequirementsIndex is { } current &&
+                                    Gate[SpecPhase.Requirements].Status != PhaseStatus.Approved
+            ? RequirementDiff.Compare(recorded, Status.RequirementTexts, current)
+            : null;
+        TasksTouchedByChanges = PendingRequirementChanges is { Count: > 0 } changes && Coverage is { } coverage
+            ? RequirementDiff.AffectedTasks(changes, coverage)
+            : [];
 
         foreach (var phase in Phases)
         {
@@ -352,6 +374,11 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
             }
         }
 
+        if (phase == SpecPhase.Requirements && !await ConfirmImpactAsync(text))
+        {
+            return false;
+        }
+
         Status.Kind = Kind;
         Status.SetApproval(phase, new PhaseApproval(_now(), SpecContentHash.ComputeFor(phase, text)));
         if (phase == SpecPhase.Requirements)
@@ -369,6 +396,43 @@ public sealed partial class SpecWorkspaceViewModel : ObservableObject, IDisposab
         }
 
         Reload();
+        return true;
+    }
+
+    // specs/spec-closed-loop R3.4, R3.5: when requirements changed since their last approval, shows
+    // what changed and which done tasks it touches. Returns false when the user cancels.
+    private async Task<bool> ConfirmImpactAsync(string text)
+    {
+        if (ImpactDialog is not { } dialog || Status.RequirementHashes is not { } recorded)
+        {
+            return true;
+        }
+
+        var current = RequirementIndex.Parse(text);
+        var changes = RequirementDiff.Compare(recorded, Status.RequirementTexts, current);
+        if (changes.Count == 0)
+        {
+            return true;
+        }
+
+        var tasks = TasksDocument ?? SpecParser.Parse(string.Empty);
+        var report = TraceabilityReport.Build(current, tasks);
+        var impact = new ChangeImpactViewModel(
+            changes,
+            RequirementDiff.AffectedTasks(changes, report),
+            TaskIdAssigner.Assign(tasks),
+            TasksDocument is null ? [] : report.Uncovered,
+            DateOnly.FromDateTime(_now().Date));
+
+        switch (await dialog.ShowAsync(impact))
+        {
+            case ChangeImpactOutcome.Cancel:
+                return false;
+            case ChangeImpactOutcome.ReopenAndApprove when ReopenTasks is { } reopen && impact.NotesById() is { Count: > 0 } notes:
+                await reopen(notes);
+                break;
+        }
+
         return true;
     }
 

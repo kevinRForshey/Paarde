@@ -254,6 +254,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
     {
         PhaseStatus.Missing => "Not written yet",
         PhaseStatus.Draft => _workspace.Kind == SpecKind.SingleDocument ? "Task list" : "Draft – not approved yet",
+        PhaseStatus.Approved when NeedsReview && RequirementChangeText is { } changed => $"{ApprovedText} · {changed}",
         PhaseStatus.Approved when NeedsReview => $"{ApprovedText} · an earlier phase changed, review it",
         PhaseStatus.Approved => ApprovedText,
         PhaseStatus.Changed => $"{ApprovedText} · changed since",
@@ -272,6 +273,28 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         PhaseStatus.Changed => "Changed since approval",
         _ => "Skipped",
     };
+
+    // specs/spec-closed-loop R3.6: on the Tasks page, what changed in the requirements in place of
+    // the phase-wide "an earlier phase changed". Null without recorded hashes, or when nothing differs.
+    public string? RequirementChangeText
+    {
+        get
+        {
+            if (!IsTasks || _workspace.PendingRequirementChanges is not { Count: > 0 } changes)
+            {
+                return null;
+            }
+
+            var ids = string.Join(", ", changes.Select(c => c.Id));
+            var changedWord = changes.Count == 1 ? "requirement changed" : "requirements changed";
+            return _workspace.TasksTouchedByChanges.Count switch
+            {
+                0 => $"{changes.Count} {changedWord} ({ids}); no done task refers to {(changes.Count == 1 ? "it" : "them")}",
+                1 => $"{changes.Count} {changedWord} ({ids}); 1 done task is marked",
+                var n => $"{changes.Count} {changedWord} ({ids}); {n} done tasks are marked",
+            };
+        }
+    }
 
     public StatusChipKind StatusChipKind => Status switch
     {
@@ -345,6 +368,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         OnPropertyChanged(nameof(CanDraft));
         OnPropertyChanged(nameof(CanRevise));
         OnPropertyChanged(nameof(CanSendRevision));
+        OnPropertyChanged(nameof(RequirementChangeText));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(StatusChipText));
         OnPropertyChanged(nameof(StatusChipKind));
@@ -355,7 +379,7 @@ public sealed partial class SpecPhaseViewModel : ObservableObject
         }
 
         Checklist.Clear();
-        foreach (var row in tasksDoc is null ? [] : SpecChecklistBuilder.Build(tasksDoc, highlightOpen, report))
+        foreach (var row in tasksDoc is null ? [] : SpecChecklistBuilder.Build(tasksDoc, highlightOpen, report, _workspace.TasksTouchedByChanges))
         {
             Checklist.Add(row);
         }

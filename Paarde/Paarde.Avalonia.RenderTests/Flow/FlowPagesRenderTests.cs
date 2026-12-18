@@ -212,6 +212,37 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         });
         requirements.CancelEditCommand.Execute(null);
 
+        // specs/spec-closed-loop T13 (R3.4, NFR-6): the Impact dialog over the shell, its old → new
+        // text, ticked task checkboxes that Tab reaches, and the primary button following the ticks.
+        var impactTasks = Paarde.Core.SpecTodo.SpecParser.Parse("- [x] T1 Show the rows _(R1.1)_\n- [x] T2 Export _(R2.1)_\n");
+        var impactReq = RequirementIndex.Parse("- **R1.1** Show ten rows at a time.\n- **R1.3** Filter the rows.\n");
+        var impactChanges = RequirementDiff.Compare(
+            new Dictionary<string, string> { ["R1.1"] = "x", ["R2.1"] = "y" },
+            new Dictionary<string, string> { ["R1.1"] = "Show the rows.", ["R2.1"] = "Export to CSV." },
+            impactReq);
+        var impactReport = TraceabilityReport.Build(impactReq, impactTasks);
+        var impact = new ChangeImpactViewModel(impactChanges, RequirementDiff.AffectedTasks(impactChanges, impactReport),
+            TaskIdAssigner.Assign(impactTasks), impactReport.Uncovered, new DateOnly(2026, 12, 18));
+        var impactDialog = Paarde.Avalonia.Services.ChangeImpactDialog.Create(impact);
+        await Checkpoint("Spec step, change impact dialog", () => _ = impactDialog.ShowAsync(window), () =>
+        {
+            var view = window.GetVisualDescendants().OfType<ChangeImpactView>().FirstOrDefault();
+            Expect(view is { IsEffectivelyVisible: true }, "the Impact dialog's body");
+            var boxes = view?.GetVisualDescendants().OfType<CheckBox>().ToList() ?? [];
+            Expect(boxes.Count == 2 && boxes.All(b => b is { IsChecked: true, Focusable: true, IsTabStop: true }), $"two ticked, focusable task boxes, got {boxes.Count}");
+            Expect(impact.Changes.Select(c => c.KindText).SequenceEqual(["Changed", "New", "Removed"]), "changed, new and removed rows");
+            Expect(impact.HasNotPlanned, "R1.3 not planned yet");
+            boxes.FirstOrDefault()?.Focus();
+            if (boxes.Count > 0)
+            {
+                boxes[0].IsChecked = false;
+            }
+
+            Expect(impactDialog.PrimaryButtonText == "Reopen 1 task and approve", $"the button follows the ticks, got '{impactDialog.PrimaryButtonText}'");
+        });
+        impactDialog.Hide();
+        await FlowRenderSession.SettleAsync();
+
         await Checkpoint("Spec step, draft failed", () =>
             spec.Workspace!.SelectedPhase.DraftError = "The agent didn't write tasks.md.",
             () => { });
