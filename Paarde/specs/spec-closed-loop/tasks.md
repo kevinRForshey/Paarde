@@ -106,8 +106,14 @@ Phases A and B have no dependency on C or D.
   filter. A row's mentions include its covering tasks' IDs, so a `// T7` comment traces to T7's
   requirements. Files are summed per path across applies. `RequirementIndex.AreRelated` is now shared
   with `RequirementDiff`._
-- [ ] T19 `TraceViewModel` (rebuild triggers, Rescan, open location, empty states for no IDs and for
+- [x] T19 `TraceViewModel` (rebuild triggers, Rescan, open location, empty states for no IDs and for
   single-document specs); tests. _(R2.7, R2.9, NFR-5)_
+  _2026-12-18: Done (`ViewModels/Flow/TraceViewModel.cs`). A DI singleton that `SpecStepViewModel`
+  attaches to each spec it opens (`Trace`). It rebuilds when the workspace reloads, when
+  `ITraceStore.Changed` names the open spec and when a scan finishes. It scans on attach, on Rescan and
+  when the coordinator moves to the Test step. The scan looks for requirement IDs and the tasks' own
+  IDs, not the `#n` stand-ins. Locations open through `IWorkbenchDocuments.OpenFile`. Filter chips
+  show counts, and expanded rows stay open across rebuilds._
 - [ ] T20 Avalonia Trace tab in the Spec step (table, expanders, filter chips); render test.
   _(R2.7, R2.8, NFR-6, NFR-7)_
 
