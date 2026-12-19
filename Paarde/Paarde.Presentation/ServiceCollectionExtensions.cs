@@ -184,9 +184,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AssistantPanelViewModel>();
         services.AddSingleton<TutorialViewModel>();
         services.AddTransient<HistoryViewModel>();
-        services.AddSingleton<ExplorerTreeViewModel>();
+        // specs/code-mode T5 (R5.10): the tree's badges and the open files' gutters follow the active
+        // mode's results, and the open files listen to both sessions' reviews.
+        services.AddSingleton<IActivePromptResults, ActivePromptResults>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ExplorerTreeViewModel>(sp,
+            (IPromptResultStore)sp.GetRequiredService<IActivePromptResults>()));
         // specs/tool-window-shell T21: the open files, shown as centre tabs.
-        services.AddSingleton<OpenFilesViewModel>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<OpenFilesViewModel>(sp,
+            (IPromptResultStore)sp.GetRequiredService<IActivePromptResults>(),
+            (IEnumerable<TutorialViewModel>)[sp.GetRequiredService<AgentSessions>().Code.Review]));
         services.AddTransient<ExplorerViewModel>();
         services.AddSingleton<PromptViewModel>();
 

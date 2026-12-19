@@ -46,7 +46,8 @@ public partial class OpenFilesViewModel : ObservableObject
         ExplorerTreeViewModel tree,
         TutorialViewModel? review = null,
         ILogger<OpenFilesViewModel>? logger = null,
-        IPromptResultStore? results = null)
+        IPromptResultStore? results = null,
+        IEnumerable<TutorialViewModel>? moreReviews = null)
     {
         _llmRunner = llmRunner;
         _fileChangeApplyService = fileChangeApplyService;
@@ -60,17 +61,25 @@ public partial class OpenFilesViewModel : ObservableObject
         // T22 follow-ups: the review shows the selected file's proposed change, and its file list
         // opens the file it picks. Both were the Explorer page's, so they only worked while it was
         // open; the centre tabs are always there.
-        if (review is not null)
+        // specs/code-mode T5: DI passes both agent sessions' reviews (moreReviews is the Code one).
+        foreach (var each in new[] { review }.Concat(moreReviews ?? []).OfType<TutorialViewModel>().Distinct())
         {
-            review.FileLinkRequested += OnReviewLinkRequested;
-            review.FileFocusRequested += OnReviewFileFocusRequested;
-            review.AttachOpenFiles(this);
+            each.FileLinkRequested += OnReviewLinkRequested;
+            each.FileFocusRequested += OnReviewFileFocusRequested;
+            each.AttachOpenFiles(this);
         }
 
         // T22 follow-up: a run's files open as tabs with their proposed changes, whatever page is open.
         if (results is not null)
         {
             results.Files.CollectionChanged += OnResultFilesChanged;
+        }
+
+        // specs/code-mode T5 (R5.10): DI passes the active mode's results, so a gutter shows only that
+        // mode's proposals. On a switch each open tab's gutter is re-pointed; no file is re-read.
+        if (results is IActivePromptResults active)
+        {
+            active.Switched += (_, _) => RepointPendingChanges(active.Files);
         }
 
         _languageServerSessionManager.DiagnosticsPublished += OnDiagnosticsPublished;
@@ -314,6 +323,20 @@ public partial class OpenFilesViewModel : ObservableObject
         foreach (ProposedFileChangeViewModel change in e.NewItems)
         {
             Open(ResolveFullPath(change.FilePath), change, show: false, select: false);
+        }
+    }
+
+    private void RepointPendingChanges(IEnumerable<ProposedFileChangeViewModel> proposals)
+    {
+        var byPath = new Dictionary<string, ProposedFileChangeViewModel>(StringComparer.Ordinal);
+        foreach (var change in proposals)
+        {
+            byPath.TryAdd(ResolveFullPath(change.FilePath), change);
+        }
+
+        foreach (var tab in OpenTabs)
+        {
+            tab.PendingChange = byPath.GetValueOrDefault(tab.FilePath);
         }
     }
 

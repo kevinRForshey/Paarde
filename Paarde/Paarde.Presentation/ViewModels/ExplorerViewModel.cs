@@ -24,7 +24,6 @@ namespace Paarde.Presentation.ViewModels;
 // them on this page, through the forwarders below, until it gets centre tabs (T23).
 public partial class ExplorerViewModel : ObservableObject, INavigationAware, IConfirmNavigationAway
 {
-    private readonly IPromptResultStore _promptResultStore;
     private readonly ILanguageServerSessionManager _languageServerSessionManager;
     private readonly ILogger<ExplorerViewModel> _logger;
 
@@ -62,7 +61,6 @@ public partial class ExplorerViewModel : ObservableObject, INavigationAware, ICo
         ExplorerTreeViewModel? tree = null,
         OpenFilesViewModel? files = null)
     {
-        _promptResultStore = promptResultStore;
         _languageServerSessionManager = languageServerSessionManager;
         _logger = logger ?? NullLogger<ExplorerViewModel>.Instance;
 

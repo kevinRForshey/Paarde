@@ -67,9 +67,15 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
   `ViewModelSizeTests` (800 max). The `@`-mention file-tree cache moved into
   `ViewModels/Prompt/MentionFileIndex` (with `MentionFileIndexTests`), bringing it to 799. All
   test projects (render tests included) pass.
-- [ ] T5 `IActivePromptResults`, with the follows-active consumers from T1 moved onto it
+- [x] T5 `IActivePromptResults`, with the follows-active consumers from T1 moved onto it
   (`OpenFilesViewModel`, the Explorer tree and node badges). Existing tests pass unchanged in Spec
   mode. _(R5.10)_
+  _Done 2026-12-19._ `IActivePromptResults` is an `IPromptResultStore` whose `Files` is one stable
+  collection: it mirrors the active store's changes and swaps contents with a single Reset on a switch,
+  then raises `Switched`. DI hands it to `ExplorerTreeViewModel` (re-marks badges on the last folder
+  walk, no re-read) and `OpenFilesViewModel` (re-points each open tab's `PendingChange`; listens to
+  both sessions' reviews). `ExplorerViewModel`'s unused store field is gone. Tests in
+  `AgentSessionsTests` (forwarding, badges, DI resolution); all existing tests pass unchanged.
 
 ## Phase B — The switch and the layout
 

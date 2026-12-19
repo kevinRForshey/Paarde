@@ -188,4 +188,63 @@ public sealed class AgentSessionsTests : IDisposable
         Assert.Equal(folderB, context.CurrentPath);
         Assert.Equal(folderB, sessions.Spec.Prompt.WorkingDirectoryPath);
     }
+
+    // specs/code-mode T5 (R5.10): the follows-active store.
+    [Fact]
+    public void ActiveResults_ForwardTheActiveStoreOnly()
+    {
+        var sessions = Sessions;
+        var active = _provider.GetRequiredService<IActivePromptResults>();
+        var mode = _provider.GetRequiredService<IWorkModeService>();
+        var switched = 0;
+        active.Switched += (_, _) => switched++;
+
+        sessions.Spec.Results.SetResult("Spec run.", [new ProposedFileChangeViewModel("Spec.cs", "s")], _appData);
+        Assert.Equal("Spec.cs", Assert.Single(active.Files).FilePath);
+        Assert.Equal("Spec run.", active.Tutorial);
+
+        // A Code result while in Spec mode changes nothing here.
+        sessions.Code.Results.SetResult("Code run.", [new ProposedFileChangeViewModel("Code.cs", "c")], _appData);
+        Assert.Equal("Spec.cs", Assert.Single(active.Files).FilePath);
+
+        mode.Set(WorkMode.Code);
+        Assert.Equal(1, switched);
+        Assert.Same(sessions.Code.Results, active.Store);
+        Assert.Equal("Code.cs", Assert.Single(active.Files).FilePath);
+        Assert.Equal("Code run.", active.Tutorial);
+
+        mode.Set(WorkMode.Spec);
+        Assert.Equal(2, switched);
+        Assert.Equal("Spec.cs", Assert.Single(active.Files).FilePath);
+    }
+
+    [Fact]
+    public void ExplorerTree_MarksTheActiveModesFiles()
+    {
+        var sessions = Sessions;
+        var mode = _provider.GetRequiredService<IWorkModeService>();
+        var folder = Path.Combine(_appData, "proj");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "Spec.cs"), "s");
+        File.WriteAllText(Path.Combine(folder, "Code.cs"), "c");
+        var tree = _provider.GetRequiredService<ExplorerTreeViewModel>();
+        sessions.Spec.Results.SetResult("Spec run.", [new ProposedFileChangeViewModel("Spec.cs", "s2")], folder);
+        sessions.Code.Results.SetResult("Code run.", [new ProposedFileChangeViewModel("Code.cs", "c2")], folder);
+        _provider.GetRequiredService<IWorkingDirectoryContext>().SetCurrent(folder);
+
+        bool Touched(string name) => tree.Nodes.Single(n => n.Name == name).IsTouched;
+        Assert.True(Touched("Spec.cs"));
+        Assert.False(Touched("Code.cs"));
+
+        mode.Set(WorkMode.Code);
+        Assert.False(Touched("Spec.cs"));
+        Assert.True(Touched("Code.cs"));
+    }
+
+    [Fact]
+    public void OpenFiles_ResolvesWithBothSessions()
+    {
+        Assert.NotNull(_provider.GetRequiredService<OpenFilesViewModel>());
+        Assert.Same(_provider.GetRequiredService<IActivePromptResults>(), _provider.GetRequiredService<IActivePromptResults>());
+    }
 }
