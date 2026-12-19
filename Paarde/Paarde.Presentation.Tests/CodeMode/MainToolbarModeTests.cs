@@ -22,7 +22,7 @@ public sealed class MainToolbarModeTests : IDisposable
 
         Assert.Equal(WorkMode.Spec, toolbar.Mode);
         Assert.True(toolbar.IsSpecMode);
-        Assert.True(toolbar.ShowStepper);
+        Assert.Equal(toolbar.FlowRail.IsVisible, toolbar.ShowStepper);
         Assert.False(toolbar.ShowFileBreadcrumb);
     }
 

@@ -56,6 +56,14 @@ public sealed partial class MainToolbarViewModel : ObservableObject
         _navigation = navigation;
         StatusBar = statusBar;
         FlowRail = flowRail;
+        flowRail.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(FlowRailViewModel.IsVisible) or nameof(FlowRailViewModel.ShowLoop))
+            {
+                OnPropertyChanged(nameof(ShowStepper));
+                OnPropertyChanged(nameof(ShowLoopBadge));
+            }
+        };
         RunPanel = runPanel;
         History = history;
         SearchCommand = commandPalette.OpenCommand;
@@ -109,9 +117,34 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     // predate Code mode) the toolbar is always in Spec mode.
     public WorkMode Mode => _workMode?.Current ?? WorkMode.Spec;
 
-    public bool IsSpecMode => Mode == WorkMode.Spec;
+    // Settable so the switch's two radio segments can bind both ways: checking one switches to it
+    // (unchecking does nothing; the other segment's check does the work).
+    public bool IsSpecMode
+    {
+        get => Mode == WorkMode.Spec;
+        set
+        {
+            if (value)
+            {
+                SetModeCommand.Execute(WorkMode.Spec);
+            }
+        }
+    }
 
-    public bool IsCodeMode => Mode == WorkMode.Code;
+    public bool IsCodeMode
+    {
+        get => Mode == WorkMode.Code;
+        set
+        {
+            if (value)
+            {
+                SetModeCommand.Execute(WorkMode.Code);
+            }
+        }
+    }
+
+    // R1.2: at Minimal density the segments show icons, with the labels in their tooltips.
+    public bool ShowModeLabels => Density != ToolbarDensity.Minimal;
 
     // R1.5: one sentence for each mode.
     public static string ModeSwitchTooltip =>
@@ -122,7 +155,9 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     public static string CodeModeTooltip => "WorkMode_CodeTooltip".Resolve();
 
     // R4.1: the stepper in Spec mode, the active file's breadcrumb in its place in Code mode.
-    public bool ShowStepper => IsSpecMode;
+    public bool ShowStepper => IsSpecMode && FlowRail.IsVisible;
+
+    public bool ShowLoopBadge => IsSpecMode && FlowRail.ShowLoop;
 
     public bool ShowFileBreadcrumb => IsCodeMode;
 
@@ -145,6 +180,7 @@ public sealed partial class MainToolbarViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSpecMode));
         OnPropertyChanged(nameof(IsCodeMode));
         OnPropertyChanged(nameof(ShowStepper));
+        OnPropertyChanged(nameof(ShowLoopBadge));
         OnPropertyChanged(nameof(ShowFileBreadcrumb));
         OnPropertyChanged(nameof(SpecBusy));
     }
@@ -199,7 +235,7 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     public bool HasBranch => !string.IsNullOrEmpty(BranchName);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowProjectName), nameof(ShowBranch), nameof(ShowRunConfiguration), nameof(ShowStepTitles))]
+    [NotifyPropertyChangedFor(nameof(ShowProjectName), nameof(ShowBranch), nameof(ShowRunConfiguration), nameof(ShowStepTitles), nameof(ShowModeLabels))]
     private ToolbarDensity density = ToolbarDensity.Full;
 
     // R1.6 narrowing order: the run configuration's name goes first, then the branch, then the

@@ -45,30 +45,35 @@
                                  BorderBrush="{DynamicResource SeparatorBrush}" />
 
             <controls:ToolWindowFrame Grid.Column="1" Name="LeftFrame"
-                                      IsVisible="{Binding Layout.IsLeftOpen}"
-                                      Header="{Binding Layout.Left.Title, FallbackValue={x:Null}}"
-                                      Content="{Binding Layout.Left.Content, FallbackValue={x:Null}}"
-                                      HideCommand="{Binding Layout.Left.ToggleCommand, FallbackValue={x:Null}}" />
+                                      IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).Layout.IsLeftOpen}"
+                                      DataContext="{Binding Layout.Left}"
+                                      Header="{Binding Title, DataType=wb:ToolWindowViewModel}"
+                                      Content="{Binding Content, DataType=wb:ToolWindowViewModel}"
+                                      HideCommand="{Binding ToggleCommand, DataType=wb:ToolWindowViewModel}" />
             <GridSplitter Grid.Column="2" Name="LeftSplitter" Classes="workbench" Width="1"
                           ResizeDirection="Columns" IsVisible="{Binding Layout.IsLeftOpen}"
+                          DragStarted="OnSplitterDragStarted"
                           DragCompleted="OnSplitterDragCompleted" />
 
             <Grid Grid.Column="3" Name="CentreGrid" RowDefinitions="*,Auto,240">
                 <workbench:DocumentHost Grid.Row="0" Name="CentreHost" />
                 <GridSplitter Grid.Row="1" Name="BottomSplitter" Classes="workbench" Height="1"
                               ResizeDirection="Rows" IsVisible="{Binding Layout.IsBottomOpen}"
-                              DragCompleted="OnSplitterDragCompleted" />
+                              DragStarted="OnSplitterDragStarted"
+                          DragCompleted="OnSplitterDragCompleted" />
                 <workbench:BottomPanel Grid.Row="2" Name="Bottom" IsVisible="{Binding Layout.IsBottomOpen}" />
             </Grid>
 
             <GridSplitter Grid.Column="4" Name="RightSplitter" Classes="workbench" Width="1"
                           ResizeDirection="Columns" IsVisible="{Binding Layout.IsRightOpen}"
+                          DragStarted="OnSplitterDragStarted"
                           DragCompleted="OnSplitterDragCompleted" />
             <controls:ToolWindowFrame Grid.Column="5" Name="RightFrame"
-                                      IsVisible="{Binding Layout.IsRightOpen}"
-                                      Header="{Binding Layout.Right.Title, FallbackValue={x:Null}}"
-                                      Content="{Binding Layout.Right.Content, FallbackValue={x:Null}}"
-                                      HideCommand="{Binding Layout.Right.ToggleCommand, FallbackValue={x:Null}}" />
+                                      IsVisible="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).Layout.IsRightOpen}"
+                                      DataContext="{Binding Layout.Right}"
+                                      Header="{Binding Title, DataType=wb:ToolWindowViewModel}"
+                                      Content="{Binding Content, DataType=wb:ToolWindowViewModel}"
+                                      HideCommand="{Binding ToggleCommand, DataType=wb:ToolWindowViewModel}" />
             <workbench:ToolStrip Grid.Column="6" Name="RightStrip" TopItems="{Binding Layout.RightStrip}" />
         </Grid>
 

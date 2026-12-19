@@ -7,6 +7,9 @@ using Paarde.Presentation.Strings;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
 
+// One recent file: the full path to open, and the path inside the project to show.
+public sealed record RecentFileItem(string FullPath, string DisplayPath);
+
 // specs/code-mode T9 (R2.3, R4.5, R7.2): the page Code mode's centre shows with no file open.
 // Recent files are the files opened this session, newest first (there is no saved file history to
 // read; an open file's path is enough to reopen it). With no project, it offers a folder instead.
@@ -61,7 +64,7 @@ public sealed partial class CodeStartViewModel : ObservableObject
 
     public bool HasProject => !string.IsNullOrWhiteSpace(_workingDirectory.CurrentPath);
 
-    public ObservableCollection<string> RecentFiles { get; } = [];
+    public ObservableCollection<RecentFileItem> RecentFiles { get; } = [];
 
     public bool HasRecentFiles => RecentFiles.Count > 0;
 
@@ -82,7 +85,7 @@ public sealed partial class CodeStartViewModel : ObservableObject
         else if (path is not null)
         {
             // Moved or deleted since: drop it rather than fail on the next click too.
-            RecentFiles.Remove(path);
+            Forget(path);
             OnPropertyChanged(nameof(HasRecentFiles));
         }
     }
@@ -115,10 +118,22 @@ public sealed partial class CodeStartViewModel : ObservableObject
         }
     }
 
+    private void Forget(string path)
+    {
+        foreach (var item in RecentFiles.Where(f => f.FullPath == path).ToList())
+        {
+            RecentFiles.Remove(item);
+        }
+    }
+
     private void Remember(string path)
     {
-        RecentFiles.Remove(path);
-        RecentFiles.Insert(0, path);
+        Forget(path);
+        var root = _workingDirectory.CurrentPath;
+        var display = !string.IsNullOrEmpty(root) && path.StartsWith(root, StringComparison.Ordinal)
+            ? Path.GetRelativePath(root, path)
+            : path;
+        RecentFiles.Insert(0, new RecentFileItem(path, display));
         while (RecentFiles.Count > MaxRecentFiles)
         {
             RecentFiles.RemoveAt(RecentFiles.Count - 1);

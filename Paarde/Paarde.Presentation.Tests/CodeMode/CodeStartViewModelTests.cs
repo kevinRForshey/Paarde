@@ -27,7 +27,19 @@ public sealed class CodeStartViewModelTests : IDisposable
         documents.OpenFile(Path.Combine(folder, "a.cs"));
 
         Assert.True(start.HasRecentFiles);
-        Assert.Equal([Path.Combine(folder, "b.cs"), Path.Combine(folder, "a.cs")], start.RecentFiles);
+        Assert.Equal([Path.Combine(folder, "b.cs"), Path.Combine(folder, "a.cs")], start.RecentFiles.Select(f => f.FullPath));
+    }
+
+    [Fact]
+    public void RecentFiles_ShowThePathInsideTheProject()
+    {
+        var folder = _host.MakeProject("src/a.cs");
+        _host.Get<IWorkingDirectoryContext>().SetCurrent(folder);
+        var start = Start;
+
+        _host.Get<WorkbenchDocumentsViewModel>().OpenFile(Path.Combine(folder, "src", "a.cs"));
+
+        Assert.Equal(Path.Combine("src", "a.cs"), Assert.Single(start.RecentFiles).DisplayPath);
     }
 
     [Fact]

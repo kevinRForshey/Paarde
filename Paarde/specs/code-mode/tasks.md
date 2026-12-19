@@ -112,9 +112,14 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
   `Alt+0`; `ShellView` asks it first. A blocked step doesn't switch the mode. The palette's
   "Switch to Code mode" / "Switch to Spec mode" entry is a live entry, rebuilt each time the list is
   filtered. `ShellShortcutRouterTests`.
-- [ ] T11 Avalonia: `WorkModeSwitch` (accessible, keyboard, Minimal icons, busy dot), toolbar
+- [x] T11 Avalonia: `WorkModeSwitch` (accessible, keyboard, Minimal icons, busy dot), toolbar
   stepper/breadcrumb swap, `ToolStrip` filtering, `DocumentHost` bound to `VisibleDocuments`,
   `CodeStartView`, and focus handling. _(R1.2, R1.6, R4.1–R4.5, R6.4)_
+  _Done 2026-12-19._ The switch is a two-segment radio group ("Work mode") with glyphs at Minimal
+  density. The tool-window frames bind through their own `DataContext`, so a side with no window
+  (Right after the Spec profile) no longer logs binding errors. Recent files on the start page show
+  the path inside the project. The render walk (`CodeModeWalk.cs`, part of T24) covers the start
+  page, a file tab, Minimal, dark and the way back to Spec.
 
 ## Phase C — The agent in Code mode
 

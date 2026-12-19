@@ -1,0 +1,35 @@
+<!-- specs/code-mode R1.2, R1.6, R6.2: the Spec | Code segmented switch, left of the stepper. Two
+     radio segments in one group: arrow keys move between them, the checked one is announced as
+     selected, and clicking the active one does nothing. At Minimal density they show icons. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             xmlns:icons="using:Paarde.Presentation.Icons"
+             x:Class="Paarde.Avalonia.Views.Workbench.WorkModeSwitch"
+             x:DataType="wb:MainToolbarViewModel">
+    <Border Classes="segmented" ToolTip.Tip="{x:Static wb:MainToolbarViewModel.ModeSwitchTooltip}">
+        <StackPanel Orientation="Horizontal" AutomationProperties.Name="Work mode">
+            <RadioButton Name="SpecSegment" Classes="segment" GroupName="WorkMode"
+                         IsChecked="{Binding IsSpecMode}"
+                         ToolTip.Tip="{x:Static wb:MainToolbarViewModel.SpecModeTooltip}"
+                         AutomationProperties.Name="Spec mode">
+                <Panel>
+                    <TextBlock Text="Spec" IsVisible="{Binding ShowModeLabels}" />
+                    <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.Specs}" IsVisible="{Binding !ShowModeLabels}" />
+                    <!-- R6.2: a Spec-mode run is still going. -->
+                    <Ellipse Classes="busy-dot" IsVisible="{Binding SpecBusy}"
+                             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-6,0" />
+                </Panel>
+            </RadioButton>
+            <RadioButton Name="CodeSegment" Classes="segment" GroupName="WorkMode"
+                         IsChecked="{Binding IsCodeMode}"
+                         ToolTip.Tip="{x:Static wb:MainToolbarViewModel.CodeModeTooltip}"
+                         AutomationProperties.Name="Code mode">
+                <Panel>
+                    <TextBlock Text="Code" IsVisible="{Binding ShowModeLabels}" />
+                    <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.Code}" IsVisible="{Binding !ShowModeLabels}" />
+                </Panel>
+            </RadioButton>
+        </StackPanel>
+    </Border>
+</UserControl>
