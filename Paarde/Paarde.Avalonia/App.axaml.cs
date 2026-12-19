@@ -174,6 +174,7 @@ public partial class App : Application
     {
         RegisterGlobalCrashHandlers();
         GetService<ILogger<App>>().LogInformation("Application starting.");
+        BusyCursor.Install();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

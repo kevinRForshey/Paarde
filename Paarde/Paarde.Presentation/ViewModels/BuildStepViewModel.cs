@@ -214,13 +214,31 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
 
     public void OnNavigatedTo(object parameter)
     {
+        var reason = _coordinator.EntryReasonFor(typeof(BuildStepViewModel).FullName!);
         if (string.IsNullOrWhiteSpace(_prompt.PromptText) && !_prompt.IsRunning && !_hasResult)
         {
             PrepareFromSpec();
         }
 
+        // Test's "Fix it" loads the failures as the request and starts a new round here. Start the
+        // agent on them straight away: stopping at Ready ("Ready to build", Run agent) looked like
+        // the task was starting over instead of the failure being fixed. Once per round, so coming
+        // back to this step after stopping the run doesn't start it again.
+        if (reason == FlowEntryReason.Fix && _fixRun != _coordinator.RunNumber
+            && !string.IsNullOrWhiteSpace(_prompt.PromptText) && !_hasResult && RunAgentCommand.CanExecute(null))
+        {
+            _fixRun = _coordinator.RunNumber;
+            RunAgentCommand.Execute(null);
+            return;
+        }
+
         Update();
     }
+
+    // The round started by Test's "Fix it" (0: none), for the wording while it runs.
+    private int _fixRun;
+
+    private bool IsFixRound => _fixRun != 0 && _fixRun == _coordinator.RunNumber;
 
     public void OnNavigatedFrom()
     {
@@ -476,7 +494,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         {
             case BuildPhase.Running:
                 Set("Agent is working…", null, false);
-                FlowInstruction = "The agent is building it.";
+                FlowInstruction = IsFixRound ? "The agent is fixing the failed checks." : "The agent is building it.";
                 FlowHelp = string.IsNullOrEmpty(_prompt.StreamProgressDisplay)
                     ? "You can watch what it's doing below. This can take a few minutes."
                     : _prompt.StreamProgressDisplay;
@@ -544,7 +562,7 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
                 }
 
                 Set("Run agent", RunAgentCommand, false, keyboardSafe: true);
-                FlowInstruction = empty ? "Tell the agent what to build." : "Ready to build.";
+                FlowInstruction = empty ? "Tell the agent what to build." : IsFixRound ? "Ready to fix the failed checks." : "Ready to build.";
                 FlowHelp = _agentGate?.Reason ?? UndoText ?? (empty
                     ? "Type the request below, or go back to Spec and pick the items to build."
                     : "This is what the agent will do. Click Edit request to change it, then Run agent.");
