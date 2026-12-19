@@ -123,16 +123,37 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
 
 ## Phase C — The agent in Code mode
 
-- [ ] T12 `IActiveEditorContext.Selection`, plus `CodePromptBuilder` and `PromptContextChip` on the
+- [x] T12 `IActiveEditorContext.Selection`, plus `CodePromptBuilder` and `PromptContextChip` on the
   Code session's prompt. Tests. _(R5.1, R5.2)_
-- [ ] T13 `AssistantPanelViewModel` bound through `AgentSessions.Active`. The tab flip only fires for
+  _Done 2026-12-19._ `IActiveEditorContext` gains `FilePath`, `Selection` (`EditorSelection`),
+  `SelectionChanged` and `SetSelection`; `ExplorerFileTabControl` reports the selection while it owns
+  the context. `CodePromptBuilder` (pure) makes the file and selection chips (a selection is cut at
+  8,000 characters) and puts a "Context:" block before the typed prompt. `PromptContextChipsViewModel`
+  holds them; a removed chip stays removed until what it describes changes. `PromptViewModel.Context`
+  is set only on the Code session. Tests: `CodePromptBuilderTests`, plus an end-to-end run in
+  `AgentSessionsTests`.
+- [x] T13 `AssistantPanelViewModel` bound through `AgentSessions.Active`. The tab flip only fires for
   the active session. Context chips in `ComposePanelControl`. Tests. _(R5.3, R5.8)_
-- [ ] T14 Review and apply in Code mode: per-file accept/reject/edit, open-from-Review, apply through
+  _Done 2026-12-19._ `Compose`, `Review` and `Context` follow `AgentSessions.Active` (the sessions
+  parameter is optional, so the direct-construction tests are unchanged). Both stores are watched;
+  only the shown one flips to Review. The chips sit above the prompt box, bound through their own
+  `DataContext` so the Spec session logs no binding errors.
+- [x] T14 Review and apply in Code mode: per-file accept/reject/edit, open-from-Review, apply through
   `ApplyOrchestrationService`, Undo, and enforced review through the Code session's
   `CodeReviewViewModel`. Tests, including AC-5. _(R5.3–R5.6)_
-- [ ] T15 History: record `RunSession.Mode`, and show a "Code" chip in `HistoryView`. _(R5.7)_
-- [ ] T16 Spec pipeline regression tests: a Code-session result leaves the Build review, the Test
+  _Done 2026-12-19._ `ITraceStore.RecordUntracedApply` pushes a stack entry with no spec folder;
+  `UntracedTraceStore` (Core) wraps the shared store for the Code session's own
+  `ApplyOrchestrationService`, which also records against the Code `RunSessionStore`. Review,
+  accept/reject/edit and open-from-Review are the Code session's own `TutorialViewModel`. Tests:
+  AC-5 in `AgentSessionsTests`, and `TraceStoreTests.CodeApply_IsUntraced_AndUndoPopsItFirst`.
+- [x] T15 History: record `RunSession.Mode`, and show a "Code" chip in `HistoryView`. _(R5.7)_
+  _Done 2026-12-19._ `RunSessionStore` takes the mode (default Spec) and writes it on every run;
+  `RestoreLastSession` restores only its own mode's Build runs. `HistorySessionRow.IsCodeMode` drives
+  the chip. Fork/Rerun goes through the Agent panel, so it lands in the active session.
+- [x] T16 Spec pipeline regression tests: a Code-session result leaves the Build review, the Test
   step's agent-finished tasks, the trace and Verify untouched. _(R5.9, AC-8)_
+  _Done 2026-12-19._ `SpecPipelineIsolationTests` (three tests over the real service graph), plus
+  `RunSessionStoreTests.CodeRuns_AreMarked_AndNotRestoredIntoTheSpecSession`.
 
 ## Phase D — Bridges between the modes
 

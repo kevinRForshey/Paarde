@@ -32,6 +32,9 @@ public record HistorySessionRow(RunSession Session, string DisplayText)
         return new HistorySessionRow(session, displayText);
     }
 
+    // specs/code-mode T15 (R5.7): a Code-mode run carries a "Code" chip in the list.
+    public bool IsCodeMode => Session.Mode == WorkMode.Code;
+
     private static string Excerpt(string userPromptText)
     {
         var singleLine = userPromptText.ReplaceLineEndings(" ").Trim();

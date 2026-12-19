@@ -225,6 +225,10 @@ public sealed class TraceViewModelTests : IDisposable
         {
         }
 
+        public void RecordUntracedApply()
+        {
+        }
+
         public void RemoveLastApply()
         {
         }

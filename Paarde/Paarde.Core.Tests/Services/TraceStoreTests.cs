@@ -89,6 +89,26 @@ public sealed class TraceStoreTests : IDisposable
         Assert.Single(Entries());
     }
 
+    // specs/code-mode T14 (R5.9): a Code-mode apply after a traced Build apply writes nothing, even
+    // though the Spec result still targets T1, and Undo takes back the Code apply, not T1's.
+    [Fact]
+    public void CodeApply_IsUntraced_AndUndoPopsItFirst()
+    {
+        Target("T1");
+        _trace.RecordApply([new TracedFile("a.cs", "", "1\n")]);
+        var code = new UntracedTraceStore(_trace);
+
+        code.RecordApply([new TracedFile("b.cs", "", "1\n")]);
+        Assert.False(code.IsTracing);
+        Assert.Equal("a.cs", Assert.Single(Entries()).Path);
+
+        code.RemoveLastApply();
+        Assert.Single(Entries());
+
+        _trace.RemoveLastApply();
+        Assert.Empty(Entries());
+    }
+
     [Fact]
     public void RevertAllRemovesThisSessionsAppliesButKeepsEarlierOnes()
     {

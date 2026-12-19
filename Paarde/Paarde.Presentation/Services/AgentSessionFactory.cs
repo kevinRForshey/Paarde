@@ -5,6 +5,7 @@ using Paarde.Core.Models;
 using Paarde.Core.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Prompt;
 using Paarde.Presentation.ViewModels.Review;
 
 namespace Paarde.Presentation.Services;
@@ -25,7 +26,6 @@ public sealed class AgentSessionFactory(IServiceProvider services)
     // the Spec store when it saves). ActivatorUtilities passes these in and takes every other
     // dependency from DI, so the Code session shares the runner, settings, review policy, backups and
     // apply history. It has no IPromptLauncher registration, so the flow can't prefill it.
-    // T14 gives it an apply service that traces nothing; T15 records the mode on its runs.
     public AgentSession CreateCode()
     {
         var results = new PromptResultStore();
@@ -33,10 +33,16 @@ public sealed class AgentSessionFactory(IServiceProvider services)
             services.GetRequiredService<IFileService>(),
             results,
             services.GetRequiredService<IApplyHistoryLog>(),
-            ServiceCollectionExtensions.SessionsFolder(services));
+            ServiceCollectionExtensions.SessionsFolder(services),
+            WorkMode.Code);
 
         var prompt = ActivatorUtilities.CreateInstance<PromptViewModel>(services, results, runSessions, PromptSessionOptions.Code);
-        var review = ActivatorUtilities.CreateInstance<TutorialViewModel>(services, results);
+        prompt.Context = ActivatorUtilities.CreateInstance<PromptContextChipsViewModel>(services);
+        // T14 (R5.5, R5.9): applies go through their own ApplyOrchestrationService, recorded against
+        // the Code run and pushed onto the trace stack untraced, so they never reach a spec's trace.
+        var apply = ActivatorUtilities.CreateInstance<ApplyOrchestrationService>(
+            services, runSessions, (ITraceStore)new UntracedTraceStore(services.GetRequiredService<ITraceStore>()));
+        var review = ActivatorUtilities.CreateInstance<TutorialViewModel>(services, results, (IApplyOrchestrationService)apply);
         var codeReview = ActivatorUtilities.CreateInstance<CodeReviewViewModel>(services, review, results, runSessions);
 
         return new AgentSession(WorkMode.Code, prompt, review, codeReview, results);

@@ -15,6 +15,10 @@ public interface ITraceStore
     // with the apply history's undo stack.
     void RecordApply(IReadOnlyList<TracedFile> files);
 
+    // specs/code-mode T14 (R5.5, R5.9): an apply that isn't for any spec task (a Code-mode apply). It
+    // writes no trace.json, but takes its place on the stack so Undo pops it and not the apply before.
+    void RecordUntracedApply();
+
     // The latest recorded apply was undone.
     void RemoveLastApply();
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Models;
+using Paarde.Core.Review;
 using Paarde.Core.ViewModels;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
@@ -19,6 +20,7 @@ public sealed class AgentSessionsTests : IDisposable
     private readonly string _appData = Path.Combine(Path.GetTempPath(), "paarde-sessions-" + Guid.NewGuid().ToString("N"));
     private readonly FakeLocalSettingsService _settings = new();
     private readonly FakeLlmRunner _runner = new();
+    private readonly FakeReviewPolicyProvider _policy = new();
     private readonly ServiceProvider _provider;
 
     public AgentSessionsTests()
@@ -42,6 +44,7 @@ public sealed class AgentSessionsTests : IDisposable
         // Later registrations win: settings that load synchronously, and an agent that answers at once.
         services.AddSingleton<ILocalSettingsService>(_settings);
         services.AddSingleton<ILlmRunner>(_runner);
+        services.AddSingleton<IReviewPolicyProvider>(_policy);
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = false });
     }
 
@@ -130,6 +133,33 @@ public sealed class AgentSessionsTests : IDisposable
         Assert.Equal(string.Empty, sessions.Code.Results.Tutorial);
         Assert.Empty(sessions.Code.Review.Files);
         Assert.Equal(string.Empty, sessions.Code.Review.Tutorial);
+    }
+
+    // specs/code-mode T12 (R5.1, R5.2): the Code prompt sends the focused file and selection; the Spec
+    // prompt has no chips and sends only what was typed.
+    [Fact]
+    public async Task CodeRun_SendsTheFileAndSelection_SpecRunDoesNot()
+    {
+        var sessions = Sessions;
+        var editor = _provider.GetRequiredService<IActiveEditorContext>();
+        var folder = Path.Combine(_appData, "project");
+        Directory.CreateDirectory(folder);
+        _provider.GetRequiredService<IWorkingDirectoryContext>().SetCurrent(folder);
+        editor.SetActiveDocument(Path.Combine(folder, "Program.cs"), null);
+        editor.SetSelection(new EditorSelection(3, 4, "void Main() {}"));
+        _runner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "development", "tutorial": "ok", "files": []}""" };
+
+        sessions.Code.Prompt.PromptText = "Rename this method to Run";
+        await sessions.Code.Prompt.RunPromptCommand.ExecuteAsync(null);
+        var codePrompt = _runner.LastPrompt!;
+
+        sessions.Spec.Prompt.PromptText = "Rename this method to Run";
+        await sessions.Spec.Prompt.RunPromptCommand.ExecuteAsync(null);
+
+        Assert.Contains("The file open in the editor is Program.cs.", codePrompt);
+        Assert.Contains("void Main() {}", codePrompt);
+        Assert.Null(sessions.Spec.Prompt.Context);
+        Assert.DoesNotContain("Program.cs", _runner.LastPrompt!);
     }
 
     // A real run through the Code session's prompt lands in its own store only.
@@ -246,5 +276,96 @@ public sealed class AgentSessionsTests : IDisposable
     {
         Assert.NotNull(_provider.GetRequiredService<OpenFilesViewModel>());
         Assert.Same(_provider.GetRequiredService<IActivePromptResults>(), _provider.GetRequiredService<IActivePromptResults>());
+    }
+
+    // specs/code-mode T13 (R5.8): the Agent panel shows the active mode's session.
+    [Fact]
+    public void AgentPanel_FollowsTheActiveSession()
+    {
+        var sessions = Sessions;
+        var panel = _provider.GetRequiredService<AssistantPanelViewModel>();
+        var mode = _provider.GetRequiredService<IWorkModeService>();
+        var changed = new List<string?>();
+        panel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.Same(sessions.Spec.Prompt, panel.Compose);
+        Assert.Null(panel.Context);
+
+        mode.Set(WorkMode.Code);
+
+        Assert.Same(sessions.Code.Prompt, panel.Compose);
+        Assert.Same(sessions.Code.Review, panel.Review);
+        Assert.NotNull(panel.Context);
+        Assert.Contains(nameof(AssistantPanelViewModel.Compose), changed);
+        Assert.Contains(nameof(AssistantPanelViewModel.Review), changed);
+
+        mode.Set(WorkMode.Spec);
+        Assert.Same(sessions.Spec.Review, panel.Review);
+    }
+
+    // specs/code-mode T13 (R5.8): a run finishing in the other mode's session doesn't flip the tab.
+    [Fact]
+    public async Task AgentPanel_FlipsToReview_OnlyForTheActiveSession()
+    {
+        var sessions = Sessions;
+        var panel = _provider.GetRequiredService<AssistantPanelViewModel>();
+        _provider.GetRequiredService<IWorkModeService>().Set(WorkMode.Code);
+        _runner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "development", "tutorial": "Done.", "files": []}""" };
+
+        sessions.Spec.Prompt.PromptText = "Spec work";
+        await sessions.Spec.Prompt.RunPromptCommand.ExecuteAsync(null);
+        Assert.Equal(0, panel.SelectedTabIndex);
+
+        sessions.Code.Prompt.PromptText = "Code work";
+        await sessions.Code.Prompt.RunPromptCommand.ExecuteAsync(null);
+        Assert.Equal(1, panel.SelectedTabIndex);
+    }
+
+    // specs/code-mode T14, AC-5 (R5.4-R5.6): with review Required, a Code-mode proposal can't be
+    // applied until its file is ticked. The apply writes the file and adds nothing to a spec's trace.
+    [Fact]
+    public async Task CodeApply_IsGatedByReview_AndLeavesNoTrace()
+    {
+        var sessions = Sessions;
+        var folder = Path.Combine(_appData, "project");
+        Directory.CreateDirectory(folder);
+        _provider.GetRequiredService<IWorkingDirectoryContext>().SetCurrent(folder);
+        var traceChanges = 0;
+        _provider.GetRequiredService<ITraceStore>().Changed += (_, _) => traceChanges++;
+        _policy.Set(ReviewMode.Required);
+        _runner.ResultToReturn = new LlmRunResult
+        {
+            Success = true,
+            Output = """{"responseType": "development", "tutorial": "Adds Foo.", "files": [{ "path": "Foo.cs", "content": "class Foo {}", "steps": [] }]}""",
+        };
+        sessions.Code.Prompt.PromptText = "Add a Foo class";
+        await sessions.Code.Prompt.RunPromptCommand.ExecuteAsync(null);
+
+        var review = sessions.Code.CodeReview;
+        Assert.True(review.IsEnforced);
+        Assert.False(sessions.Code.Review.ApplySelectedCommand.CanExecute(null));
+
+        review.Items.Single().IsReviewed = true;
+        Assert.True(sessions.Code.Review.ApplySelectedCommand.CanExecute(null));
+        await sessions.Code.Review.ApplySelectedCommand.ExecuteAsync(null);
+
+        Assert.Equal("class Foo {}", File.ReadAllText(Path.Combine(folder, "Foo.cs")));
+        Assert.Equal(0, traceChanges);
+        Assert.False(Directory.EnumerateFiles(folder, "trace.json", SearchOption.AllDirectories).Any());
+    }
+
+    // specs/code-mode T15 (R5.7): a Code-mode run goes into History marked as one.
+    [Fact]
+    public async Task CodeRun_IsInHistory_WithTheCodeChip()
+    {
+        var sessions = Sessions;
+        _runner.ResultToReturn = new LlmRunResult { Success = true, Output = """{"responseType": "development", "tutorial": "ok", "files": []}""" };
+        sessions.Code.Prompt.PromptText = "Tidy Program.cs";
+
+        await sessions.Code.Prompt.RunPromptCommand.ExecuteAsync(null);
+
+        var run = Assert.Single(_provider.GetRequiredService<IRunSessionStore>().ListSessions());
+        Assert.Equal(WorkMode.Code, run.Mode);
+        Assert.True(HistorySessionRow.From(run).IsCodeMode);
     }
 }

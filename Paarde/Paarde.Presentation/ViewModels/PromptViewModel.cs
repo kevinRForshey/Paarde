@@ -183,15 +183,13 @@ public partial class PromptViewModel : ObservableRecipient
 
     private string? _lastSessionId;
 
-    // A live "~N tokens" estimate of the exact prompt BuildFullPromptAsync would send,
-    // recomputed whenever something that feeds into it changes (text, working directory, preset/
-    // depth, attachments) - so the user has a size sense before clicking Send, not just after.
+    // A live "~N tokens" estimate of what BuildFullPromptAsync would send, recomputed on any change to
+    // its inputs, so the user has a sense of the size before clicking Send.
     [ObservableProperty]
     private string estimatedTokenCountDisplay = string.Empty;
 
-    // Guards against an older recompute's settings read finishing after a newer one and
-    // overwriting EstimatedTokenCountDisplay with stale data - a real risk here (unlike most other
-    // settings reads in this class) since typing triggers a recompute on every keystroke.
+    // Stops an older recompute finishing after a newer one and showing a stale estimate (typing
+    // recomputes on every keystroke).
     private int _tokenEstimateVersion;
 
     // Lives only for the duration of one RunPromptAsync call, so CancelPromptCommand has
@@ -689,12 +687,15 @@ public partial class PromptViewModel : ObservableRecipient
     [RelayCommand(CanExecute = nameof(CanCancelPrompt))]
     private void CancelPrompt() => _runCancellationTokenSource?.Cancel();
 
-    // The exact string a run sends - shared with the live token estimate.
-    // A spec draft leaves out the Prompt page's preset, depth and attached files (they're for Build
-    // runs and only made drafts slower) and asks for the document without a tutorial walkthrough.
+    // The Code session's file and selection chips (code-mode T12, R5.2), put before the text; null for Spec.
+    public PromptContextChipsViewModel? Context { get; set; }
+
+    // The exact string a run sends - shared with the live token estimate. A spec draft leaves out the
+    // preset, depth and attached files (they only made drafts slower) and asks for just the document.
+
     private Task<string> BuildFullPromptAsync() => _launch.Kind == RunKind.SpecDraft
         ? _composer.BuildAsync(PromptText + SpecDraftResponseNote, WorkingDirectoryPath, PromptPreset.General, TutorialDepth.Standard, [])
-        : _composer.BuildAsync(PromptText, WorkingDirectoryPath, SelectedPreset, SelectedDepth, AttachedPaths);
+        : _composer.BuildAsync(Context?.Decorate(PromptText) ?? PromptText, WorkingDirectoryPath, SelectedPreset, SelectedDepth, AttachedPaths);
 
     // Each "steps" snippet repeats part of the document, so a full walkthrough roughly doubles what
     // the agent has to write. The spec pages only use the document itself.

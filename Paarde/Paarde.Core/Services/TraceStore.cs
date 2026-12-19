@@ -45,6 +45,14 @@ public sealed class TraceStore(IPromptResultStore results, TimeProvider? time = 
         Update(folder, existing => [.. existing, .. entries]);
     }
 
+    public void RecordUntracedApply()
+    {
+        lock (_gate)
+        {
+            _applies.Push((Guid.NewGuid().ToString("N")[..12], null));
+        }
+    }
+
     public void RemoveLastApply()
     {
         (string ApplyId, string? SpecFolder) last;

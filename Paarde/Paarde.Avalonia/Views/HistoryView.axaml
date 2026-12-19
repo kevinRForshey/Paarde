@@ -43,7 +43,16 @@
                      SelectedItem="{Binding Selected, Mode=TwoWay}">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:HistorySessionRow">
-                        <TextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" />
+                        <!-- specs/code-mode T15 (R5.7): Code-mode runs are marked. -->
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                            <Border Grid.Column="0" Classes="context-chip" Name="CodeModeChip"
+                                    Padding="6,0" VerticalAlignment="Top"
+                                    IsVisible="{Binding IsCodeMode}"
+                                    ToolTip.Tip="A Code mode run">
+                                <TextBlock Text="Code" FontSize="11" />
+                            </Border>
+                            <TextBlock Grid.Column="1" Text="{Binding DisplayText}" TextWrapping="Wrap" />
+                        </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
