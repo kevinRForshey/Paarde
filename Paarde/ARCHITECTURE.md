@@ -54,6 +54,28 @@ Presentation picks up an Avalonia assembly. A WinUI 3 front end existed until it
 Specs are plain Markdown on disk. Paarde re-reads them when they change outside the app
 (`SpecFolderWatcher`), and never overwrites an external edit without asking.
 
+### Closing the loop (`specs/spec-closed-loop`)
+
+The loop from requirements to verified code. The pure parts are in `Paarde.Core/Specs`; the view
+models are in `Paarde.Presentation/ViewModels/Flow`.
+
+- **Check.** `SpecLint` runs a phase's rules over a document and its `RequirementIndex`, and honours
+  `<!-- paarde-ignore: … -->` comments. `SpecLintViewModel` re-checks while the user types and puts
+  the findings in the phase's Check panel. Approving a document with errors asks first.
+- **Trace.** `TraceStore` (Core) appends to the spec's `trace.json` for each apply made for spec
+  tasks, and takes entries out again on Undo and Revert all. `IdMentionIndex` scans the project for
+  requirement IDs, and test names like `R1_2_…` in test projects. `SpecTrace` joins requirements,
+  tasks, trace entries and mentions into rows, and `TraceViewModel` shows them on the Trace tab.
+- **Change impact.** Approving requirements records each requirement's hash and text in `spec.json`.
+  On the next approval, `RequirementDiff` compares them and finds the done tasks that cover what
+  changed. `ChangeImpactViewModel` (the Impact dialog) reopens the tasks the user ticks.
+- **Verify & close.** `VerificationPlan` gives each leaf requirement and `AC-` item its evidence: the
+  last check run with a test mention, the agent's verdict (`VerifyPrompt` and `IVerifyAgent`, which
+  records its own run and leaves the Build session alone), or the user's sign-off in `spec.json`.
+  `SpecCloseService` writes `verification.md` and closes the spec in `spec.json`. From then on
+  `SpecGate` reports `Done`, or `Reopened` once the requirements hash changes. `VerifySpecViewModel`
+  drives the Verify card on the Test step.
+
 ## Errors and logging
 
 Expected failures (I/O, permissions, bad JSON, a missing CLI) are caught with exception

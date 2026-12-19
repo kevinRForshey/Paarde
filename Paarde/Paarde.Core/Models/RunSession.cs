@@ -27,6 +27,9 @@ public enum RunKind
 {
     Build,
     SpecDraft,
+
+    // specs/spec-closed-loop R4.4: an "Ask the agent to verify" run. Recorded on its own, never restored.
+    Verify,
 }
 
 // A durable, on-disk snapshot of one prompt run: the exact prompt sent, the CLI's raw

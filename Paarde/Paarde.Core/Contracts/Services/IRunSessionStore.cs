@@ -23,6 +23,11 @@ public interface IRunSessionStore
     // RecordRun hasn't been called yet.
     void Resave();
 
+    // specs/spec-closed-loop R4.4: writes a session for a side run (Verify) with no files or apply
+    // log, without making it the active session, so the Build session's Resave keeps its own file.
+    // Returns the session's id.
+    string RecordStandaloneRun(string workingDirectory, string prompt, string rawOutput, string userPromptText, RunKind kind);
+
     // specs/enforced-code-review R7.1: the code review that was done before the latest apply,
     // saved on the active session (replacing any earlier record). Does nothing with no session.
     void AttachReview(ReviewRecord record);

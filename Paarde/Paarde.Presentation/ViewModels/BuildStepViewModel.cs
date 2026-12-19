@@ -259,8 +259,11 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
 
         var later = Math.Max(0, tasks.Count - 1);
         _currentTask = tasks.Count > 0 ? tasks[0] : null;
+        var target = _currentTask is { Id.Length: > 0 } && context?.Spec.FolderPath is { } specFolder
+            ? new BuildTarget(specFolder, [_currentTask.Id])
+            : null;
         _prompt.LoadLaunchRequest(new PromptLaunchRequest(prompt, folder, AutoRun: false, title,
-            _currentTask is null ? [] : [FlowPrompts.SummaryLine(_currentTask)]));
+            _currentTask is null ? [] : [FlowPrompts.SummaryLine(_currentTask)], Target: target));
         ResetRound();
         Tasks = _currentTask is null ? [] : [_currentTask];
         LaterTasksText = later == 0 ? null : $"{later} more task{(later == 1 ? "" : "s")} after this one. You'll choose whether to build the next one or test first.";

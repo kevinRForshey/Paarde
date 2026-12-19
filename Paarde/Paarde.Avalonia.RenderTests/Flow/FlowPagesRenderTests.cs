@@ -122,7 +122,8 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         {
             var phases = shell.GetVisualDescendants().OfType<Button>()
                 .Where(b => b.Classes.Contains("phase") && b.IsEffectivelyVisible).ToList();
-            Expect(phases.Count == 3, $"three phase tabs, got {phases.Count}");
+            // Three phases and, since spec-closed-loop T20, the Trace tab; none may be clipped.
+            Expect(phases.Count == 4, $"three phase tabs and Trace, got {phases.Count}");
             var page = shell.GetVisualDescendants().OfType<SpecStepView>().First();
             foreach (var button in phases)
             {
@@ -243,6 +244,53 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         impactDialog.Hide();
         await FlowRenderSession.SettleAsync();
 
+        // specs/spec-closed-loop T20 (R2.7, R2.8, NFR-6, NFR-7): the Trace tab beside the phases, a
+        // recorded apply and a code and a test mention, and an expanded row with its locations.
+        var trace = spec.Trace!;
+        var specFolder = spec.Workspace!.Spec.FolderPath!;
+        var projectRoot = spec.Workspace.ProjectFolder!;
+        var traceFiles = new[] { Path.Combine(projectRoot, "src", "TodoList.cs"), Path.Combine(projectRoot, "Todo.Tests", "TodoListTests.cs") };
+        Directory.CreateDirectory(Path.GetDirectoryName(traceFiles[0])!);
+        Directory.CreateDirectory(Path.GetDirectoryName(traceFiles[1])!);
+        File.WriteAllText(traceFiles[0], "// T1: the add command\nclass TodoList { }\n");
+        File.WriteAllText(traceFiles[1], "class TodoListTests { void R1_1_AddsATodo() { } }\n");
+        TraceFile.Write(specFolder, [new TraceEntry("T1", "src/TodoList.cs", 12, 0, DateTimeOffset.Now, "render")]);
+        spec.Workspace.Reload();
+        trace.RescanCommand.Execute(null);
+        for (var i = 0; i < 100 && trace.IsScanning; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        await Checkpoint("Spec step, trace", () =>
+        {
+            spec.Workspace!.ShowTraceCommand.Execute(null);
+            trace.Rows[0].IsExpanded = true;
+        }, () =>
+        {
+            Expect(shell.FindDescendant<TraceView>("TraceView") is { IsEffectivelyVisible: true }, "the Trace view");
+            Expect(shell.FindDescendant<Button>("TraceTab")?.Classes.Contains("selected") == true, "the Trace tab selected");
+            Expect(!spec.Workspace!.SelectedPhase.IsSelected, "no phase tab selected");
+            Expect(trace.Rows.Select(r => r.Id).SequenceEqual(["R1.1"]), $"one row for R1.1, got {string.Join(", ", trace.Rows.Select(r => r.Id))}");
+            var row = trace.Rows.FirstOrDefault();
+            Expect(row is { TasksText: "0 / 1", FilesText: "1 file", TestsText: "1 test", HasCode: true },
+                $"R1.1's tasks, file, code and test, got '{row?.TasksText}', '{row?.FilesText}', '{row?.TestsText}', code {row?.HasCode}");
+            Expect(shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Classes.Contains("trace-link")
+                && AutomationProperties.GetName(b) == "Open src/TodoList.cs, +12 −0 · T1"), "the applied file's link");
+            Expect(trace.Filters.Select(f => f.Label).SequenceEqual(["All (1)", "No tasks (0)", "No tests (0)", "Changed (0)"]),
+                $"filter counts, got {string.Join(", ", trace.Filters.Select(f => f.Label))}");
+        });
+
+        await Checkpoint("Spec step, back from trace", () => spec.Workspace!.SelectedPhase.SelectCommand.Execute(null), () =>
+        {
+            Expect(!spec.Workspace!.IsTraceShown, "the phase shown again");
+            Expect(spec.Workspace.SelectedPhase.IsSelected, "its tab selected");
+        });
+        TraceFile.Write(specFolder, []);
+        File.Delete(traceFiles[0]);
+        Directory.Delete(Path.GetDirectoryName(traceFiles[1])!, recursive: true);
+        spec.Workspace!.Reload();
+
         await Checkpoint("Spec step, draft failed", () =>
             spec.Workspace!.SelectedPhase.DraftError = "The agent didn't write tasks.md.",
             () => { });
@@ -350,6 +398,7 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
             Expect(shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == TestViewModel.UnrecognizedText),
                 "the unrecognized-project text");
         });
+        await VerifyCheckpointsAsync(spec, window);
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));
 
         // specs/tool-window-shell R5.2: the Flow tool window lists the five steps.

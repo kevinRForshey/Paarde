@@ -137,6 +137,12 @@ public class FakeGitService : IGitService
 
     public Task<GitRepositoryState> GetStateAsync(string workingDirectory, CancellationToken cancellationToken = default) => Task.FromResult(State);
 
+    // Null: not a repository, so callers walk the folder.
+    public IReadOnlyList<string>? ListedFiles { get; set; }
+
+    public Task<IReadOnlyList<string>?> ListFilesAsync(string workingDirectory, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ListedFiles);
+
     public Task<string?> GetHeadContentAsync(string workingDirectory, string relativePath, CancellationToken cancellationToken = default) =>
         Task.FromResult<string?>(null);
 

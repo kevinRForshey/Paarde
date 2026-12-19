@@ -19,6 +19,7 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
     private readonly IApplyHistoryLog _applyHistoryLog;
     private readonly IGitStatusService _gitStatusService;
     private readonly IRunSessionStore _runSessionStore;
+    private readonly ITraceStore? _traceStore;
 
     // See GitStatusService's constructor remark - optional/defaulted so the many existing
     // direct-construction call sites (DI registration, every test) don't need to change.
@@ -31,7 +32,8 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
         IApplyHistoryLog applyHistoryLog,
         IGitStatusService gitStatusService,
         IRunSessionStore runSessionStore,
-        ILogger<ApplyOrchestrationService>? logger = null)
+        ILogger<ApplyOrchestrationService>? logger = null,
+        ITraceStore? traceStore = null)
     {
         _fileChangeApplyService = fileChangeApplyService;
         _applyBackupStore = applyBackupStore;
@@ -40,6 +42,7 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
         _gitStatusService = gitStatusService;
         _runSessionStore = runSessionStore;
         _logger = logger ?? NullLogger<ApplyOrchestrationService>.Instance;
+        _traceStore = traceStore;
     }
 
     public ApplyPreview Preview(IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath)
@@ -89,6 +92,8 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
     {
         var results = new List<FileApplyResult>();
         var appliedChanges = new List<AppliedFileChange>();
+        var traced = new List<TracedFile>();
+        var tracing = _traceStore?.IsTracing == true;
 
         foreach (var file in files.Where(f => f.HasAnySelectedChange))
         {
@@ -98,6 +103,10 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
             if (preApplyContent is not null)
             {
                 appliedChanges.Add(new AppliedFileChange(file.FilePath, preApplyContent));
+                if (tracing)
+                {
+                    traced.Add(new TracedFile(file.FilePath, preApplyContent, ReadAfterApply(file.FilePath, workingDirectoryPath)));
+                }
             }
         }
 
@@ -111,6 +120,8 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
 
         if (appliedChanges.Count > 0)
         {
+            // specs/spec-closed-loop R2.1: one trace record per batch, in step with the undo stack.
+            _traceStore?.RecordApply(traced);
             _runSessionStore.Resave();
 
             // Stage exactly the files this batch actually wrote - never the whole working
@@ -140,6 +151,7 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
         }
 
         result = WriteBack(changes, workingDirectoryPath);
+        _traceStore?.RemoveLastApply();
         var succeededPaths = result.Results.Where(r => r.Succeeded).Select(r => r.FilePath).ToList();
         _applyHistoryLog.Record(ApplyHistoryEntryKind.UndoLastApply, succeededPaths);
 
@@ -163,6 +175,7 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
 
         var result = WriteBack(changes, workingDirectoryPath);
         _applyHistoryStore.Clear();
+        _traceStore?.RemoveSessionApplies();
         var succeededPaths = result.Results.Where(r => r.Succeeded).Select(r => r.FilePath).ToList();
         _applyHistoryLog.Record(ApplyHistoryEntryKind.RevertAllApplied, succeededPaths);
 
@@ -172,6 +185,18 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
         }
 
         return result;
+    }
+
+    private static string ReadAfterApply(string filePath, string workingDirectoryPath)
+    {
+        try
+        {
+            return FileContentReader.ReadOrEmpty(FilePathContainment.Resolve(workingDirectoryPath, filePath));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return string.Empty;
+        }
     }
 
     private RevertResult WriteBack(IReadOnlyList<AppliedFileChange> changes, string workingDirectoryPath)

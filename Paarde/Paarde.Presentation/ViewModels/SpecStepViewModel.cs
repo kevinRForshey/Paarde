@@ -114,9 +114,11 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         IAgentGate? agentGate = null,
         AgentCostLedger? ledger = null,
         Microsoft.Extensions.Options.IOptions<LocalSettingsOptions>? options = null,
-        IChangeImpactDialog? impactDialog = null)
+        IChangeImpactDialog? impactDialog = null,
+        TraceViewModel? trace = null)
     {
         _impactDialog = impactDialog;
+        Trace = trace;
         _opensLastSpec = options is null || options.Value.ReopenLastProject;
         QuickRun = quickRun;
         WatchCost(ledger);
@@ -166,6 +168,9 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
     // R8.6: the project's review policy couldn't be read, so Required is enforced.
     public string? ReviewPolicyProblem => _approvalChecks?.PolicyProblem;
+
+    // specs/spec-closed-loop R2.7: the Trace tab, attached to each spec opened here.
+    public TraceViewModel? Trace { get; }
 
     // The agent's live output while it drafts a spec.
     public PromptViewModel Prompt => _prompt;
@@ -300,6 +305,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         };
         workspace.Changed += OnWorkspaceChanged;
         Workspace = workspace;
+        Trace?.Attach(workspace, workspace.ProjectFolder);
         SyncSelection();
         await SyncTasksDocumentAsync();
         if (remember)
@@ -315,6 +321,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         if (Workspace is { } old)
         {
             old.Changed -= OnWorkspaceChanged;
+            Trace?.Attach(null, null);
             old.Dispose();
             Workspace = null;
         }

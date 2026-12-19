@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using Paarde.Core.Flow;
 using Paarde.Core.Models;
 using Paarde.Presentation.Services;
@@ -26,7 +27,7 @@ public class TestViewModelTests
         _coordinator = new FlowCoordinator(_navigation, _workingDirectory, _settings, new FakeUiDispatcher(), new FakeFlowPageAdapterFactory());
     }
 
-    private async Task<TestViewModel> CreateAsync(string? build = "dotnet build", string? test = "dotnet test")
+    private async Task<TestViewModel> CreateAsync(string? build = "dotnet build", string? test = "dotnet test", VerifySpecViewModel? verify = null)
     {
         if (build != null)
         {
@@ -38,7 +39,48 @@ public class TestViewModelTests
             await _settings.SaveSettingAsync(BuildTestSettingsKeys.TestCommand, test);
         }
 
-        return new TestViewModel(_coordinator, _runner, _settings, _spec, _launcher, _dialogs, _navigation, _results);
+        return new TestViewModel(_coordinator, _runner, _settings, _spec, _launcher, _dialogs, _navigation, _results, time: _time, verify: verify);
+    }
+
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public async Task LastCheckRun_RecordsEachRunsTimeAndCounts()
+    {
+        var vm = await CreateAsync();
+        await vm.LoadChecksAsync();
+        Assert.Null(vm.LastCheckRun);
+        var raised = 0;
+        vm.PropertyChanged += (_, e) => raised += e.PropertyName == nameof(TestViewModel.LastCheckRun) ? 1 : 0;
+
+        _runner.ResultsToReturn.Enqueue(Ok());
+        _runner.ResultsToReturn.Enqueue(Ok());
+        await vm.RunChecksCommand.ExecuteAsync(null);
+        Assert.Equal(new CheckRunSummary(_time.GetUtcNow(), true, 2, 2), vm.LastCheckRun);
+
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _runner.ResultsToReturn.Enqueue(Ok());
+        _runner.ResultsToReturn.Enqueue(Fail("1 failed"));
+        await vm.RunChecksCommand.ExecuteAsync(null);
+        Assert.Equal(new CheckRunSummary(_time.GetUtcNow(), false, 1, 2), vm.LastCheckRun);
+        Assert.Equal(2, raised);
+    }
+
+    // specs/spec-closed-loop T25: the Verify card reads the Test step's last check run.
+    [Fact]
+    public async Task LastCheckRun_IsPassedToTheVerifyCard()
+    {
+        var trace = new TraceViewModel(new TraceViewModelTests.FakeMentionIndex(), new TraceViewModelTests.FakeTraceStore(), new FakeUiDispatcher());
+        var verify = new VerifySpecViewModel(trace, new VerifySpecViewModelTests.FakeVerifyAgent());
+        var vm = await CreateAsync(verify: verify);
+        await vm.LoadChecksAsync();
+        _runner.ResultsToReturn.Enqueue(Ok());
+        _runner.ResultsToReturn.Enqueue(Fail("1 failed"));
+
+        await vm.RunChecksCommand.ExecuteAsync(null);
+
+        Assert.Same(verify, vm.Verify);
+        Assert.Equal(new CheckRunSummary(_time.GetUtcNow(), false, 1, 2), verify.CheckRun);
     }
 
     private static CommandResult Ok() => new(0, "ok", string.Empty, TimeSpan.FromSeconds(2));

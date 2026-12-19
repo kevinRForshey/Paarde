@@ -27,9 +27,20 @@ public interface IPromptResultStore : INotifyPropertyChanged
     // specs/sdd-workflow R6.2: the spec task IDs the agent says the current result completes.
     IReadOnlyList<string> CompletedTasks { get; }
 
+    // specs/spec-closed-loop R2.1: the spec and tasks the run was launched to build (the Build step's
+    // task), so applying its result can be traced. Null for any other run.
+    BuildTarget? Target { get; }
+
+    string? TargetSpecFolder => Target?.SpecFolder;
+
+    IReadOnlyList<string> TargetTasks => Target?.TaskIds ?? [];
+
     // sessionId is optional because the streaming (partial-result) call from PromptViewModel has no
     // session id yet - passing null there leaves SessionId as whatever it already was rather than
     // clearing it mid-run.
     void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null,
-        IReadOnlyList<string>? completedTasks = null);
+        IReadOnlyList<string>? completedTasks = null, BuildTarget? target = null);
 }
+
+// specs/spec-closed-loop R2.1: a spec folder and the task IDs a run builds there.
+public sealed record BuildTarget(string SpecFolder, IReadOnlyList<string> TaskIds);

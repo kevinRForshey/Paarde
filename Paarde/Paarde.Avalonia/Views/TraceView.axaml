@@ -1,0 +1,167 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
+             xmlns:specs="using:Paarde.Core.Specs"
+             x:Class="Paarde.Avalonia.Views.TraceView"
+             x:DataType="flow:TraceViewModel">
+    <!-- specs/spec-closed-loop R2.7–R2.9, NFR-6: the Spec step's Trace tab. One row per leaf
+         requirement (ID, text, tasks done / total, files, tests) that expands to each task, file and
+         mention; files and mentions open in the editor at their line. -->
+    <UserControl.Styles>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Opacity" Value="0.7" />
+        </Style>
+        <Style Selector="TextBlock.trace-head">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.7" />
+        </Style>
+        <Style Selector="RadioButton.trace-filter">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <Style Selector="Expander.trace-row">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.trace-link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Border.chip.caution">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- A file or mention: the row's OpenLocationCommand opens it at its line (R2.7). -->
+        <DataTemplate x:Key="TraceLocationTemplate" x:DataType="flow:TraceLocation">
+            <Button Classes="trace-link"
+                    Command="{Binding $parent[Expander].((flow:TraceRowViewModel)DataContext).OpenLocationCommand}"
+                    CommandParameter="{Binding}"
+                    AutomationProperties.Name="{Binding AccessibleName}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="🧪" IsVisible="{Binding IsTest}" ToolTip.Tip="Test file" />
+                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="muted" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border Classes="card">
+        <StackPanel Spacing="12">
+            <!-- R2.9, NFR-5: an explanation in place of the table. -->
+            <TextBlock Name="TraceEmpty" Text="{Binding EmptyText}" TextWrapping="Wrap" IsVisible="{Binding !HasTable}" />
+
+            <StackPanel Spacing="12" IsVisible="{Binding HasTable}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <TextBlock Name="TraceSummary" Text="{Binding Summary}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Scanning the project…" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding IsScanning}" />
+                        <Button Name="TraceRescan" Content="Rescan" Command="{Binding RescanCommand}"
+                                ToolTip.Tip="Look for this spec's IDs in the project's code and tests again"
+                                AutomationProperties.Name="Rescan the project for requirement and task IDs" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- R2.8: the filters, each with its count. -->
+                <ItemsControl Name="TraceFilters" ItemsSource="{Binding Filters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="flow:TraceFilterOption">
+                            <RadioButton Classes="trace-filter" GroupName="TraceFilter" Content="{Binding Label}"
+                                         IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                         AutomationProperties.Name="{Binding Label, StringFormat='Show {0}'}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Grid ColumnDefinitions="72,*,72,72,80" ColumnSpacing="8" Margin="36,0,16,0">
+                    <TextBlock Text="ID" Classes="trace-head" />
+                    <TextBlock Grid.Column="1" Text="Requirement" Classes="trace-head" />
+                    <TextBlock Grid.Column="2" Text="Tasks" Classes="trace-head" />
+                    <TextBlock Grid.Column="3" Text="Files" Classes="trace-head" />
+                    <TextBlock Grid.Column="4" Text="Tests" Classes="trace-head" />
+                </Grid>
+
+                <TextBlock Text="No requirements match this filter." Classes="muted" IsVisible="{Binding HasNoFilteredRows}" />
+
+                <ItemsControl Name="TraceRows" ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="4" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="flow:TraceRowViewModel">
+                            <Expander Classes="trace-row" IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                                      AutomationProperties.Name="{Binding AccessibleName}">
+                                <Expander.Header>
+                                    <Grid ColumnDefinitions="72,*,72,72,80" ColumnSpacing="8">
+                                        <TextBlock Text="{Binding Id}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <!-- A Grid, not a horizontal StackPanel: the StackPanel gave the text unlimited
+                                             width, so a long requirement ran into the Tasks column instead of trimming. -->
+                                        <Grid Grid.Column="1" ColumnDefinitions="Auto,*">
+                                            <Border Classes="chip caution" IsVisible="{Binding IsChanged}" VerticalAlignment="Center"
+                                                    Margin="0,0,8,0">
+                                                <TextBlock Text="Changed" FontSize="12" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Text}" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" ToolTip.Tip="{Binding Text}" />
+                                        </Grid>
+                                        <TextBlock Grid.Column="2" Text="{Binding TasksText}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="{Binding FilesText}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="4" Text="{Binding TestsText}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Spacing="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Tasks" Classes="trace-head" />
+                                        <TextBlock Text="No task covers this requirement." Classes="muted"
+                                                   IsVisible="{Binding !HasTasks}" />
+                                        <ItemsControl ItemsSource="{Binding Tasks}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="specs:TracedTask">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,2">
+                                                        <TextBlock Text="✓" IsVisible="{Binding IsDone}" />
+                                                        <TextBlock Text="○" IsVisible="{Binding !IsDone}" />
+                                                        <TextBlock Text="{Binding Id}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Files changed by these tasks" Classes="trace-head" />
+                                        <TextBlock Text="No applied changes recorded yet." Classes="muted"
+                                                   IsVisible="{Binding !HasFiles}" />
+                                        <ItemsControl ItemsSource="{Binding Files}" ItemTemplate="{StaticResource TraceLocationTemplate}" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Mentioned in code" Classes="trace-head" />
+                                        <TextBlock Text="No mentions." Classes="muted" IsVisible="{Binding !HasCode}" />
+                                        <ItemsControl ItemsSource="{Binding Code}" ItemTemplate="{StaticResource TraceLocationTemplate}" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Mentioned in tests" Classes="trace-head" />
+                                        <TextBlock Text="No tests mention this requirement." Classes="muted" IsVisible="{Binding !HasTests}" />
+                                        <ItemsControl ItemsSource="{Binding Tests}" ItemTemplate="{StaticResource TraceLocationTemplate}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Expander>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

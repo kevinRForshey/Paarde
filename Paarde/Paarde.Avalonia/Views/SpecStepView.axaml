@@ -331,6 +331,7 @@
                     <ContentControl.ContentTemplate>
                         <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
                             <Border Classes="segmented" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
                                     <ItemsControl ItemsSource="{Binding VisiblePhases}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -353,6 +354,17 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <!-- specs/spec-closed-loop R2.7, NFR-7: Trace is a tab of the Spec step. -->
+                                    <Button Name="TraceTab" Classes="phase" Classes.selected="{Binding IsTraceShown}"
+                                            Command="{Binding ShowTraceCommand}" IsEnabled="{Binding CanSelectPhase}"
+                                            ToolTip.Tip="Which tasks, files and tests cover each requirement"
+                                            AutomationProperties.Name="Trace: requirements to code and tests">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="⇄" VerticalAlignment="Center" />
+                                            <TextBlock Text="Trace" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
                             </Border>
                         </DataTemplate>
                     </ContentControl.ContentTemplate>
@@ -366,14 +378,34 @@
                        Text="{Binding SpecCostText}"
                        IsVisible="{Binding SpecCostText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
+            <!-- specs/spec-closed-loop R4.7, R4.9: a closed spec, or one reopened by a requirements change. -->
+            <ContentControl Name="ClosureBanner" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
+                        <StackPanel>
+                            <ui:InfoBar Severity="Success" IsClosable="False" IsOpen="{Binding IsClosedBannerShown}"
+                                        Title="{Binding ClosureBannerTitle}" Message="{Binding ClosureBannerText}" />
+                            <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding IsReopenedBannerShown}"
+                                        Title="{Binding ClosureBannerTitle}" Message="{Binding ClosureBannerText}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+
             <!-- The open spec: the selected phase (its phase bar is in the picker row above). -->
             <!-- A template, so nothing binds through Workspace while it is still null. -->
             <ContentControl Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}">
                 <ContentControl.ContentTemplate>
                     <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
+                        <Panel>
+                        <!-- specs/spec-closed-loop R2.7: the Trace tab in place of the phase. -->
+                        <Border IsVisible="{Binding IsTraceShown}">
+                            <views:TraceView Name="TraceView"
+                                             DataContext="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Trace}" />
+                        </Border>
                         <!-- specs/clean-flow-ui R4.10: the review card sits above the phase card, or beside it
                              (360 wide) when the page is wide; see the quiz-wide styles. -->
-                        <Grid Classes="review-layout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                        <Grid Classes="review-layout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding !IsTraceShown}">
 
                         <!-- specs/enforced-code-review R4.2: a quiz stands in front of Approve. -->
                         <ContentControl Classes="review-slot" Content="{Binding SelectedPhase.ApprovalCheck}"
@@ -691,6 +723,7 @@
                             </ContentControl.ContentTemplate>
                         </ContentControl>
                         </Grid>
+                        </Panel>
                     </DataTemplate>
                 </ContentControl.ContentTemplate>
             </ContentControl>

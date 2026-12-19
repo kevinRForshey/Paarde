@@ -25,6 +25,28 @@ public sealed class GitServiceIntegrationTests : IDisposable
         }
     }
 
+    // specs/spec-closed-loop T17 (R2.6): tracked and unignored files, never ignored ones.
+    [Fact]
+    public async Task ListFiles_SkipsIgnoredFilesAndIsNullOutsideARepository()
+    {
+        if (!await _service.IsAvailableAsync())
+        {
+            return;
+        }
+
+        Assert.Null(await _service.ListFilesAsync(_dir));
+        Assert.True((await _service.InitAsync(_dir)).Succeeded);
+        Directory.CreateDirectory(Path.Combine(_dir, "src"));
+        await File.WriteAllTextAsync(Path.Combine(_dir, ".gitignore"), "*.log\n");
+        await File.WriteAllTextAsync(Path.Combine(_dir, "src", "a b.cs"), "x");
+        await File.WriteAllTextAsync(Path.Combine(_dir, "run.log"), "x");
+        await _service.StageAsync(_dir, ["src/a b.cs"]);
+
+        var files = await _service.ListFilesAsync(_dir);
+
+        Assert.Equal([".gitignore", "src/a b.cs"], files!.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task InitStageCommitBranch_RoundTrip()
     {

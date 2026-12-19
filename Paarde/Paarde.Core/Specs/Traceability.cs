@@ -197,6 +197,11 @@ public sealed partial class RequirementIndex
         }
     }
 
+    // One is the other, or an ancestor of it: R2 and R2.1 are related, R2.1 and R2.2 aren't.
+    public static bool AreRelated(string a, string b) =>
+        SelfAndAncestors(a).Contains(b, StringComparer.OrdinalIgnoreCase) ||
+        SelfAndAncestors(b).Contains(a, StringComparer.OrdinalIgnoreCase);
+
     internal static bool IsImplementable(string id) => id.StartsWith('R') || id.StartsWith('r');
 
     internal static string Normalize(string id) => id.ToUpperInvariant();
