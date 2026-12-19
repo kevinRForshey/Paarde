@@ -26,6 +26,9 @@ public static class ShellShortcuts
     public const string PreviousStep = "flow.previous";
     public const string RunPrimary = "flow.runPrimary";
 
+    // specs/code-mode R1.4.
+    public const string ToggleWorkMode = "workMode.toggle";
+
     // "step.1" … "step.5": Project … Save, in FlowRailViewModel.Steps order.
     public static string Step(int number) => $"step.{number}";
 
@@ -40,6 +43,7 @@ public static class ShellShortcuts
         new(NextStep, "Right", ShellModifiers.Control | ShellModifiers.Alt, "Ctrl+Alt+Right"),
         new(PreviousStep, "Left", ShellModifiers.Control | ShellModifiers.Alt, "Ctrl+Alt+Left"),
         new(RunPrimary, "Enter", ShellModifiers.Control, "Ctrl+Enter"),
+        new(ToggleWorkMode, "M", ShellModifiers.Control | ShellModifiers.Shift, "Ctrl+Shift+M"),
         new(Step(1), "D1", ShellModifiers.Alt, "Alt+1"),
         new(Step(2), "D2", ShellModifiers.Alt, "Alt+2"),
         new(Step(3), "D3", ShellModifiers.Alt, "Alt+3"),

@@ -258,6 +258,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ToolWindowBadges>();
         services.AddSingleton<NavigationHistoryViewModel>();
         services.AddSingleton<MainToolbarViewModel>();
+        services.AddSingleton<CodeStartViewModel>();
+        services.AddSingleton<ShellShortcutRouter>();
         services.AddSingleton<IFlowTreeSource, SpecTreeSource>();
         services.AddSingleton<IFlowTreeSource, BuildTreeSource>();
         services.AddSingleton<IFlowTreeSource, TestTreeSource>();

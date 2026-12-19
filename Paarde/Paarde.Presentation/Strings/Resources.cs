@@ -169,6 +169,17 @@ public static class Resources
         ["Flow_DetectTitle"] = "Use detected checks?",
         ["Flow_DetectMessage"] = "Paarde found these commands:\n\n{0}\n\nSave them as the build and test checks?",
         ["Flow_DetectConfirm"] = "Use them",
+
+        // specs/code-mode (§8, NFR-5): the two modes are only ever "Spec mode" and "Code mode".
+        ["WorkMode_Spec"] = "Spec",
+        ["WorkMode_Code"] = "Code",
+        ["WorkMode_SpecTooltip"] = "Spec: plan a feature as requirements, design and tasks, then build it step by step.",
+        ["WorkMode_CodeTooltip"] = "Code: edit files directly and ask the agent for changes.",
+        ["WorkMode_SwitchToCode"] = "Switch to Code mode",
+        ["WorkMode_SwitchToSpec"] = "Switch to Spec mode",
+        ["WorkMode_SpecBusy"] = "A Spec mode agent run is still in progress.",
+        ["WorkMode_CodeIntro"] = "Code mode: edit files directly and ask the agent for changes. There are no specs or approval steps here, and the agent's changes are still shown for review before they're applied.",
+        ["WorkMode_HowItWorks"] = "For a quick fix or a hand edit, Code mode (the Spec | Code switch in the toolbar) gives you the editor and the agent without the steps.",
     };
 
     public static string Resolve(this string resourceKey) =>

@@ -79,17 +79,39 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
 
 ## Phase B — The switch and the layout
 
-- [ ] T6 `MainToolbarViewModel`: mode properties, `SetModeCommand`, tooltip, `ShowStepper` /
+- [x] T6 `MainToolbarViewModel`: mode properties, `SetModeCommand`, tooltip, `ShowStepper` /
   `ShowFileBreadcrumb`, `SpecBusy`. Tests. _(R1.2, R1.3, R1.5, R4.1, R6.2)_
-- [ ] T7 `WorkbenchLayoutViewModel` profiles: the Spec profile on the existing keys, the Code profile
+  _Done 2026-12-19._ The toolbar takes `IWorkModeService` and `AgentSessions` as optional last
+  parameters. `FileBreadcrumb` is the selected file tab's path segments, else the project name.
+  `SpecBusy` follows the Spec prompt's `IsRunning` while in Code mode. Strings are in `Resources.cs`
+  (`WorkMode_*`). `MainToolbarModeTests` runs over `PresentationHost`, a test host that builds the
+  real Presentation DI graph over fakes.
+- [x] T7 `WorkbenchLayoutViewModel` profiles: the Spec profile on the existing keys, the Code profile
   on `Layout.Shell.Code.*` with the Project / Agent / Terminal seed, `flow` unavailable in Code mode,
   and swaps ignored mid-drag. Tests. _(R4.3, R4.4)_
-- [ ] T8 `WorkbenchDocumentsViewModel`: `VisibleDocuments`, step hidden not removed, the selection
+  _Done 2026-12-19._ `ShellLayoutSettingsKeys.For(mode)` gives each profile's keys. Both profiles
+  are read at restore; a switch saves the outgoing one and applies the incoming one. `LeftTop` leaves
+  out Flow in Code mode, and opening Flow from Code mode switches to Spec first. `BeginResize` /
+  `EndResize` hold a switch until a splitter drag ends (the view calls them, T11).
+  `LayoutProfileTests`.
+- [x] T8 `WorkbenchDocumentsViewModel`: `VisibleDocuments`, step hidden not removed, the selection
   fallback, `CodeStartDocument`, `FocusRequested`. Tests. _(R3.2, R4.2, R4.5, R6.1, R6.4)_
-- [ ] T9 `CodeStartViewModel`: recent files and projects, Go to File, Ask the agent, Open folder,
+  _Done 2026-12-19._ `SelectStep` (the frame navigating) does nothing in Code mode, so the flow
+  moving on its own doesn't pull the step tab forward. A new `ShowStep` is for the user asking for a
+  step (Back/Forward history, a spec file): it switches to Spec first. The start page is a
+  `CodeStartDocument` that's only ever in `VisibleDocuments`. `WorkbenchDocumentsModeTests`.
+- [x] T9 `CodeStartViewModel`: recent files and projects, Go to File, Ask the agent, Open folder,
   intro info bar. Tests. _(R2.3, R4.5, R7.2)_
-- [ ] T10 Shortcuts and palette: `Ctrl+Shift+M`, `Alt+1`–`Alt+5` and `Alt+0` switching to Spec first,
+  _Done 2026-12-19._ There is no saved file history, so recent files are the files opened this
+  session (newest first, at most 8; a missing one is dropped when clicked). Recent projects come
+  from `IRecentProjects`. Ask the agent opens the Agent window and raises `FocusPromptRequested`.
+  `CodeStartViewModelTests`.
+- [x] T10 Shortcuts and palette: `Ctrl+Shift+M`, `Alt+1`–`Alt+5` and `Alt+0` switching to Spec first,
   and the palette entry. Tests. _(R1.4, R4.6)_
+  _Done 2026-12-19._ `ShellShortcutRouter` (Presentation) owns `Ctrl+Shift+M`, `Alt+1`–`Alt+5` and
+  `Alt+0`; `ShellView` asks it first. A blocked step doesn't switch the mode. The palette's
+  "Switch to Code mode" / "Switch to Spec mode" entry is a live entry, rebuilt each time the list is
+  filtered. `ShellShortcutRouterTests`.
 - [ ] T11 Avalonia: `WorkModeSwitch` (accessible, keyboard, Minimal icons, busy dot), toolbar
   stepper/breadcrumb swap, `ToolStrip` filtering, `DocumentHost` bound to `VisibleDocuments`,
   `CodeStartView`, and focus handling. _(R1.2, R1.6, R4.1–R4.5, R6.4)_

@@ -1,5 +1,7 @@
 using Paarde.Core.Flow;
+using Paarde.Core.Models;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Paarde.Presentation.Contracts.Services;
@@ -21,9 +23,11 @@ public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWor
     private readonly ILogger<WorkbenchDocumentsViewModel> _logger;
 
     // files is the open files (T21); without it, files open on the Explorer page as before.
-    public WorkbenchDocumentsViewModel(IFlowCoordinator coordinator, OpenFilesViewModel? files = null, ILogger<WorkbenchDocumentsViewModel>? logger = null)
+    public WorkbenchDocumentsViewModel(IFlowCoordinator coordinator, OpenFilesViewModel? files = null, ILogger<WorkbenchDocumentsViewModel>? logger = null,
+        IWorkModeService? workMode = null)
     {
         _coordinator = coordinator;
+        _workMode = workMode;
         _logger = logger ?? NullLogger<WorkbenchDocumentsViewModel>.Instance;
         Step = new StepDocument(coordinator);
         Documents.Add(Step);
@@ -35,7 +39,84 @@ public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWor
         {
             AttachFiles(files);
         }
+
+        // specs/code-mode T8: the tab strip shows VisibleDocuments, which follows the mode.
+        Documents.CollectionChanged += (_, _) => RefreshVisible();
+        if (workMode is not null)
+        {
+            workMode.ModeChanged += (_, _) => OnModeChanged();
+        }
+
+        RefreshVisible();
+        if (IsCodeMode)
+        {
+            Selected = CodeFallback();
+        }
     }
+
+    private readonly IWorkModeService? _workMode;
+
+    private bool IsCodeMode => _workMode?.IsCode == true;
+
+    // specs/code-mode T8 (R4.5): the start page Code mode shows with no other tab open.
+    public CodeStartDocument CodeStart { get; } = new();
+
+    // R3.2, R4.2: the tabs the strip shows. In Code mode the step tab is left out, not closed, so
+    // the flow and its views survive; with nothing else open the start page takes its place.
+    public ObservableCollection<WorkbenchDocument> VisibleDocuments { get; } = [];
+
+    // R6.4: after a switch, the view moves keyboard focus to this document.
+    public event EventHandler<WorkbenchDocument>? FocusRequested;
+
+    private void RefreshVisible()
+    {
+        List<WorkbenchDocument> visible = IsCodeMode
+            ? Documents.Where(d => d is not StepDocument).ToList()
+            : [.. Documents];
+        if (IsCodeMode && visible.Count == 0)
+        {
+            visible.Add(CodeStart);
+        }
+
+        if (visible.SequenceEqual(VisibleDocuments))
+        {
+            return;
+        }
+
+        VisibleDocuments.Clear();
+        foreach (var document in visible)
+        {
+            VisibleDocuments.Add(document);
+        }
+
+        // The start page goes once a tab opens. (Anything else that leaves the strip moves the
+        // selection itself, as before.)
+        if (Selected is CodeStartDocument && !VisibleDocuments.Contains(CodeStart))
+        {
+            Selected = CodeFallback();
+        }
+    }
+
+    private void OnModeChanged()
+    {
+        RefreshVisible();
+        if (IsCodeMode && Selected is StepDocument)
+        {
+            Selected = CodeFallback();
+        }
+        else if (!IsCodeMode && Selected is CodeStartDocument)
+        {
+            Selected = Step;
+        }
+
+        FocusRequested?.Invoke(this, Selected);
+    }
+
+    // The most recent other tab, else the start page.
+    private WorkbenchDocument CodeFallback() =>
+        _recent.FirstOrDefault(d => d is not StepDocument and not CodeStartDocument && Documents.Contains(d))
+        ?? Documents.FirstOrDefault(d => d is not StepDocument)
+        ?? CodeStart;
 
     public StepDocument Step { get; }
 
@@ -58,6 +139,8 @@ public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWor
     // step tab, which comes forward even when the flow was already there.
     public void ShowSpecTaskEditor()
     {
+        // specs/code-mode T8: a spec file chosen in Code mode goes back to Spec mode to show it.
+        _workMode?.Set(WorkMode.Spec);
         _coordinator.GoToPage(typeof(SpecTodoViewModel).FullName!, FlowStep.Spec, FlowEntryReason.User);
         SelectStep();
     }
@@ -90,14 +173,30 @@ public sealed partial class WorkbenchDocumentsViewModel : ObservableObject, IWor
         || pageViewModel == typeof(TerminalViewModel)
         || pageViewModel == typeof(ExplorerViewModel);
 
-    public void SelectStep() => Selected = Step;
-
-    // The selected tab can't be null: anything that would clear it goes back to the step tab.
-    partial void OnSelectedChanged(WorkbenchDocument value)
+    // specs/code-mode T8: in Code mode the step tab is hidden, and the flow moving on its own (a
+    // frame navigation) mustn't pull it forward. ShowStep is for the user asking for a step.
+    public void SelectStep()
     {
-        if (value is null)
+        if (!IsCodeMode)
         {
             Selected = Step;
+        }
+    }
+
+    // A step the user asked for (Back to a step, a spec file): Spec mode first, then the step tab.
+    public void ShowStep()
+    {
+        _workMode?.Set(WorkMode.Spec);
+        Selected = Step;
+    }
+
+    // The selected tab can't be null: anything that would clear it goes back to the step tab (in
+    // Code mode, the most recent other tab or the start page).
+    partial void OnSelectedChanged(WorkbenchDocument value)
+    {
+        if (value is null || (IsCodeMode && value is StepDocument))
+        {
+            Selected = IsCodeMode ? CodeFallback() : Step;
             return;
         }
 

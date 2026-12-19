@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Services;
 
@@ -22,40 +23,63 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     private readonly IUiTimer _saveTimer;
     private readonly Dictionary<string, ToolWindowViewModel> _byId;
     private readonly Func<IWorkbenchDocuments?> _documents;
+    private readonly IWorkModeService? _workMode;
+    private readonly IReadOnlyList<ToolWindowViewModel> _leftTopAll;
     private bool _restoring;
+
+    // specs/code-mode T7 (R4.4): each mode's layout, read once at start-up so a switch never waits
+    // on settings (NFR-2). Null until the restore has read them.
+    private Dictionary<WorkMode, LayoutProfile>? _profiles;
+
+    // The mode whose layout is showing, and a switch that arrived during a splitter drag.
+    private WorkMode _shown = WorkMode.Spec;
+    private bool _resizing;
 
     public WorkbenchLayoutViewModel(ILocalSettingsService settings, IUiDispatcher dispatcher, IServiceProvider services)
         : this(settings, dispatcher, type => services.GetService(type)
             ?? throw new InvalidOperationException($"{type.Name} isn't registered."),
             // Looked up when used: the documents depend on the flow, which is built after this.
-            () => services.GetService(typeof(IWorkbenchDocuments)) as IWorkbenchDocuments)
+            () => services.GetService(typeof(IWorkbenchDocuments)) as IWorkbenchDocuments,
+            services.GetService(typeof(IWorkModeService)) as IWorkModeService)
     {
     }
 
     public WorkbenchLayoutViewModel(ILocalSettingsService settings, IUiDispatcher dispatcher, Func<Type, object> resolve,
-        Func<IWorkbenchDocuments?>? documents = null)
+        Func<IWorkbenchDocuments?>? documents = null, IWorkModeService? workMode = null)
     {
         _settings = settings;
         _documents = documents ?? (() => null);
+        _workMode = workMode;
         _saveTimer = dispatcher.CreateTimer(SaveDelay, OnSaveTimerTick);
 
         Windows = ToolWindowCatalog.All.Select(d => new ToolWindowViewModel(d, resolve, Toggle)).ToList();
         _byId = Windows.ToDictionary(w => w.Id);
-        LeftTop = Windows.Where(w => w.Descriptor.Side == ToolWindowSide.Left).ToList();
+        _leftTopAll = Windows.Where(w => w.Descriptor.Side == ToolWindowSide.Left).ToList();
         LeftBottom = Windows.Where(w => w.Descriptor.Side == ToolWindowSide.Bottom).ToList();
         RightStrip = Windows.Where(w => w.Descriptor.Side == ToolWindowSide.Right).ToList();
+
+        if (workMode is not null)
+        {
+            _shown = workMode.Current;
+            workMode.ModeChanged += (_, e) => OnModeChanged(e.NewMode);
+        }
 
         _ = RestoreAsync();
     }
 
     public IReadOnlyList<ToolWindowViewModel> Windows { get; }
 
-    // Strip contents, in catalog order.
-    public IReadOnlyList<ToolWindowViewModel> LeftTop { get; }
+    // Strip contents, in catalog order. Code mode leaves Flow out (R4.3).
+    public IReadOnlyList<ToolWindowViewModel> LeftTop => _shown == WorkMode.Code
+        ? _leftTopAll.Where(w => IsAvailable(w.Id)).ToList()
+        : _leftTopAll;
 
     public IReadOnlyList<ToolWindowViewModel> LeftBottom { get; }
 
     public IReadOnlyList<ToolWindowViewModel> RightStrip { get; }
+
+    // specs/code-mode T7 (R4.3): the Flow window is Spec mode's.
+    public bool IsAvailable(string id) => _shown != WorkMode.Code || id != ToolWindowCatalog.Flow;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLeftOpen))]
@@ -109,6 +133,12 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
             return;
         }
 
+        // R4.6: asking for Flow in Code mode (Alt+0, the palette) goes back to Spec mode first.
+        if (!IsAvailable(id))
+        {
+            _workMode?.Set(WorkMode.Spec);
+        }
+
         SetSide(window.Descriptor.Side, window);
     }
 
@@ -119,7 +149,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
             return;
         }
 
-        if (window.IsOpen)
+        if (window.IsOpen && IsAvailable(id))
         {
             Hide(window.Descriptor.Side);
         }
@@ -254,16 +284,80 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         _ = SaveAsync();
     }
 
-    // Writes now (used by the timer, by the one-time migration and by tests).
-    public async Task SaveAsync()
+    // Writes now (used by the timer, by the one-time migration and by tests): the showing mode's
+    // layout, under its own keys.
+    public Task SaveAsync() => SaveAsync(_shown, Capture());
+
+    private async Task SaveAsync(WorkMode mode, LayoutProfile profile)
     {
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Left, Left?.Id ?? string.Empty);
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Right, Right?.Id ?? string.Empty);
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.Bottom, Bottom?.Id ?? string.Empty);
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.LastBottom, LastBottomId);
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.LeftWidth, LeftWidth);
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.RightWidth, RightWidth);
-        await _settings.SaveSettingAsync(ShellLayoutSettingsKeys.BottomHeight, BottomHeight);
+        var keys = ShellLayoutSettingsKeys.For(mode);
+        await _settings.SaveSettingAsync(keys.Left, profile.Left ?? string.Empty);
+        await _settings.SaveSettingAsync(keys.Right, profile.Right ?? string.Empty);
+        await _settings.SaveSettingAsync(keys.Bottom, profile.Bottom ?? string.Empty);
+        await _settings.SaveSettingAsync(keys.LastBottom, profile.LastBottom);
+        await _settings.SaveSettingAsync(keys.LeftWidth, profile.LeftWidth);
+        await _settings.SaveSettingAsync(keys.RightWidth, profile.RightWidth);
+        await _settings.SaveSettingAsync(keys.BottomHeight, profile.BottomHeight);
+    }
+
+    // specs/code-mode T7: the view calls these around a splitter drag. A mode switch during the
+    // drag waits for it to end, so the drag's sizes land in the profile they were dragged in.
+    public void BeginResize() => _resizing = true;
+
+    public void EndResize()
+    {
+        _resizing = false;
+        if (_workMode is not null && _workMode.Current != _shown)
+        {
+            OnModeChanged(_workMode.Current);
+        }
+    }
+
+    private void OnModeChanged(WorkMode mode)
+    {
+        if (mode == _shown || _resizing)
+        {
+            return;
+        }
+
+        var outgoing = _shown;
+        _shown = mode;
+        OnPropertyChanged(nameof(LeftTop));
+
+        // Not read yet: the restore shows whichever mode is current when it finishes.
+        if (_profiles is null)
+        {
+            return;
+        }
+
+        var profile = Capture();
+        _profiles[outgoing] = profile;
+        _saveTimer.Stop();
+        _ = SaveAsync(outgoing, profile);
+        Apply(_profiles[mode]);
+    }
+
+    private LayoutProfile Capture() =>
+        new(Left?.Id, Right?.Id, Bottom?.Id, LastBottomId, LeftWidth, RightWidth, BottomHeight);
+
+    private void Apply(LayoutProfile profile)
+    {
+        var wasRestoring = _restoring;
+        _restoring = true;
+        try
+        {
+            OpenSaved(profile.Left, ToolWindowSide.Left, orClose: true);
+            OpenSaved(profile.Right, ToolWindowSide.Right, orClose: true);
+            LastBottomId = profile.LastBottom;
+            OpenSaved(profile.Bottom, ToolWindowSide.Bottom, orClose: true);
+            LeftWidth = profile.LeftWidth;
+            RightWidth = profile.RightWidth;
+            BottomHeight = profile.BottomHeight;
+        }
+        finally
+        {
+            _restoring = wasRestoring;
+        }
     }
 
     private async Task RestoreAsync()
@@ -300,6 +394,17 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
             LeftWidth = await _settings.ReadSettingAsync<double?>(ShellLayoutSettingsKeys.LeftWidth) ?? LeftWidth;
             RightWidth = await _settings.ReadSettingAsync<double?>(ShellLayoutSettingsKeys.RightWidth) ?? RightWidth;
             BottomHeight = await _settings.ReadSettingAsync<double?>(ShellLayoutSettingsKeys.BottomHeight) ?? BottomHeight;
+
+            var spec = Capture();
+            _profiles = new()
+            {
+                [WorkMode.Spec] = spec,
+                [WorkMode.Code] = await ReadCodeProfileAsync(spec),
+            };
+            if (_shown == WorkMode.Code)
+            {
+                Apply(_profiles[WorkMode.Code]);
+            }
         }
         finally
         {
@@ -308,17 +413,48 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
 
         if (migrate)
         {
-            await SaveAsync();
+            await SaveAsync(WorkMode.Spec, _profiles?[WorkMode.Spec] ?? Capture());
         }
     }
 
-    // A saved id that no longer exists, or now docks elsewhere, leaves the side closed.
-    private void OpenSaved(string? id, ToolWindowSide side)
+    // specs/code-mode T7 (R4.4): the first time, Project on the left, Agent on the right and
+    // Terminal at the bottom, at the Spec layout's sizes.
+    private async Task<LayoutProfile> ReadCodeProfileAsync(LayoutProfile spec)
     {
-        // A tab-opening window saved by an older build isn't restored as a side window.
-        if (id is not null && IsOnSide(id, side) && !_byId[id].Descriptor.OpensAsTab)
+        var keys = ShellLayoutSettingsKeys.For(WorkMode.Code);
+        var left = await _settings.ReadSettingAsync<string>(keys.Left);
+        if (left is null)
+        {
+            return new LayoutProfile(ToolWindowCatalog.Project, ToolWindowCatalog.Assistant, ToolWindowCatalog.Terminal,
+                ToolWindowCatalog.Terminal, spec.LeftWidth, spec.RightWidth, spec.BottomHeight);
+        }
+
+        var lastBottom = await _settings.ReadSettingAsync<string>(keys.LastBottom);
+        return new LayoutProfile(
+            left,
+            await _settings.ReadSettingAsync<string>(keys.Right),
+            await _settings.ReadSettingAsync<string>(keys.Bottom),
+            lastBottom is not null && IsOnSide(lastBottom, ToolWindowSide.Bottom) ? lastBottom : ToolWindowCatalog.Terminal,
+            await _settings.ReadSettingAsync<double?>(keys.LeftWidth) ?? spec.LeftWidth,
+            await _settings.ReadSettingAsync<double?>(keys.RightWidth) ?? spec.RightWidth,
+            await _settings.ReadSettingAsync<double?>(keys.BottomHeight) ?? spec.BottomHeight);
+    }
+
+    private sealed record LayoutProfile(string? Left, string? Right, string? Bottom, string LastBottom,
+        double LeftWidth, double RightWidth, double BottomHeight);
+
+    // A saved id that no longer exists, or now docks elsewhere, leaves the side closed.
+    private void OpenSaved(string? id, ToolWindowSide side, bool orClose = false)
+    {
+        // A tab-opening window saved by an older build isn't restored as a side window, and Code
+        // mode's profile never shows Flow.
+        if (id is not null && IsOnSide(id, side) && !_byId[id].Descriptor.OpensAsTab && IsAvailable(id))
         {
             SetSide(side, _byId[id]);
+        }
+        else if (orClose)
+        {
+            SetSide(side, null);
         }
     }
 

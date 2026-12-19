@@ -61,6 +61,23 @@ public sealed class StepDocument : WorkbenchDocument
     };
 }
 
+// specs/code-mode T8 (R4.5): Code mode's start page, shown in the centre when no other tab is
+// open. It isn't in Documents and can't be closed.
+public sealed class CodeStartDocument : WorkbenchDocument
+{
+    public const string StartId = "code-start";
+
+    public CodeStartDocument()
+    {
+        Title = "Start";
+        Glyph = NavIcons.Home;
+    }
+
+    public override string Id => StartId;
+
+    public override bool CanClose => false;
+}
+
 // A tools page (Settings, History, Terminal, …) opened as a tab instead of navigated to (R6.2).
 public sealed class ToolPageDocument : WorkbenchDocument
 {

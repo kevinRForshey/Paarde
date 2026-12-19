@@ -35,6 +35,9 @@ public class FakeLlmRunner : ILlmRunner
 
     public bool AvailableToReturn { get; set; } = true;
 
+    // Awaited before returning: lets a test hold a run open and then let it finish.
+    public Func<Task>? BeforeReturn { get; set; }
+
     // Text chunks RunPromptAsync should hand to onTextDelta, in order, before returning.
     public IReadOnlyList<string> TextDeltasToEmit { get; set; } = Array.Empty<string>();
 
@@ -76,6 +79,11 @@ public class FakeLlmRunner : ILlmRunner
         foreach (var activity in ToolActivitiesToEmit)
         {
             onToolActivity?.Invoke(activity);
+        }
+
+        if (BeforeReturn is { } gate)
+        {
+            await gate();
         }
 
         if (!CompleteImmediately)

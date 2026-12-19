@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Strings;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -42,8 +43,11 @@ public partial class CommandPaletteViewModel : ObservableObject
 
     public ObservableCollection<PaletteCommand> Results { get; } = new();
 
+    // Entries whose name follows the app's state, built again each time the list is filtered.
+    private readonly List<Func<PaletteCommand>> _live = [];
+
     public CommandPaletteViewModel(RunPanelViewModel runPanelViewModel, SpecTodoViewModel specTodoViewModel, INavigationService navigationService,
-        Flow.FlowGuideViewModel? flowGuide = null)
+        Flow.FlowGuideViewModel? flowGuide = null, IWorkModeService? workMode = null)
     {
         PaletteCommand GoTo(string name, Type viewModelType) =>
             new($"Go to {name}", () => true, () => navigationService.NavigateTo(viewModelType.FullName!));
@@ -70,7 +74,19 @@ public partial class CommandPaletteViewModel : ObservableObject
             ((List<PaletteCommand>)_registry).Add(new("Help: How Paarde works",
                 () => flowGuide.ShowHelpCommand.CanExecute(null), () => flowGuide.ShowHelpCommand.Execute(null)));
         }
+
+        // specs/code-mode T10 (R1.4): one entry, titled for the mode it switches to.
+        if (workMode is not null)
+        {
+            _live.Add(() => new(
+                (workMode.IsCode ? "WorkMode_SwitchToSpec" : "WorkMode_SwitchToCode").Resolve(),
+                () => true,
+                () => workMode.Set(workMode.IsCode ? Core.Models.WorkMode.Spec : Core.Models.WorkMode.Code)));
+        }
     }
+
+    // specs/code-mode T18: entries added after construction (Turn into a spec).
+    public void AddLive(Func<PaletteCommand> entry) => _live.Add(entry);
 
     public void AttachQuickOpen(QuickOpenViewModel quickOpenViewModel) => _quickOpenViewModel = quickOpenViewModel;
 
@@ -103,9 +119,10 @@ public partial class CommandPaletteViewModel : ObservableObject
     {
         Results.Clear();
 
+        var all = _registry.Concat(_live.Select(entry => entry()));
         var matches = string.IsNullOrWhiteSpace(query)
-            ? _registry
-            : _registry.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+            ? all
+            : all.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
 
         foreach (var match in matches)
         {

@@ -147,7 +147,7 @@ public sealed partial class NavigationHistoryViewModel : ObservableObject
             return;
         }
 
-        _documents.SelectStep();
+        _documents.ShowStep();
         var step = Enum.Parse<FlowStep>(location.Key);
         if (step != FlowStep.Done && (_coordinator.ActivePage?.FlowStep ?? _coordinator.CurrentStep) != step)
         {

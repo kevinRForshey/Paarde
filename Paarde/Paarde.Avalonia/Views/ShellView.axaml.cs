@@ -168,6 +168,12 @@ public partial class ShellView : UserControl
 
     private ICommand? CommandFor(string commandId)
     {
+        // specs/code-mode T10: the mode toggle, and the step and Flow gestures that leave Code mode.
+        if (ViewModel.Shortcuts.CommandFor(commandId) is { } routed)
+        {
+            return routed;
+        }
+
         switch (commandId)
         {
             case ShellShortcuts.QuickOpen:
@@ -187,15 +193,6 @@ public partial class ShellView : UserControl
             // specs/ease-of-use R8.1: only when the page marks its primary keyboard-safe.
             case ShellShortcuts.RunPrimary:
                 return ViewModel.FlowFooter.RunPrimaryFromKeyboardCommand;
-        }
-
-        // Alt+1…5 go through the step's own command, so a blocked step stays blocked as for a click.
-        for (var number = 1; number <= ViewModel.FlowRail.Steps.Count; number++)
-        {
-            if (commandId == ShellShortcuts.Step(number))
-            {
-                return ViewModel.FlowRail.Steps[number - 1].GoCommand;
-            }
         }
 
         return ViewModel.Layout.Windows.FirstOrDefault(w => ShellShortcuts.ToolWindow(w.Id) == commandId)?.ToggleCommand;
