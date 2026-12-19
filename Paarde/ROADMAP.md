@@ -3416,6 +3416,9 @@ trailer. Full spec: `specs/enforced-code-review/`.*
 >
 > **Status 2026-12-10:** WinUI views (W1–W4) built, with FlaUI tests (`CodeReviewTests`). Open:
 > the manual pass with the real CLI (T22).
+>
+> **Status 2026-12-18:** The WinUI views and their FlaUI tests went with the WinUI front end
+> ([ADR 8](docs/adr/0008-retire-winui-front-end.md)). Open: the manual pass with the real CLI (T22).
 
 ### EPIC 41 — Spec closed loop: check, trace, change impact, verify & close *(P1)*
 
@@ -3433,7 +3436,8 @@ requirement afterwards shows the spec as **Reopened**. Full spec: `specs/spec-cl
 
 > **Status 2026-12-18:** 🚧 Built in the Avalonia front end (Phases A–D, T1–T27). The acceptance
 > criteria run as scenarios in `SpecClosedLoopAcceptanceTests`, and the render walk covers the Check
-> panel, Trace tab, Impact dialog, Verify card and Close dialog (T28). Open: README screenshots (T29) and verifying this spec with itself (T30).
+> panel, Trace tab, Impact dialog, Verify card and Close dialog (T28). The README covers all four
+> features, with screenshots (T29). Open: verifying this spec with itself (T30).
 
 ---
 
