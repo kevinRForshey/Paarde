@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "taskId": "T1",
+      "path": "specs/code-mode/design.md",
+      "added": 50,
+      "removed": 14,
+      "at": "2026-12-19T13:27:09.9049787+00:00",
+      "applyId": "414ac3150198"
+    },
+    {
+      "taskId": "T1",
+      "path": "specs/code-mode/tasks.md",
+      "added": 32,
+      "removed": 1,
+      "at": "2026-12-19T13:27:09.9049787+00:00",
+      "applyId": "414ac3150198"
+    },
+    {
+      "taskId": "T2",
+      "path": "Paarde.Core.Tests/Models/RunSessionModeTests.cs",
+      "added": 67,
+      "removed": 0,
+      "at": "2026-12-19T13:29:32.3688859+00:00",
+      "applyId": "b26d90f2550c"
+    },
+    {
+      "taskId": "T2",
+      "path": "Paarde.Core/Models/RunSession.cs",
+      "added": 6,
+      "removed": 1,
+      "at": "2026-12-19T13:29:32.3688859+00:00",
+      "applyId": "b26d90f2550c"
+    },
+    {
+      "taskId": "T2",
+      "path": "Paarde.Core/Models/WorkMode.cs",
+      "added": 11,
+      "removed": 0,
+      "at": "2026-12-19T13:29:32.3688859+00:00",
+      "applyId": "b26d90f2550c"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation.Tests/Services/WorkModeServiceTests.cs",
+      "added": 332,
+      "removed": 0,
+      "at": "2026-12-19T13:45:49.6028227+00:00",
+      "applyId": "16843caf69e4"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation/Contracts/Services/IWorkModeService.cs",
+      "added": 34,
+      "removed": 0,
+      "at": "2026-12-19T13:45:49.6028227+00:00",
+      "applyId": "16843caf69e4"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation/Models/WorkModeChangedEventArgs.cs",
+      "added": 12,
+      "removed": 0,
+      "at": "2026-12-19T13:45:49.6028227+00:00",
+      "applyId": "16843caf69e4"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation/ServiceCollectionExtensions.cs",
+      "added": 4,
+      "removed": 0,
+      "at": "2026-12-19T13:45:49.6028227+00:00",
+      "applyId": "16843caf69e4"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation/Services/FlowCoordinator.cs",
+      "added": 17,
+      "removed": 1,
+      "at": "2026-12-19T13:45:49.6028227+00:00",
+      "applyId": "16843caf69e4"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation/Services/WorkModeService.cs",
+      "added": 193,
+      "removed": 0,
+      "at": "2026-12-19T13:45:49.6028227+00:00",
+      "applyId": "16843caf69e4"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation/Services/WorkModeSettingsKeys.cs",
+      "added": 13,
+      "removed": 0,
+      "at": "2026-12-19T13:45:49.6028227+00:00",
+      "applyId": "16843caf69e4"
+    },
+    {
+      "taskId": "T3",
+      "path": "specs/code-mode/tasks.md",
+      "added": 8,
+      "removed": 1,
+      "at": "2026-12-19T13:45:49.6028227+00:00",
+      "applyId": "16843caf69e4"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation.Tests/Services/AgentSessionsTests.cs",
+      "added": 191,
+      "removed": 0,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation/Models/AgentSession.cs",
+      "added": 16,
+      "removed": 0,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation/Models/PromptSessionOptions.cs",
+      "added": 15,
+      "removed": 0,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation/ServiceCollectionExtensions.cs",
+      "added": 19,
+      "removed": 12,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation/Services/AgentSessionFactory.cs",
+      "added": 44,
+      "removed": 0,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation/Services/AgentSessions.cs",
+      "added": 34,
+      "removed": 0,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation/Services/WorkModeSettingsKeys.cs",
+      "added": 4,
+      "removed": 0,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation/ViewModels/PromptViewModel.cs",
+      "added": 27,
+      "removed": 6,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    },
+    {
+      "taskId": "T4",
+      "path": "specs/code-mode/tasks.md",
+      "added": 9,
+      "removed": 1,
+      "at": "2026-12-19T15:01:49.2062541+00:00",
+      "applyId": "6bdf4c43f249"
+    }
+  ]
+}

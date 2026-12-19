@@ -48,6 +48,12 @@ public partial class PromptViewModel : ObservableRecipient
     private readonly IWorkingDirectoryContext _workingDirectoryContext;
     private readonly ILogger<PromptViewModel> _logger;
 
+    // specs/code-mode T4 (R5.8): which agent session this prompt belongs to. The Spec session's
+    // prompt (built by DI with no options) keeps the original keys and owns the working directory.
+    private readonly PromptSessionOptions _sessionOptions;
+    private readonly string _promptSettingsKey;
+    private readonly string _contextPathsSettingsKey;
+
     [ObservableProperty]
     private string promptText = string.Empty;
 
@@ -145,13 +151,8 @@ public partial class PromptViewModel : ObservableRecipient
 
     public bool HasSuggestedRelevantFiles => SuggestedRelevantFiles.Count > 0;
 
-    // Built lazily from WorkingDirectoryPath (same FileTreeBuilder walk Explorer uses, so
-    // gitignored/`.git` entries never show up as mention candidates) and cached across keystrokes -
-    // invalidated only when WorkingDirectoryPath itself changes (see OnWorkingDirectoryPathChanged),
-    // not on every suggestion request, since re-walking the tree per keystroke would make typing
-    // feel laggy on a large repo.
-    private FileTreeEntry? _cachedMentionFileTree;
-    private string? _cachedMentionFileTreeWorkingDirectory;
+    // The `@`-mention popup's file tree, cached per working directory (Prompt/MentionFileIndex).
+    private readonly MentionFileIndex _mentionIndex = new();
 
     // Live "Xs" readout ticking while a run is in progress, and a post-run cost/token
     // summary once the CLI's final result line has been parsed.
@@ -210,8 +211,20 @@ public partial class PromptViewModel : ObservableRecipient
 
     private readonly IUiDispatcher _uiDispatcher;
 
-    public PromptViewModel(ILlmRunner llmRunner, ILocalSettingsService localSettingsService, IFolderPickerService folderPickerService, IFilePickerService filePickerService, IPromptResultStore promptResultStore, IPromptTemplateProvider promptTemplateProvider, IRunSessionStore runSessionStore, ICodebaseIndexService codebaseIndexService, IWorkingDirectoryContext workingDirectoryContext, IUiDispatcher uiDispatcher, ILogger<PromptViewModel>? logger = null)
+    public PromptViewModel(ILlmRunner llmRunner, ILocalSettingsService localSettingsService, IFolderPickerService folderPickerService, IFilePickerService filePickerService, IPromptResultStore promptResultStore, IPromptTemplateProvider promptTemplateProvider, IRunSessionStore runSessionStore, ICodebaseIndexService codebaseIndexService, IWorkingDirectoryContext workingDirectoryContext, IUiDispatcher uiDispatcher, ILogger<PromptViewModel>? logger = null, PromptSessionOptions? sessionOptions = null)
     {
+        // Set first: LoadSavedStateAsync below reads with these keys.
+        _sessionOptions = sessionOptions ?? PromptSessionOptions.Spec;
+        _promptSettingsKey = _sessionOptions.SettingsKeyPrefix + PromptSettingsKey;
+        _contextPathsSettingsKey = _sessionOptions.SettingsKeyPrefix + ContextPathsSettingsKey;
+
+        // specs/code-mode design §4: the Code session's prompt follows the project the flow opened
+        // and never sets it (see OnWorkingDirectoryPathChanged).
+        if (!_sessionOptions.OwnsWorkingDirectory)
+        {
+            workingDirectoryContext.Changed += path => WorkingDirectoryPath = path ?? string.Empty;
+        }
+
         _uiDispatcher = uiDispatcher;
         _llmRunner = llmRunner;
         _localSettingsService = localSettingsService;
@@ -247,7 +260,7 @@ public partial class PromptViewModel : ObservableRecipient
     {
         try
         {
-            PromptText = await _localSettingsService.ReadSettingAsync<string>(PromptSettingsKey) ?? string.Empty;
+            PromptText = await _localSettingsService.ReadSettingAsync<string>(_promptSettingsKey) ?? string.Empty;
             WorkingDirectoryPath = await _localSettingsService.ReadSettingAsync<string>(WorkingDirectorySettingsKeys.WorkingDirectory) ?? string.Empty;
 
             var savedTimeoutSeconds = await _localSettingsService.ReadSettingAsync<int>(TimeoutSecondsSettingsKey);
@@ -259,7 +272,7 @@ public partial class PromptViewModel : ObservableRecipient
             var savedDepth = await _localSettingsService.ReadSettingAsync<string>(DepthSettingsKey);
             SelectedDepth = Enum.TryParse<TutorialDepth>(savedDepth, out var depth) ? depth : TutorialDepth.Standard;
 
-            var savedContextPaths = await _localSettingsService.ReadSettingAsync<List<string>>(ContextPathsSettingsKey);
+            var savedContextPaths = await _localSettingsService.ReadSettingAsync<List<string>>(_contextPathsSettingsKey);
             AttachedPaths.Clear();
             foreach (var path in savedContextPaths ?? [])
             {
@@ -312,7 +325,7 @@ public partial class PromptViewModel : ObservableRecipient
     [RelayCommand]
     private async Task SavePromptAsync()
     {
-        await _localSettingsService.SaveSettingAsync(PromptSettingsKey, PromptText);
+        await _localSettingsService.SaveSettingAsync(_promptSettingsKey, PromptText);
 
         StatusMessage = "Prompt_Saved".Resolve();
         StatusSeverity = NotificationSeverity.Success;
@@ -376,30 +389,14 @@ public partial class PromptViewModel : ObservableRecipient
         }
     }
 
-    private Task SaveAttachedPathsAsync() => _localSettingsService.SaveSettingAsync(ContextPathsSettingsKey, AttachedPaths.ToList());
+    private Task SaveAttachedPathsAsync() => _localSettingsService.SaveSettingAsync(_contextPathsSettingsKey, AttachedPaths.ToList());
 
     // Called by the view's code-behind on every keystroke once MentionTriggerDetector
-    // says the caret is inside an `@mention` - a null/blank WorkingDirectoryPath (nothing to
-    // search) or a missing directory (stale/typo'd path) just closes the popup rather than
-    // throwing, since there's no set of candidate files to show either way.
+    // says the caret is inside an `@mention`; no matches closes the popup.
     public void UpdateMentionSuggestions(string query)
     {
-        if (string.IsNullOrWhiteSpace(WorkingDirectoryPath) || !Directory.Exists(WorkingDirectoryPath))
-        {
-            MentionSuggestions.Clear();
-            return;
-        }
-
-        if (_cachedMentionFileTree is null || _cachedMentionFileTreeWorkingDirectory != WorkingDirectoryPath)
-        {
-            _cachedMentionFileTree = FileTreeBuilder.Build(WorkingDirectoryPath);
-            _cachedMentionFileTreeWorkingDirectory = WorkingDirectoryPath;
-        }
-
-        var matches = FileMentionMatcher.FindMatches(_cachedMentionFileTree, query);
-
         MentionSuggestions.Clear();
-        foreach (var match in matches)
+        foreach (var match in _mentionIndex.FindMatches(WorkingDirectoryPath, query))
         {
             MentionSuggestions.Add(match);
         }
@@ -731,7 +728,7 @@ public partial class PromptViewModel : ObservableRecipient
         _lastSessionId = null;
         HasPreviousSession = false;
         ContinuePreviousConversation = false;
-        _cachedMentionFileTree = null;
+        _mentionIndex.Invalidate();
         SuggestedRelevantFiles.Clear();
         SuggestRelevantFilesCommand.NotifyCanExecuteChanged();
         UpdateEstimatedTokenCountDisplay();
@@ -741,7 +738,10 @@ public partial class PromptViewModel : ObservableRecipient
         // detect Run configurations for. Fires on every change, including the initial load from
         // settings in OnNavigatedTo below, which is also how the toolbar learns the saved working
         // directory on first launch without needing to visit this page.
-        _workingDirectoryContext.SetCurrent(value);
+        if (_sessionOptions.OwnsWorkingDirectory)
+        {
+            _workingDirectoryContext.SetCurrent(value);
+        }
     }
 
     partial void OnSelectedPresetChanged(PromptPreset value)

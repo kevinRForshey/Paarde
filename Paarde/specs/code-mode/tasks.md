@@ -1,0 +1,130 @@
+# Implementation tasks — Code mode
+
+Implements `requirements.md` using `design.md` (proposed Epic 42). Each task names the requirements it
+covers. Each phase leaves the app building (0 warnings), tested and usable. Phase A ships nothing
+visible. Phase B makes Code mode reachable, C makes it useful, and D links it to Spec mode.
+
+## Phase A — Foundations
+
+- [x] T1 Spike: list every consumer of `IPromptResultStore`, `PromptViewModel`, `TutorialViewModel`
+  and `CodeReviewViewModel`, and classify each one as Spec-only or follows-active. Record the list in
+  this task's Done note and amend design §4 if it differs. No code. _(R5.9, R5.10)_
+  _Done 2026-12-19._ Searched Presentation, Core and Avalonia (tests left out). Design §4 is amended
+  where this differs.
+  - **Follows-active (T5, T13):** `AssistantPanelViewModel` (Compose, Review, and the tab flip on the
+    store's `Tutorial`). `OpenFilesViewModel` (opens a run's files from the store's
+    `Files.CollectionChanged` with a one-time `PendingChange`, and listens to the review's
+    `FileLinkRequested` / `FileFocusRequested` / `AttachOpenFiles`). `ExplorerTreeViewModel` (reads
+    `Files` for the touched badges, only when the tree is rebuilt). `ExplorerViewModel` (passes the
+    store to its test-only fallbacks; the field is otherwise unused). `HistoryViewModel` (Fork/Rerun
+    through `AssistantPanel.Compose`). `ReadinessViewModel` (clears `IsSignInProblem` on the Spec
+    prompt only; needs both). The Avalonia controls bound to a prompt or review (`AssistantPanelControl`,
+    `ComposePanelControl`, `PromptView`, `ReviewView`, `ReviewPanelControl`, `ReviewFileDetailControl`,
+    `AgentRunStatusControl`, `PromptMentionInput`) follow whatever DataContext they get.
+  - **Spec-only (unchanged):** `BuildStepViewModel` (all four), `TestViewModel` (`CompletedTasks`),
+    `SpecStepViewModel` and `SpecDraftRunner`, `PromptQuickRunAgent` / `QuickRunViewModel.Agent`,
+    `GitViewModel` (the review's commit trailer and `MarkCommitted`), `FlowPageAdapterFactory`
+    (`DeferPostApplyChecksToFlow`), `IPromptLauncher`, `RecentProjectsService` / `MainViewModel` (set
+    the prompt's working directory, read its recent folders), `TutorialStepViewModel` (its owning
+    review), and the "Prompt" / "Review" tool-page tabs (`PageService`, `WorkbenchDocumentsViewModel`),
+    which resolve the DI singletons.
+  - **Shared services bound to the Spec store (not in the old §4):** `RunSessionStore` reads the Spec
+    store whenever it saves, so a Code run would be recorded with the Spec result, and start-up's
+    `RestoreLastSession` would put a Code run into the Build review. `TraceStore.RecordApply` traces
+    any apply against the Spec store's `TargetSpecFolder` / `TargetTasks`. Undo is one app-wide stack
+    (`ApplyOrchestrationService` backups and history, `TraceStore.RemoveLastApply`). `PromptViewModel`
+    saves prompt text, attachments, timeout, preset and depth under fixed keys, and calls
+    `IWorkingDirectoryContext.SetCurrent`. `CodeReviewViewModel` takes the store and
+    `IRunSessionStore.AttachReview`.
+  - **No instance held** (comments or `nameof` only): `FileTreeNodeViewModel`, `CostRecordingRunner`,
+    `LlmRunnerSelector`, `IReviewGateSource`, `IWorkingDirectoryContext`, `SettingsViewModel`,
+    `TerminalViewModel`, `QuickOpenViewModel`, `HistorySessionRow`, `OpenFileTabViewModel`,
+    `PostApplyChecks`, `ApplyBackupStore`, and the Core parsers.
+- [x] T2 Core: `WorkMode` enum, and `RunSession.Mode` with default `Spec`. A test that an existing
+  history file without the field reads as Spec. _(R5.7)_
+- [x] T3 `IWorkModeService` / `WorkModeService` and `WorkModeSettingsKeys`: per-folder memory,
+  default Spec, equal-set no-op, the Code intro flag, and `FlowCoordinator` calling
+  `LoadForFolderAsync`. `WorkModeServiceTests`. _(R1.1, R1.3, R2.1–R2.4, R7.2)_
+  _Done 2026-12-19._ Keys `WorkModeByFolder` (folder → "Spec"/"Code", keyed by
+  `WorkModeService.FolderKey`: full path, no trailing separator, case-folded on Windows) and
+  `WorkModeCodeIntroDismissed`. A generation counter makes a switch, or a newer folder load, win over
+  a load still reading. With no folder the mode is kept and nothing is saved (R2.3). A save re-reads
+  the map and writes nothing if the read fails. `FlowCoordinator` takes the service as an optional
+  last parameter, so existing tests are unchanged, and start-up awaits the mode load before
+  `ResumeAsync` picks the step. The coordinator wiring has no test of its own.
+- [x] T4 `AgentSession`, `AgentSessions` and `AgentSessionFactory`. The Spec session wraps the
+  existing singletons, and the Code session gets its own `PromptResultStore`. `AgentSessionsTests`
+  covers isolation in both directions. _(R5.8, R5.9)_
+  _Done 2026-12-19._ `AgentSession` is in `Models`, and `AgentSessions` (with `For(mode)`) and
+  `AgentSessionFactory` are singletons in `Services`. The Code session's view models are built with
+  `ActivatorUtilities` over its own `PromptResultStore` and a `RunSessionStore` that writes to the
+  shared Sessions folder (`ServiceCollectionExtensions.SessionsFolder`). `PromptViewModel` takes an
+  optional `PromptSessionOptions`: the Code prompt saves its text and attachments under
+  `Code.`-prefixed keys, follows `IWorkingDirectoryContext.Changed` and never calls `SetCurrent`.
+  Still to do in later tasks: the untraced `ApplyOrchestrationService` (T14), and `RunSession.Mode` plus
+  `RestoreLastSession` skipping Code sessions (T15). Nothing binds to the Code session before T13.
+  Follow-up 2026-12-19: the session work took `PromptViewModel.cs` to 820 lines and failed
+  `ViewModelSizeTests` (800 max). The `@`-mention file-tree cache moved into
+  `ViewModels/Prompt/MentionFileIndex` (with `MentionFileIndexTests`), bringing it to 799. All
+  test projects (render tests included) pass.
+- [ ] T5 `IActivePromptResults`, with the follows-active consumers from T1 moved onto it
+  (`OpenFilesViewModel`, the Explorer tree and node badges). Existing tests pass unchanged in Spec
+  mode. _(R5.10)_
+
+## Phase B — The switch and the layout
+
+- [ ] T6 `MainToolbarViewModel`: mode properties, `SetModeCommand`, tooltip, `ShowStepper` /
+  `ShowFileBreadcrumb`, `SpecBusy`. Tests. _(R1.2, R1.3, R1.5, R4.1, R6.2)_
+- [ ] T7 `WorkbenchLayoutViewModel` profiles: the Spec profile on the existing keys, the Code profile
+  on `Layout.Shell.Code.*` with the Project / Agent / Terminal seed, `flow` unavailable in Code mode,
+  and swaps ignored mid-drag. Tests. _(R4.3, R4.4)_
+- [ ] T8 `WorkbenchDocumentsViewModel`: `VisibleDocuments`, step hidden not removed, the selection
+  fallback, `CodeStartDocument`, `FocusRequested`. Tests. _(R3.2, R4.2, R4.5, R6.1, R6.4)_
+- [ ] T9 `CodeStartViewModel`: recent files and projects, Go to File, Ask the agent, Open folder,
+  intro info bar. Tests. _(R2.3, R4.5, R7.2)_
+- [ ] T10 Shortcuts and palette: `Ctrl+Shift+M`, `Alt+1`–`Alt+5` and `Alt+0` switching to Spec first,
+  and the palette entry. Tests. _(R1.4, R4.6)_
+- [ ] T11 Avalonia: `WorkModeSwitch` (accessible, keyboard, Minimal icons, busy dot), toolbar
+  stepper/breadcrumb swap, `ToolStrip` filtering, `DocumentHost` bound to `VisibleDocuments`,
+  `CodeStartView`, and focus handling. _(R1.2, R1.6, R4.1–R4.5, R6.4)_
+
+## Phase C — The agent in Code mode
+
+- [ ] T12 `IActiveEditorContext.Selection`, plus `CodePromptBuilder` and `PromptContextChip` on the
+  Code session's prompt. Tests. _(R5.1, R5.2)_
+- [ ] T13 `AssistantPanelViewModel` bound through `AgentSessions.Active`. The tab flip only fires for
+  the active session. Context chips in `ComposePanelControl`. Tests. _(R5.3, R5.8)_
+- [ ] T14 Review and apply in Code mode: per-file accept/reject/edit, open-from-Review, apply through
+  `ApplyOrchestrationService`, Undo, and enforced review through the Code session's
+  `CodeReviewViewModel`. Tests, including AC-5. _(R5.3–R5.6)_
+- [ ] T15 History: record `RunSession.Mode`, and show a "Code" chip in `HistoryView`. _(R5.7)_
+- [ ] T16 Spec pipeline regression tests: a Code-session result leaves the Build review, the Test
+  step's agent-finished tasks, the trace and Verify untouched. _(R5.9, AC-8)_
+
+## Phase D — Bridges between the modes
+
+- [ ] T17 `ChatSpecSeed`, plus `AgentSession.Prompts` / `ChangedFiles` (undone applies dropped).
+  Tests. _(R8.2)_
+- [ ] T18 `ISpecStepNavigator.StartNewSpec`, and `TurnIntoSpecCommand` on the Agent panel and the
+  palette, with the confirm-before-replace. No auto-draft. Tests, including AC-9. _(R8.1–R8.5)_
+- [ ] T19 Core: `IWorkingTreeSnapshot` (`git stash create` / numstat / untracked, plus the non-git
+  save-tracking fallback), `TaskFileResolver`, and `ITraceStore.RecordManual`. Tests against a
+  temporary repo. _(R9.2, R9.6.3, R9.9)_
+- [ ] T20 `ManualTaskService`: start (resolve and open files, snapshot, switch), per-folder
+  persistence and reload, one task at a time, Stop, Back to spec, and Mark done (review gate, tick
+  through `MarkTasksDoneAsync`, trace, switch back, R9.7 message). Tests. _(R9.1–R9.8)_
+- [ ] T21 `EditByHandCommand` on checklist rows, Flow-tree task rows and the Build task list;
+  `ManualTaskBarViewModel`; the toolbar badge; the task chip in `CodePromptBuilder`. Tests.
+  _(R9.1, R9.3, R9.5)_
+- [ ] T22 Avalonia: `ManualTaskBar`, the Turn into a spec button, and the Edit code by hand buttons.
+  _(R8.1, R9.1, R9.3)_
+
+## Phase E — Explain, verify, document
+
+- [ ] T23 Wording: `Resources.cs` strings (including the bridges'), the "How Paarde works" line and
+  its "Try Code mode" link, and the `StaleWordingTests` additions. _(R1.5, R7.1, NFR-5)_
+- [ ] T24 Render tests: `CodeModeWalk` with no binding errors, a switch-time assertion, the two
+  bridges, and the README generator's `code-mode.png`. _(AC-1, AC-7, AC-9, AC-10, NFR-2)_
+- [ ] T25 Docs: ADR 9 (amends ADR 5), ARCHITECTURE, README section and screenshot, ROADMAP Epic 42.
+  _(R7.3)_
+- [ ] T26 Manual pass through AC-1 to AC-11 in the running app, with results recorded here. _(all)_
