@@ -26,6 +26,20 @@ public sealed class GitService(IGitCli gitCli) : IGitService
         return result.Succeeded ? GitStatusV2Parser.Parse(result.StandardOutput) : GitRepositoryState.NotARepository;
     }
 
+    public async Task<IReadOnlyList<string>?> ListFilesAsync(string workingDirectoryPath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(workingDirectoryPath) || !Directory.Exists(workingDirectoryPath))
+        {
+            return null;
+        }
+
+        var result = await gitCli.RunAsync(workingDirectoryPath, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cancellationToken: cancellationToken);
+        return result.Succeeded
+            ? result.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToList()
+            : null;
+    }
+
     public async Task<string?> GetHeadContentAsync(string workingDirectoryPath, string relativePath, CancellationToken cancellationToken = default)
     {
         var result = await gitCli.RunAsync(workingDirectoryPath, ["show", $"HEAD:{relativePath.Replace('\\', '/')}"],

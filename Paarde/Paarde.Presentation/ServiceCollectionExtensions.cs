@@ -63,6 +63,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<IFileChangeApplyService, FileChangeApplyService>();
         services.AddSingleton<IApplyBackupStore, ApplyBackupStore>();
         services.AddSingleton<IApplyHistoryStore, ApplyHistoryStore>();
+        services.AddSingleton<ITraceStore, TraceStore>();
         services.AddSingleton<IApplyHistoryLog, ApplyHistoryLog>();
 
         // Persists each run to %AppData%/<ApplicationDataFolder>/Sessions/*.json - reads
@@ -206,6 +207,7 @@ public static class ServiceCollectionExtensions
         // singletons so the flow's state (step, run number, check results) survives navigation.
         services.AddSingleton<IGitCli, GitCli>();
         services.AddSingleton<IGitService, GitService>();
+        services.AddSingleton<IIdMentionIndex, IdMentionIndex>();
         services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
         services.AddSingleton<IFlowUndoService, FlowUndoService>();
         services.AddSingleton<ISpecStepNavigator, SpecStepNavigator>();
@@ -229,6 +231,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<GitViewModel>();
         services.AddSingleton<IQuickRunAgent, PromptQuickRunAgent>();
         services.AddSingleton<QuickRunViewModel>();
+        services.AddSingleton<TraceViewModel>();
+
+        // specs/spec-closed-loop T25: the Test step's Verify card and its agent run.
+        services.AddSingleton<IVerifyAgent, LlmVerifyAgent>();
+        services.AddSingleton<VerifySpecViewModel>();
         services.AddSingleton<SpecStepViewModel>();
         services.AddSingleton<CodeReviewViewModel>();
         services.AddSingleton<BuildStepViewModel>();

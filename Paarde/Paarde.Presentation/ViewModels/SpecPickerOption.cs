@@ -40,10 +40,17 @@ public sealed partial class SpecPickerOption : ObservableObject
             return gate.TaskCount > 0 ? $"{gate.DoneTaskCount}/{gate.TaskCount} done" : "No tasks";
         }
 
+        // specs/spec-closed-loop R4.7, R4.9: "Done ✓" instead of the phases once closed; "Reopened" first after a change.
+        var kind = gate.Kind == SpecKind.Quick ? "Quick · " : string.Empty;
+        if (gate.IsClosed)
+        {
+            return kind + FlowGuidance.ClosureLabel(gate.Closure);
+        }
+
         var parts = gate.Phases
             .Where(p => p.Status != PhaseStatus.Skipped)
             .Select(p => SpecPhaseViewModel.PhaseTitle(p.Phase) + " " + Glyph(p.Status) + (p.Phase == SpecPhase.Tasks ? tasks : string.Empty));
-        return (gate.Kind == SpecKind.Quick ? "Quick · " : string.Empty) + string.Join(" · ", parts);
+        return (gate.Closure == SpecClosure.Reopened ? "Reopened · " : string.Empty) + kind + string.Join(" · ", parts);
     }
 
     public override string ToString() => Name;

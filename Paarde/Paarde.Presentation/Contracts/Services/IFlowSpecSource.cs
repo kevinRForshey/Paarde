@@ -28,6 +28,10 @@ public interface IFlowSpecSource
     // specs/ease-of-use R3.3: the mirror of MarkTasksDoneAsync, for Undo. Unticks the done tasks with
     // these IDs and saves; returns how many were unticked.
     Task<int> MarkTasksOpenAsync(IReadOnlyList<string> ids);
+
+    // specs/spec-closed-loop R3.4, R3.7: unticks each done task named and adds its dated note under
+    // it, in one save. Tasks that aren't done are left alone. Returns how many were reopened.
+    Task<int> ReopenTasksAsync(IReadOnlyDictionary<string, string> notesById);
 }
 
 public static class FlowSpecSourceExtensions

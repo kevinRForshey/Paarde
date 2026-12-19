@@ -1,3 +1,4 @@
+using Paarde.Core.Specs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.ObjectModel;
@@ -50,6 +51,23 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
 
     [ObservableProperty]
     private bool hasRunThisRun;
+
+    // specs/spec-closed-loop T21: set after every check run, cancelled ones included; Verify reads it.
+    [ObservableProperty]
+    private CheckRunSummary? lastCheckRun;
+
+    partial void OnLastCheckRunChanged(CheckRunSummary? value)
+    {
+        if (Verify is not null)
+        {
+            Verify.CheckRun = value;
+        }
+    }
+
+    // specs/spec-closed-loop T25: the Verify card, under the completion claims. Null in tests that don't need it.
+    public VerifySpecViewModel? Verify { get; }
+
+    private readonly TimeProvider _time;
 
     [ObservableProperty]
     private string checksSummary = string.Empty;
@@ -177,9 +195,13 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         IPromptResultStore results,
         ILogger<TestViewModel>? logger = null,
         IFlowUndoService? undo = null,
-        IBackgroundActivity? activity = null)
+        IBackgroundActivity? activity = null,
+        TimeProvider? time = null,
+        VerifySpecViewModel? verify = null)
     {
+        Verify = verify;
         _logger = logger ?? NullLogger<TestViewModel>.Instance;
+        _time = time ?? TimeProvider.System;
         _undo = undo;
         _activity = activity;
         if (undo is not null)
@@ -356,6 +378,7 @@ public sealed partial class TestViewModel : ObservableObject, IFlowStepPage, INa
         HasRunThisRun = true;
         var passed = Checks.Count(c => c.State == CheckState.Passed);
         var failed = Checks.FirstOrDefault(c => c.IsFailed);
+        LastCheckRun = new CheckRunSummary(_time.GetUtcNow(), passed == Checks.Count, passed, Checks.Count);
         ChecksSummary = failed is null
             ? $"All {Checks.Count} check(s) passed."
             : $"{failed.Name} {failed.StateText.ToLowerInvariant()}. {passed} of {Checks.Count} check(s) passed.";

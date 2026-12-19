@@ -72,44 +72,44 @@
                 <TextBlock Text="{Binding SendBuildTestErrorsStatusMessage}" TextWrapping="Wrap" FontSize="11" Opacity="0.7"
                            IsVisible="{Binding SendBuildTestErrorsStatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
 
-                <Separator Margin="0,8,0,0" />
-
-                <!-- T8.4.4: saves the overview + every file's numbered steps as a standalone document. -->
-                <TextBlock Margin="0,8,0,0" Text="EXPORT" FontSize="11" FontWeight="SemiBold" Opacity="0.6" />
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <Button Command="{Binding ExportTutorialAsMarkdownCommand}"
-                             ToolTip.Tip="Save the tutorial's overview and steps as a Markdown file.">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ui:SymbolIcon Symbol="SaveAs" FontSize="14" />
-                            <TextBlock Text="Export as Markdown" />
+                <!-- Export and refine used to be two full sections here. Export's two buttons sat in
+                     a horizontal row wider than this 280 px column and drew over the splitter, so
+                     the rare actions moved into a menu and refine into a collapsed expander. -->
+                <Grid Margin="0,4,0,0" ColumnDefinitions="*,Auto">
+                    <Expander Grid.Column="0" Name="RefineExpander" Header="Change this file…"
+                              HorizontalAlignment="Stretch"
+                              ToolTip.Tip="Describe a change to make to only the selected file, continuing this tutorial's conversation.">
+                        <!-- T7.3.2: scoped follow-up that only asks Claude to change the selected file. -->
+                        <StackPanel Spacing="4">
+                            <TextBox Text="{Binding RefineInstruction, Mode=TwoWay}"
+                                     Watermark="What should change?"
+                                     TextWrapping="Wrap" />
+                            <Button Command="{Binding RefineSelectedFileCommand}" HorizontalAlignment="Stretch">
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="Repair" FontSize="14" />
+                                    <TextBlock Text="Refine selected file" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
+                    </Expander>
+                    <Button Grid.Column="1" Name="ReviewMoreButton" Margin="4,0,0,0" VerticalAlignment="Top"
+                            ToolTip.Tip="More actions">
+                        <ui:SymbolIcon Symbol="More" FontSize="14" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <!-- T8.4.4: saves the overview + every file's numbered steps as a standalone document. -->
+                                <MenuItem Header="Export as Markdown…" Command="{Binding ExportTutorialAsMarkdownCommand}"
+                                          ToolTip.Tip="Save the tutorial's overview and steps as a Markdown file." />
+                                <MenuItem Header="Export as HTML…" Command="{Binding ExportTutorialAsHtmlCommand}"
+                                          ToolTip.Tip="Save the tutorial's overview and steps as an HTML file." />
+                            </MenuFlyout>
+                        </Button.Flyout>
                     </Button>
-                    <Button Command="{Binding ExportTutorialAsHtmlCommand}"
-                             ToolTip.Tip="Save the tutorial's overview and steps as an HTML file.">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ui:SymbolIcon Symbol="SaveAs" FontSize="14" />
-                            <TextBlock Text="Export as HTML" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-                <TextBlock Text="{Binding ExportStatusMessage}" TextWrapping="Wrap" FontSize="11" Opacity="0.7"
-                           IsVisible="{Binding ExportStatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
-
-                <Separator Margin="0,8,0,0" />
-
-                <!-- T7.3.2: scoped follow-up that only asks Claude to change the selected file. -->
-                <TextBlock Margin="0,8,0,0" Text="REFINE" FontSize="11" FontWeight="SemiBold" Opacity="0.6" />
-                <TextBox Text="{Binding RefineInstruction, Mode=TwoWay}"
-                         Watermark="Refine selected file..."
-                         ToolTip.Tip="Describe a change to make to only the selected file, continuing this tutorial's conversation." />
-                <Button Command="{Binding RefineSelectedFileCommand}" HorizontalAlignment="Stretch">
-                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                        <ui:SymbolIcon Symbol="Repair" FontSize="14" />
-                        <TextBlock Text="Refine selected file" />
-                    </StackPanel>
-                </Button>
+                </Grid>
                 <TextBlock Text="{Binding RefineStatusMessage}" TextWrapping="Wrap" FontSize="11" Opacity="0.7"
                            IsVisible="{Binding RefineStatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="{Binding ExportStatusMessage}" TextWrapping="Wrap" FontSize="11" Opacity="0.7"
+                           IsVisible="{Binding ExportStatusMessage, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
             </StackPanel>
 
             <ListBox Grid.Row="1"

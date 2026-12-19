@@ -9,6 +9,14 @@ public sealed record SpecChecklistRow(string Title, bool HasCheckbox, bool IsDon
 
     public bool HasReferences => References.Count > 0;
 
+    // specs/spec-closed-loop R3.6: the changed requirement IDs that touch this done task while the
+    // requirements are unapproved.
+    public IReadOnlyList<string> ChangedRequirements { get; init; } = [];
+
+    public bool HasRequirementChange => ChangedRequirements.Count > 0;
+
+    public string RequirementChangeText => "Requirement changed: " + string.Join(", ", ChangedRequirements);
+
     public string ReferencesText => string.Join(" ", References);
 
     public double IndentWidth => Depth * 22;

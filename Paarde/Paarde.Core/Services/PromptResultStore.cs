@@ -30,10 +30,14 @@ public partial class PromptResultStore : ObservableObject, IPromptResultStore
     [ObservableProperty]
     private IReadOnlyList<string> completedTasks = [];
 
+    [ObservableProperty]
+    private BuildTarget? target;
+
     public void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null,
-        IReadOnlyList<string>? completedTasks = null)
+        IReadOnlyList<string>? completedTasks = null, BuildTarget? target = null)
     {
         CompletedTasks = completedTasks ?? [];
+        Target = target;
         WorkingDirectoryPath = workingDirectoryPath;
         SessionId = sessionId ?? SessionId;
 

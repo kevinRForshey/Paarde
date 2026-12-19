@@ -8,6 +8,7 @@
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:Paarde.Avalonia.Controls"
              xmlns:views="using:Paarde.Avalonia.Views"
+             xmlns:helpers="using:Paarde.Avalonia.Helpers"
              xmlns:core="using:Paarde.Core.Models"
              xmlns:planning="using:Paarde.Presentation.ViewModels.Planning"
              x:Class="Paarde.Avalonia.Views.SpecStepView"
@@ -17,6 +18,35 @@
          draft it, or pick a spec and work through its phases. Requirements, Design and Tasks each
          get approved in turn; the footer's big button is always the next gate action. -->
     <UserControl.Styles>
+        <!-- specs/spec-closed-loop R1: the Check panel. -->
+        <Style Selector="Border.chip.lint-error">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Border.chip.lint-error > TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector=":is(Control).lint-row">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.lint-row">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Border.lint-row">
+            <Setter Property="Padding" Value="6,4" />
+        </Style>
+        <Style Selector="TextBlock.lint-glyph">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="TextBlock.lint-glyph.error">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="TextBlock.lint-line">
+            <Setter Property="MinWidth" Value="104" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
         <Style Selector="Border.checkrow.highlight">
             <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
         </Style>
@@ -301,6 +331,7 @@
                     <ContentControl.ContentTemplate>
                         <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
                             <Border Classes="segmented" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
                                     <ItemsControl ItemsSource="{Binding VisiblePhases}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -323,6 +354,17 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <!-- specs/spec-closed-loop R2.7, NFR-7: Trace is a tab of the Spec step. -->
+                                    <Button Name="TraceTab" Classes="phase" Classes.selected="{Binding IsTraceShown}"
+                                            Command="{Binding ShowTraceCommand}" IsEnabled="{Binding CanSelectPhase}"
+                                            ToolTip.Tip="Which tasks, files and tests cover each requirement"
+                                            AutomationProperties.Name="Trace: requirements to code and tests">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="⇄" VerticalAlignment="Center" />
+                                            <TextBlock Text="Trace" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
                             </Border>
                         </DataTemplate>
                     </ContentControl.ContentTemplate>
@@ -336,14 +378,34 @@
                        Text="{Binding SpecCostText}"
                        IsVisible="{Binding SpecCostText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
+            <!-- specs/spec-closed-loop R4.7, R4.9: a closed spec, or one reopened by a requirements change. -->
+            <ContentControl Name="ClosureBanner" Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
+                        <StackPanel>
+                            <ui:InfoBar Severity="Success" IsClosable="False" IsOpen="{Binding IsClosedBannerShown}"
+                                        Title="{Binding ClosureBannerTitle}" Message="{Binding ClosureBannerText}" />
+                            <ui:InfoBar Severity="Warning" IsClosable="False" IsOpen="{Binding IsReopenedBannerShown}"
+                                        Title="{Binding ClosureBannerTitle}" Message="{Binding ClosureBannerText}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+
             <!-- The open spec: the selected phase (its phase bar is in the picker row above). -->
             <!-- A template, so nothing binds through Workspace while it is still null. -->
             <ContentControl Content="{Binding Workspace}" IsVisible="{Binding ShowWorkspace}">
                 <ContentControl.ContentTemplate>
                     <DataTemplate x:DataType="flow:SpecWorkspaceViewModel">
+                        <Panel>
+                        <!-- specs/spec-closed-loop R2.7: the Trace tab in place of the phase. -->
+                        <Border IsVisible="{Binding IsTraceShown}">
+                            <views:TraceView Name="TraceView"
+                                             DataContext="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).Trace}" />
+                        </Border>
                         <!-- specs/clean-flow-ui R4.10: the review card sits above the phase card, or beside it
                              (360 wide) when the page is wide; see the quiz-wide styles. -->
-                        <Grid Classes="review-layout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                        <Grid Classes="review-layout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding !IsTraceShown}">
 
                         <!-- specs/enforced-code-review R4.2: a quiz stands in front of Approve. -->
                         <ContentControl Classes="review-slot" Content="{Binding SelectedPhase.ApprovalCheck}"
@@ -364,12 +426,20 @@
                                                  rest are in the ⋯ menu. The headline and the phase tab already name the
                                                  phase, and the header's help line says what it's for (R3.3). -->
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                                <Border Classes="chip"
-                                                        Classes.success="{Binding StatusChipKind, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Success}"
-                                                        Classes.caution="{Binding StatusChipKind, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Caution}"
-                                                        ToolTip.Tip="{Binding StatusText}">
-                                                    <TextBlock Text="{Binding StatusChipText}" />
-                                                </Border>
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Border Classes="chip"
+                                                            Classes.success="{Binding StatusChipKind, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Success}"
+                                                            Classes.caution="{Binding StatusChipKind, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Caution}"
+                                                            ToolTip.Tip="{Binding StatusText}">
+                                                        <TextBlock Text="{Binding StatusChipText}" />
+                                                    </Border>
+                                                    <!-- specs/spec-closed-loop R1.8: the check found errors. -->
+                                                    <Border Name="LintErrorChip" Classes="chip lint-error" IsVisible="{Binding Lint.HasErrors}"
+                                                            ToolTip.Tip="The check below found errors."
+                                                            AutomationProperties.Name="{Binding Lint.ErrorBadgeText, StringFormat='Check: {0}'}">
+                                                        <TextBlock Text="{Binding Lint.ErrorBadgeText, StringFormat='✕ {0}'}" />
+                                                    </Border>
+                                                </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                                     <!-- specs/ease-of-use R9.6: every phase, tasks included, is edited in place as Markdown. -->
                                                     <Button Content="Edit" Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}"
@@ -548,7 +618,15 @@
                                                                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
                                                                     <Border Width="{Binding IndentWidth}" />
                                                                     <TextBlock Grid.Column="1" Text="{Binding Glyph}" IsVisible="{Binding IsTask}" FontSize="15" />
-                                                                    <TextBlock Grid.Column="2" Text="{Binding Title}" TextWrapping="Wrap" Classes.heading="{Binding IsHeading}" />
+                                                                    <StackPanel Grid.Column="2" Spacing="3">
+                                                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Classes.heading="{Binding IsHeading}" />
+                                                                        <!-- specs/spec-closed-loop R3.6 -->
+                                                                        <Border Name="RequirementChangedChip" Classes="chip caution" HorizontalAlignment="Left"
+                                                                                IsVisible="{Binding HasRequirementChange}"
+                                                                                AutomationProperties.Name="{Binding RequirementChangeText}">
+                                                                            <TextBlock Text="{Binding RequirementChangeText}" />
+                                                                        </Border>
+                                                                    </StackPanel>
                                                                     <ItemsControl Grid.Column="3" ItemsSource="{Binding References}"
                                                                                   IsVisible="{Binding HasReferences}"
                                                                                   AutomationProperties.Name="{Binding ReferencesText, StringFormat='Covers {0}'}">
@@ -574,7 +652,9 @@
 
                                             <!-- Edit in place (R3.3). -->
                                             <StackPanel Spacing="8" IsVisible="{Binding IsEditing}">
-                                                <TextBox Text="{Binding EditText}"
+                                                <TextBox Name="PhaseEditor"
+                                                         Text="{Binding EditText}"
+                                                         helpers:SpecEditorNavigation.FollowsPhase="True"
                                                          AcceptsReturn="True"
                                                          AcceptsTab="True"
                                                          TextWrapping="Wrap"
@@ -590,12 +670,60 @@
                                                 </StackPanel>
                                             </StackPanel>
 
+                                            <!-- specs/spec-closed-loop R1.1, R1.2, R1.8: the quality check, under the document or
+                                                 the editor. A finding with a line moves the editor's caret there. -->
+                                            <Expander Name="CheckPanel" IsVisible="{Binding ShowCheckPanel}"
+                                                      IsExpanded="{Binding Lint.HasFindings, Mode=OneWay}"
+                                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                      AutomationProperties.Name="{Binding Lint.AccessibleName}">
+                                                <Expander.Header>
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="Check" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Lint.Summary}" Classes="muted" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Expander.Header>
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Classes="muted" IsVisible="{Binding !Lint.HasFindings}"
+                                                               Text="Nothing to fix. The check runs as you type and never calls the agent." />
+                                                    <ItemsControl Name="CheckFindings" ItemsSource="{Binding Lint.Findings}"
+                                                                  AutomationProperties.Name="Check findings">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="flow:SpecLintFindingRow">
+                                                                <Panel>
+                                                                    <Button Classes="lint-row" IsVisible="{Binding CanGoTo}"
+                                                                            Command="{Binding GoToCommand}"
+                                                                            CommandParameter="{Binding}"
+                                                                            ToolTip.Tip="{Binding RuleId, StringFormat='Rule {0}. Click to go to the line.'}"
+                                                                            AutomationProperties.Name="{Binding AccessibleName}">
+                                                                        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                                                                            <TextBlock Text="{Binding Glyph}" Classes="lint-glyph" Classes.error="{Binding IsError}" />
+                                                                            <TextBlock Grid.Column="1" Text="{Binding LineText}" Classes="muted lint-line" />
+                                                                            <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" />
+                                                                        </Grid>
+                                                                    </Button>
+                                                                    <Border Classes="lint-row" IsVisible="{Binding !CanGoTo}"
+                                                                            ToolTip.Tip="{Binding RuleId, StringFormat='Rule {0}'}"
+                                                                            AutomationProperties.Name="{Binding AccessibleName}">
+                                                                        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                                                                            <TextBlock Text="{Binding Glyph}" Classes="lint-glyph" Classes.error="{Binding IsError}" />
+                                                                            <TextBlock Grid.Column="1" Text="{Binding LineText}" Classes="muted lint-line" />
+                                                                            <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" />
+                                                                        </Grid>
+                                                                    </Border>
+                                                                </Panel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Expander>
+
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
                             </ContentControl.ContentTemplate>
                         </ContentControl>
                         </Grid>
+                        </Panel>
                     </DataTemplate>
                 </ContentControl.ContentTemplate>
             </ContentControl>

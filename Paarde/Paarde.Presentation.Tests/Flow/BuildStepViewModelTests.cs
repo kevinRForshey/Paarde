@@ -1,3 +1,4 @@
+using Paarde.Core.Contracts.Services;
 using Paarde.Core.Specs;
 using Paarde.Core.Services;
 using Paarde.Core.Flow;
@@ -282,6 +283,35 @@ public class BuildStepViewModelTests
         Assert.Contains("- **R1.1** Read CSV.", prompt.PromptText);
         Assert.Contains("A parser.", prompt.PromptText);
         Assert.Contains("include its ID (T3) in `completedTasks`", prompt.PromptText);
+    }
+
+    // specs/spec-closed-loop T16 (R2.1): the run's result names the spec and task it built, so
+    // applying it is traced; the next, unlaunched run names none.
+    [Fact]
+    public async Task RunAgent_PassesTheSpecTaskOnToTheResult()
+    {
+        _spec.Tasks.Add(new("T3", "Parse the CSV", []));
+        var (sut, _, prompt) = CreateSut();
+        sut.PrepareFromSpec();
+
+        await sut.RunAgentCommand.ExecuteAsync(null);
+
+        Assert.Equal(new BuildTarget("/repo/specs/demo", ["T3"]), _results.Target, TargetComparer.Instance);
+
+        prompt.PromptText = "something else";
+        await prompt.RunPromptCommand.ExecuteAsync(null);
+
+        Assert.Null(_results.Target);
+    }
+
+    private sealed class TargetComparer : IEqualityComparer<BuildTarget?>
+    {
+        public static readonly TargetComparer Instance = new();
+
+        public bool Equals(BuildTarget? x, BuildTarget? y) =>
+            x is null ? y is null : y is not null && x.SpecFolder == y.SpecFolder && x.TaskIds.SequenceEqual(y.TaskIds);
+
+        public int GetHashCode(BuildTarget? obj) => 0;
     }
 
     [Fact]

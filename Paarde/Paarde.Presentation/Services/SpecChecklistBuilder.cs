@@ -9,8 +9,13 @@ namespace Paarde.Presentation.Services;
 // reworked after a failed test); a traceability report adds each task's requirement references.
 public static class SpecChecklistBuilder
 {
-    public static IReadOnlyList<SpecChecklistRow> Build(SpecDocument document, bool highlightOpen = false, TraceabilityReport? report = null)
+    public static IReadOnlyList<SpecChecklistRow> Build(
+        SpecDocument document,
+        bool highlightOpen = false,
+        TraceabilityReport? report = null,
+        IReadOnlyList<AffectedTask>? changed = null)
     {
+        var changedIds = (changed ?? []).ToDictionary<AffectedTask, SpecItem, IReadOnlyList<string>>(a => a.Task, a => a.ChangedIds, ReferenceEqualityComparer.Instance);
         var rows = new List<SpecChecklistRow>();
         void Walk(SpecItem item, int depth)
         {
@@ -30,6 +35,7 @@ public static class SpecChecklistBuilder
                         highlightOpen && isLeafTask && !done)
                     {
                         References = references,
+                        ChangedRequirements = changedIds.TryGetValue(child, out var ids) ? ids : [],
                     });
                 }
 

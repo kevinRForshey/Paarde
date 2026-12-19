@@ -99,6 +99,8 @@ public partial class App : Application
             services.AddTransient<IFilePickerService, FilePickerService>();
             services.AddTransient<IFileSavePickerService, FileSavePickerService>();
             services.AddTransient<IDialogService, DialogService>();
+            services.AddTransient<IChangeImpactDialog, ChangeImpactDialog>();
+            services.AddTransient<ICloseSpecDialog, CloseSpecDialog>();
 
             services.AddSingleton<IPageService, PageService>();
             services.AddSingleton<NavigationService>();

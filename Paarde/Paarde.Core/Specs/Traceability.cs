@@ -12,15 +12,32 @@ public sealed partial class RequirementIndex
 
     private readonly Dictionary<string, string> _texts;
 
-    private RequirementIndex(IReadOnlyList<string> ids, Dictionary<string, string>? texts = null)
+    private readonly Dictionary<string, int> _lines;
+
+    private readonly HashSet<string> _parents;
+
+    private readonly Dictionary<string, string> _fullTexts;
+
+    private RequirementIndex(
+        IReadOnlyList<string> ids,
+        Dictionary<string, string>? texts = null,
+        IReadOnlyList<RequirementDefinition>? definitions = null,
+        Dictionary<string, string>? fullTexts = null)
     {
         Ids = ids;
         _texts = texts ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        _fullTexts = fullTexts ?? _texts;
+        Definitions = definitions ?? [];
+        _lines = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in Definitions)
+        {
+            _lines.TryAdd(definition.Id, definition.Line);
+        }
+
         _defined = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
         _known = new HashSet<string>(ids.SelectMany(SelfAndAncestors), StringComparer.OrdinalIgnoreCase);
-        Leaves = ids
-            .Where(id => IsImplementable(id) && !ids.Any(other => ParentOf(other) is { } p && string.Equals(p, id, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
+        _parents = new HashSet<string>(ids.Select(ParentOf).OfType<string>(), StringComparer.OrdinalIgnoreCase);
+        Leaves = ids.Where(id => IsImplementable(id) && !_parents.Contains(id)).ToList();
     }
 
     public static RequirementIndex Empty { get; } = new([]);
@@ -32,7 +49,17 @@ public sealed partial class RequirementIndex
     // AC- and NFR- items are excluded because no single task implements them.
     public IReadOnlyList<string> Leaves { get; }
 
+    // specs/spec-closed-loop R1.2, R1.3.1: every definition in document order, duplicates included,
+    // with its 1-based line, so the quality check can point at the line and find a second "R2".
+    public IReadOnlyList<RequirementDefinition> Definitions { get; }
+
     public bool IsDefined(string id) => _defined.Contains(id);
+
+    // True when another defined ID is a direct child of this one (R2 when R2.1 is defined).
+    public bool HasDefinedChildren(string id) => _parents.Contains(id);
+
+    // The 1-based line of the ID's first definition; 0 when it isn't defined.
+    public int LineOf(string id) => _lines.TryGetValue(id, out var line) ? line : 0;
 
     // specs/enforced-code-review R3.11: the text on the line that defines an ID, without its
     // Markdown ("**R2.3** The checkbox lives..." → "The checkbox lives..."). Empty when the line is
@@ -42,18 +69,25 @@ public sealed partial class RequirementIndex
     // Defined, or the parent of something defined (R2 when only R2.1 has its own line).
     // Also known: a child of a defined requirement whose own items aren't labelled (### R2 with a
     // numbered list below it, cited as R2.2).
+    // specs/spec-closed-loop R3.1: the ID's whole text, its wrapped lines included, with runs of
+    // whitespace collapsed and HTML comments dropped, so re-wrapping a paragraph doesn't change it.
+    public string FullTextOf(string id) => _fullTexts.TryGetValue(id, out var text) ? text : string.Empty;
+
     public bool IsKnown(string id) => _known.Contains(id) || SelfAndAncestors(id).Any(_defined.Contains);
 
     public static RequirementIndex Parse(string requirementsMarkdown)
     {
         var ids = new List<string>();
         var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var definitions = new List<RequirementDefinition>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? fence = null;
+        var lineNumber = 0;
+        var lines = requirementsMarkdown.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
 
-        foreach (var raw in requirementsMarkdown.Split('\n'))
+        foreach (var line in lines)
         {
-            var line = raw.TrimEnd('\r');
+            lineNumber++;
             var fenceMatch = FencePattern().Match(line);
             if (fenceMatch.Success)
             {
@@ -76,16 +110,65 @@ public sealed partial class RequirementIndex
             }
 
             var match = DefinitionPattern().Match(line);
-            if (match.Success && seen.Add(Normalize(match.Groups["id"].Value)))
+            if (!match.Success)
             {
-                var id = Normalize(match.Groups["id"].Value);
+                continue;
+            }
+
+            var id = Normalize(match.Groups["id"].Value);
+            var text = CleanText(line[(match.Index + match.Length)..]);
+            definitions.Add(new RequirementDefinition(id, lineNumber, text));
+            if (seen.Add(id))
+            {
                 ids.Add(id);
-                texts[id] = CleanText(line[(match.Index + match.Length)..]);
+                texts[id] = text;
             }
         }
 
-        return new RequirementIndex(ids, texts);
+        var fullTexts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in definitions)
+        {
+            if (fullTexts.ContainsKey(definition.Id))
+            {
+                continue;
+            }
+
+            var wrapped = SpecLintText.Continuation(lines, definition.Line).Select(n => lines[n - 1]);
+            var joined = string.Join(' ', wrapped.Prepend(definition.Text));
+            fullTexts[definition.Id] = CollapseWhitespace(joined.Contains("<!--", StringComparison.Ordinal) ? HtmlComment().Replace(joined, " ") : joined);
+        }
+
+        return new RequirementIndex(ids, texts, definitions, fullTexts);
     }
+
+    // Runs of whitespace become one space, trimmed. A loop rather than a regex: it runs once per
+    // requirement on every check (specs/spec-closed-loop NFR-2).
+    private static string CollapseWhitespace(string text)
+    {
+        var result = new System.Text.StringBuilder(text.Length);
+        var pendingSpace = false;
+        foreach (var c in text)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                pendingSpace = result.Length > 0;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                result.Append(' ');
+                pendingSpace = false;
+            }
+
+            result.Append(c);
+        }
+
+        return result.ToString();
+    }
+
+    [GeneratedRegex(@"<!--.*?-->")]
+    private static partial Regex HtmlComment();
 
     private static string CleanText(string rest)
     {
@@ -114,6 +197,11 @@ public sealed partial class RequirementIndex
         }
     }
 
+    // One is the other, or an ancestor of it: R2 and R2.1 are related, R2.1 and R2.2 aren't.
+    public static bool AreRelated(string a, string b) =>
+        SelfAndAncestors(a).Contains(b, StringComparer.OrdinalIgnoreCase) ||
+        SelfAndAncestors(b).Contains(a, StringComparer.OrdinalIgnoreCase);
+
     internal static bool IsImplementable(string id) => id.StartsWith('R') || id.StartsWith('r');
 
     internal static string Normalize(string id) => id.ToUpperInvariant();
@@ -126,6 +214,9 @@ public sealed partial class RequirementIndex
     [GeneratedRegex(@"^(?:\s{0,3}#{1,6}\s+|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*(?=\*\*))(?:\*\*|_)?(?<id>" + IdPattern + @")(?!\w|\.\d)")]
     private static partial Regex DefinitionPattern();
 }
+
+// specs/spec-closed-loop T1: one place an ID is defined. Line is 1-based.
+public sealed record RequirementDefinition(string Id, int Line, string Text);
 
 // specs/sdd-workflow R5.2, R5.4: which requirements the tasks cover, which they don't, and any
 // references to requirements that don't exist.

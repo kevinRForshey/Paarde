@@ -3417,6 +3417,24 @@ trailer. Full spec: `specs/enforced-code-review/`.*
 > **Status 2026-12-10:** WinUI views (W1–W4) built, with FlaUI tests (`CodeReviewTests`). Open:
 > the manual pass with the real CLI (T22).
 
+### EPIC 41 — Spec closed loop: check, trace, change impact, verify & close *(P1)*
+
+*Why: the flow took a spec from requirements to built code and stopped. Nothing showed that the
+code met the requirements, which code belonged to which requirement, or which finished tasks a
+requirement change had made stale. This epic adds four things. A **Check** panel lints requirements,
+design and tasks before approval (duplicate or undefined IDs, vague words, placeholders, uncovered
+requirements), with `paarde-ignore` comments. A **Trace** tab links each requirement to its tasks, the
+files those tasks' applies wrote (`trace.json`), and the code and tests that name it. **Change
+impact** runs when changed requirements are approved again: it lists what changed, old → new, and
+offers to reopen the done tasks that cover it, with a dated note. **Verify & close** on the Test step
+gives every requirement and acceptance criterion evidence (the check run, the agent's verdict, or
+the user's sign-off) and closes the spec as **Done ✓** with a `verification.md` record. Editing a
+requirement afterwards shows the spec as **Reopened**. Full spec: `specs/spec-closed-loop/`.*
+
+> **Status 2026-12-18:** 🚧 Built in the Avalonia front end (Phases A–D, T1–T27). The acceptance
+> criteria run as scenarios in `SpecClosedLoopAcceptanceTests`, and the render walk covers the Check
+> panel, Trace tab, Impact dialog, Verify card and Close dialog (T28). Open: README screenshots (T29) and verifying this spec with itself (T30).
+
 ---
 
 ## 4. Suggested execution order

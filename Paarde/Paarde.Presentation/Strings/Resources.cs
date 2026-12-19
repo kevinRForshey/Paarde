@@ -81,6 +81,7 @@ public static class Resources
         ["Review_ApplyBlocked"] = "Finish the code review to apply these changes.",
         ["History_SessionRow"] = "{0} — {1} ({2} file(s))",
         ["History_SpecDraftRow"] = "{0} — Spec draft: {1}",
+        ["History_VerifyRow"] = "{0} — Verify: {1}",
         ["History_NoSessions"] = "No past runs yet. Run a prompt first, then come back here to review or re-run it.",
         ["Tutorial_ExplainFurtherFailed"] = "Failed to get a further explanation: {0}",
         ["Tutorial_AskQuestionFailed"] = "Failed to get an answer: {0}",

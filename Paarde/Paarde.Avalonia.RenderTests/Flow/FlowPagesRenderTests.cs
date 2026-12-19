@@ -122,7 +122,8 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         {
             var phases = shell.GetVisualDescendants().OfType<Button>()
                 .Where(b => b.Classes.Contains("phase") && b.IsEffectivelyVisible).ToList();
-            Expect(phases.Count == 3, $"three phase tabs, got {phases.Count}");
+            // Three phases and, since spec-closed-loop T20, the Trace tab; none may be clipped.
+            Expect(phases.Count == 4, $"three phase tabs and Trace, got {phases.Count}");
             var page = shell.GetVisualDescendants().OfType<SpecStepView>().First();
             foreach (var button in phases)
             {
@@ -186,6 +187,109 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
 
         requirements.ApprovalCheck = null;
         window.Width = 1400;
+
+        // specs/spec-closed-loop T6 (R1.1, R1.2, R1.8): the Check panel under the editor, the error
+        // marker on the status chip, and a finding's line link moving the editor's caret.
+        await Checkpoint("Spec step, check finds an error", () =>
+        {
+            spec.Workspace!.SelectedPhase = requirements;
+            requirements.EditCommand.Execute(null);
+            requirements.EditText = "# Requirements\n\n- **R1.1** Users can add a todo.\n- **R1.1** Again.\n";
+            requirements.Lint.CheckNow(requirements.EditText, null);
+        }, () =>
+        {
+            Expect(shell.FindDescendant<Expander>("CheckPanel") is { IsEffectivelyVisible: true, IsExpanded: true }, "the Check panel, open");
+            Expect(shell.FindDescendant<Border>("LintErrorChip")?.IsEffectivelyVisible == true, "the error marker on the status chip");
+            Expect(requirements.Lint.Summary.StartsWith("1 error"), $"'1 error…', got '{requirements.Lint.Summary}'");
+            Expect(shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Classes.Contains("lint-row")
+                && AutomationProperties.GetName(b)?.StartsWith("Error, Line 4:") == true), "a finding row for line 4");
+        });
+
+        await Checkpoint("Spec step, go to a finding", () =>
+            requirements.Lint.GoToCommand.Execute(requirements.Lint.Findings.First(f => f.IsError)), () =>
+        {
+            var box = shell.FindDescendant<TextBox>("PhaseEditor");
+            Expect(box?.SelectedText == "- **R1.1** Again.", $"line 4 selected, got '{box?.SelectedText}'");
+        });
+        requirements.CancelEditCommand.Execute(null);
+
+        // specs/spec-closed-loop T13 (R3.4, NFR-6): the Impact dialog over the shell, its old → new
+        // text, ticked task checkboxes that Tab reaches, and the primary button following the ticks.
+        var impactTasks = Paarde.Core.SpecTodo.SpecParser.Parse("- [x] T1 Show the rows _(R1.1)_\n- [x] T2 Export _(R2.1)_\n");
+        var impactReq = RequirementIndex.Parse("- **R1.1** Show ten rows at a time.\n- **R1.3** Filter the rows.\n");
+        var impactChanges = RequirementDiff.Compare(
+            new Dictionary<string, string> { ["R1.1"] = "x", ["R2.1"] = "y" },
+            new Dictionary<string, string> { ["R1.1"] = "Show the rows.", ["R2.1"] = "Export to CSV." },
+            impactReq);
+        var impactReport = TraceabilityReport.Build(impactReq, impactTasks);
+        var impact = new ChangeImpactViewModel(impactChanges, RequirementDiff.AffectedTasks(impactChanges, impactReport),
+            TaskIdAssigner.Assign(impactTasks), impactReport.Uncovered, new DateOnly(2026, 12, 18));
+        var impactDialog = Paarde.Avalonia.Services.ChangeImpactDialog.Create(impact);
+        await Checkpoint("Spec step, change impact dialog", () => _ = impactDialog.ShowAsync(window), () =>
+        {
+            var view = window.GetVisualDescendants().OfType<ChangeImpactView>().FirstOrDefault();
+            Expect(view is { IsEffectivelyVisible: true }, "the Impact dialog's body");
+            var boxes = view?.GetVisualDescendants().OfType<CheckBox>().ToList() ?? [];
+            Expect(boxes.Count == 2 && boxes.All(b => b is { IsChecked: true, Focusable: true, IsTabStop: true }), $"two ticked, focusable task boxes, got {boxes.Count}");
+            Expect(impact.Changes.Select(c => c.KindText).SequenceEqual(["Changed", "New", "Removed"]), "changed, new and removed rows");
+            Expect(impact.HasNotPlanned, "R1.3 not planned yet");
+            boxes.FirstOrDefault()?.Focus();
+            if (boxes.Count > 0)
+            {
+                boxes[0].IsChecked = false;
+            }
+
+            Expect(impactDialog.PrimaryButtonText == "Reopen 1 task and approve", $"the button follows the ticks, got '{impactDialog.PrimaryButtonText}'");
+        });
+        impactDialog.Hide();
+        await FlowRenderSession.SettleAsync();
+
+        // specs/spec-closed-loop T20 (R2.7, R2.8, NFR-6, NFR-7): the Trace tab beside the phases, a
+        // recorded apply and a code and a test mention, and an expanded row with its locations.
+        var trace = spec.Trace!;
+        var specFolder = spec.Workspace!.Spec.FolderPath!;
+        var projectRoot = spec.Workspace.ProjectFolder!;
+        var traceFiles = new[] { Path.Combine(projectRoot, "src", "TodoList.cs"), Path.Combine(projectRoot, "Todo.Tests", "TodoListTests.cs") };
+        Directory.CreateDirectory(Path.GetDirectoryName(traceFiles[0])!);
+        Directory.CreateDirectory(Path.GetDirectoryName(traceFiles[1])!);
+        File.WriteAllText(traceFiles[0], "// T1: the add command\nclass TodoList { }\n");
+        File.WriteAllText(traceFiles[1], "class TodoListTests { void R1_1_AddsATodo() { } }\n");
+        TraceFile.Write(specFolder, [new TraceEntry("T1", "src/TodoList.cs", 12, 0, DateTimeOffset.Now, "render")]);
+        spec.Workspace.Reload();
+        trace.RescanCommand.Execute(null);
+        for (var i = 0; i < 100 && trace.IsScanning; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        await Checkpoint("Spec step, trace", () =>
+        {
+            spec.Workspace!.ShowTraceCommand.Execute(null);
+            trace.Rows[0].IsExpanded = true;
+        }, () =>
+        {
+            Expect(shell.FindDescendant<TraceView>("TraceView") is { IsEffectivelyVisible: true }, "the Trace view");
+            Expect(shell.FindDescendant<Button>("TraceTab")?.Classes.Contains("selected") == true, "the Trace tab selected");
+            Expect(!spec.Workspace!.SelectedPhase.IsSelected, "no phase tab selected");
+            Expect(trace.Rows.Select(r => r.Id).SequenceEqual(["R1.1"]), $"one row for R1.1, got {string.Join(", ", trace.Rows.Select(r => r.Id))}");
+            var row = trace.Rows.FirstOrDefault();
+            Expect(row is { TasksText: "0 / 1", FilesText: "1 file", TestsText: "1 test", HasCode: true },
+                $"R1.1's tasks, file, code and test, got '{row?.TasksText}', '{row?.FilesText}', '{row?.TestsText}', code {row?.HasCode}");
+            Expect(shell.GetVisualDescendants().OfType<Button>().Any(b => b.IsEffectivelyVisible && b.Classes.Contains("trace-link")
+                && AutomationProperties.GetName(b) == "Open src/TodoList.cs, +12 −0 · T1"), "the applied file's link");
+            Expect(trace.Filters.Select(f => f.Label).SequenceEqual(["All (1)", "No tasks (0)", "No tests (0)", "Changed (0)"]),
+                $"filter counts, got {string.Join(", ", trace.Filters.Select(f => f.Label))}");
+        });
+
+        await Checkpoint("Spec step, back from trace", () => spec.Workspace!.SelectedPhase.SelectCommand.Execute(null), () =>
+        {
+            Expect(!spec.Workspace!.IsTraceShown, "the phase shown again");
+            Expect(spec.Workspace.SelectedPhase.IsSelected, "its tab selected");
+        });
+        TraceFile.Write(specFolder, []);
+        File.Delete(traceFiles[0]);
+        Directory.Delete(Path.GetDirectoryName(traceFiles[1])!, recursive: true);
+        spec.Workspace!.Reload();
 
         await Checkpoint("Spec step, draft failed", () =>
             spec.Workspace!.SelectedPhase.DraftError = "The agent didn't write tasks.md.",
@@ -294,6 +398,7 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
             Expect(shell.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == TestViewModel.UnrecognizedText),
                 "the unrecognized-project text");
         });
+        await VerifyCheckpointsAsync(spec, window);
         await Checkpoint("Save step", () => coordinator.GoTo(FlowStep.Git), () => Expect<GitView>("the Save page"));
 
         // specs/tool-window-shell R5.2: the Flow tool window lists the five steps.

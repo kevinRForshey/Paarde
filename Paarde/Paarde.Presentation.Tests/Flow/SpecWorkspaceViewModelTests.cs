@@ -391,4 +391,82 @@ public class SpecWorkspaceViewModelTests : IDisposable
         var empty = SpecGate.Evaluate(SpecFolder.ForDocument("x.md", "x.md"), new SpecStatus(), _ => "# none\n");
         Assert.Equal("No tasks", SpecPickerOption.Summarize(empty));
     }
+
+    // specs/spec-closed-loop T9 (R3.1).
+    [Fact]
+    public async Task ApprovingRequirementsRecordsEachRequirementsHashAndText()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        using var ws = Open();
+
+        await Approve(ws[SpecPhase.Requirements]);
+
+        var status = SpecStatusFile.Read(_folder);
+        Assert.Equal(["R1", "R1.1", "R1.2"], status.RequirementHashes!.Keys.Order());
+        Assert.Equal(SpecContentHash.Compute("Show."), status.RequirementHashes["R1.1"]);
+        Assert.Equal("Add.", status.RequirementTexts!["R1.2"]);
+
+        ws.Unapprove(SpecPhase.Requirements);
+        Assert.NotNull(SpecStatusFile.Read(_folder).RequirementHashes);
+    }
+
+    [Fact]
+    public async Task ApprovingOtherPhasesRecordsNoRequirementHashes()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Design, Design);
+        File.WriteAllText(SpecStatusFile.PathIn(_folder),
+            $$"""{ "version": 1, "kind": "full", "phases": { "requirements": { "approvedAt": "2026-12-08T14:03:00+00:00", "sha256": "{{SpecContentHash.ComputeFor(SpecPhase.Requirements, Requirements)}}" } } }""");
+        using var ws = Open();
+
+        Assert.True(await ws.ApproveAsync(SpecPhase.Design));
+
+        Assert.Null(SpecStatusFile.Read(_folder).RequirementHashes);
+    }
+
+    // specs/spec-closed-loop T26 (R4.7, R4.9): Done ✓ in the picker, the rail and the banner, then
+    // Reopened once the requirements change.
+    [Fact]
+    public void AClosedSpecShowsDoneAndAChangedOneShowsReopened()
+    {
+        Write(SpecPhase.Requirements, Requirements);
+        Write(SpecPhase.Tasks, Tasks);
+        using var ws = Open();
+        Assert.False(ws.IsClosedBannerShown);
+        Assert.Null(ws.ClosureBannerTitle);
+        var openSummary = SpecPickerOption.Summarize(ws.Gate);
+        var changed = 0;
+        ws.PropertyChanged += (_, e) => changed += e.PropertyName == nameof(SpecWorkspaceViewModel.IsClosedBannerShown) ? 1 : 0;
+
+        var record = new VerificationRecord("todo", Now, SpecVerdict.Done,
+            [new VerificationItem("R1.1", "Show.", EvidenceKind.SignedOff, null, [])], new Dictionary<string, string>(), null, null);
+        SpecCloseService.Close(ws.Spec, ws.Status, record);
+        ws.Reload();
+
+        Assert.True(ws.IsClosedBannerShown);
+        Assert.False(ws.IsReopenedBannerShown);
+        Assert.Equal("Done ✓", ws.ClosureBannerTitle);
+        Assert.Contains("verification.md", ws.ClosureBannerText);
+        Assert.Equal("Done ✓", SpecPickerOption.Summarize(ws.Gate));
+        Assert.Equal("Done ✓", FlowGuidance.SpecRailText(ws));
+        Assert.Equal(1, changed);
+
+        Write(SpecPhase.Requirements, Requirements.Replace("Add.", "Add and edit."));
+        ws.Reload();
+
+        Assert.False(ws.IsClosedBannerShown);
+        Assert.True(ws.IsReopenedBannerShown);
+        Assert.Equal("Reopened", ws.ClosureBannerTitle);
+        Assert.StartsWith("Requirements changed since verification.", ws.ClosureBannerText);
+        Assert.StartsWith("Reopened · ", SpecPickerOption.Summarize(ws.Gate));
+        Assert.StartsWith("Reopened · ", FlowGuidance.SpecRailText(ws));
+        Assert.NotEqual(openSummary, SpecPickerOption.Summarize(ws.Gate));
+    }
+
+    [Theory]
+    [InlineData(SpecClosure.Open, null)]
+    [InlineData(SpecClosure.Done, "Done ✓")]
+    [InlineData(SpecClosure.DoneWithExceptions, "Done with exceptions")]
+    [InlineData(SpecClosure.Reopened, "Reopened")]
+    public void ClosureLabels(SpecClosure closure, string? label) => Assert.Equal(label, FlowGuidance.ClosureLabel(closure));
 }

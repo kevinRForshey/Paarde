@@ -40,8 +40,10 @@ public partial class PromptViewModel : ObservableRecipient
     private readonly IPromptResultStore _promptResultStore;
     private readonly IRunSessionStore _runSessionStore;
 
-    // What the next run is for (set by LoadLaunchRequest); recorded with the session.
-    private RunKind _runKind = RunKind.Build;
+    // What the next run is for, recorded with the session, and the spec task it builds, handed to the
+    // result so applying it is traced (specs/spec-closed-loop R2.1). Set by LoadLaunchRequest; the
+    // default is a plain Build run with no target.
+    private (RunKind Kind, BuildTarget? Target) _launch;
     private readonly ICodebaseIndexService _codebaseIndexService;
     private readonly IWorkingDirectoryContext _workingDirectoryContext;
     private readonly ILogger<PromptViewModel> _logger;
@@ -296,7 +298,7 @@ public partial class PromptViewModel : ObservableRecipient
     // same CanRunPrompt the button itself respects.
     public void LoadLaunchRequest(PromptLaunchRequest request)
     {
-        _runKind = request.Kind;
+        _launch = (request.Kind, request.Target);
         PromptText = request.PromptText;
         WorkingDirectoryPath = request.WorkingDirectoryPath;
         SetRequestSummary(request.SummaryTitle, request.SummaryItems);
@@ -527,7 +529,7 @@ public partial class PromptViewModel : ObservableRecipient
             // resume from the same prior session (if any) rather than the retry starting its own.
             // A spec draft never resumes: it is self-contained, and an earlier Build conversation
             // would only make it slower.
-            var resumeSessionId = ContinuePreviousConversation && _runKind != RunKind.SpecDraft ? _lastSessionId : null;
+            var resumeSessionId = ContinuePreviousConversation && _launch.Kind != RunKind.SpecDraft ? _lastSessionId : null;
 
             IsSignInProblem = false;
             var result = await _llmRunner.RunPromptAsync(fullPrompt, WorkingDirectoryPath, OnTextDelta, OnToolActivity, resumeSessionId, watchdog.Token);
@@ -560,7 +562,7 @@ public partial class PromptViewModel : ObservableRecipient
             // Captured regardless of ContinuePreviousConversation, so checking the box
             // right after this run (to continue it) has a session id ready to resume from. A spec
             // draft's session isn't kept: continuing it from the Prompt page would make no sense.
-            if (_runKind != RunKind.SpecDraft)
+            if (_launch.Kind != RunKind.SpecDraft)
             {
                 _lastSessionId = result.SessionId ?? _lastSessionId;
                 HasPreviousSession = _lastSessionId is not null;
@@ -578,7 +580,7 @@ public partial class PromptViewModel : ObservableRecipient
             if (result.Success)
             {
                 var parsed = parseResult!.Response;
-                _promptResultStore.SetResult(parsed.Tutorial, parsed.Files, WorkingDirectoryPath, result.SessionId, parsed.CompletedTasks);
+                _promptResultStore.SetResult(parsed.Tutorial, parsed.Files, WorkingDirectoryPath, result.SessionId, parsed.CompletedTasks, _launch.Target);
 
                 var completionMessage = parsed.Files.Count > 0
                     ? string.Format("Prompt_RunCompletedWithFiles".Resolve(), parsed.Files.Count)
@@ -606,7 +608,7 @@ public partial class PromptViewModel : ObservableRecipient
             // PromptText (not fullPrompt) is also kept as RunSession.UserPromptText, for T7.2.3's
             // re-run/fork to reload into this same text box without it being sent through the
             // instruction template a second time.
-            _runSessionStore.RecordRun(fullPrompt, result.Output, PromptText, _runKind);
+            _runSessionStore.RecordRun(fullPrompt, result.Output, PromptText, _launch.Kind);
         }
         catch (OperationCanceledException)
         {
@@ -617,7 +619,7 @@ public partial class PromptViewModel : ObservableRecipient
                 var limitSeconds = watchdog.HitCap ? TimeoutSeconds * RunWatchdog.MaxRunMultiplier : TimeoutSeconds;
                 StatusMessage = string.Format((watchdog.HitCap ? "Prompt_RunHitCap" : "Prompt_RunTimedOut").Resolve(), limitSeconds);
                 _logger.LogWarning("A {Kind} run was stopped after {ElapsedSeconds:0}s: {Reason} ({LimitSeconds}s).",
-                    _runKind, runStopwatch.Elapsed.TotalSeconds, watchdog.HitCap ? "overall limit reached" : "no output from the agent", limitSeconds);
+                    _launch.Kind, runStopwatch.Elapsed.TotalSeconds, watchdog.HitCap ? "overall limit reached" : "no output from the agent", limitSeconds);
             }
             else
             {
@@ -648,9 +650,9 @@ public partial class PromptViewModel : ObservableRecipient
             _watchdog?.Dispose();
             _watchdog = null;
 
-            // A launch request's kind applies to the run it launched, not to whatever the user
+            // A launch request's kind and target apply to the run it launched, not to whatever the user
             // types and sends next.
-            _runKind = RunKind.Build;
+            _launch = default;
             _elapsedTimer?.Stop();
             _elapsedTimer = null;
             _outputTimer?.Stop();
@@ -693,7 +695,7 @@ public partial class PromptViewModel : ObservableRecipient
     // The exact string a run sends - shared with the live token estimate.
     // A spec draft leaves out the Prompt page's preset, depth and attached files (they're for Build
     // runs and only made drafts slower) and asks for the document without a tutorial walkthrough.
-    private Task<string> BuildFullPromptAsync() => _runKind == RunKind.SpecDraft
+    private Task<string> BuildFullPromptAsync() => _launch.Kind == RunKind.SpecDraft
         ? _composer.BuildAsync(PromptText + SpecDraftResponseNote, WorkingDirectoryPath, PromptPreset.General, TutorialDepth.Standard, [])
         : _composer.BuildAsync(PromptText, WorkingDirectoryPath, SelectedPreset, SelectedDepth, AttachedPaths);
 

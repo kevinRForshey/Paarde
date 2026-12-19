@@ -15,47 +15,37 @@ Markdown in your repository, so they outlive the chat and get committed with the
 
 ## How it works
 
-Paarde opens on a guided flow. The stepper in the toolbar shows the five steps, and each page has one
-main button for what to do next.
+Paarde opens on a guided flow. The stepper in the toolbar shows the five steps, and each step has
+one main button, bottom right, for what to do next.
 
 ```
  ① Project ──▶ ② Spec ─────────────────────────────▶ ③ Build ──▶ ④ Test ──▶ ⑤ Save
-                 │                                      ▲           │
-                 ├ a Requirements  (what & why)          └─ fix ─────┤
-                 ├ b Design        (how)                             │
+                 │                                      ▲  │ ▲       │
+                 ├ a Requirements  (what & why)          │  └─┘ next  │
+                 ├ b Design        (how)                 └── fix ─────┤
                  └ c Tasks         (steps, each → requirements)  ◀───┘ rework
                  each phase: draft → review/edit → Approve
 ```
 
-1. **Project** — open a folder with code in it, or start a new one (optionally with git and a
-   `specs/` folder).
-2. **Spec** — describe the feature in a few sentences. The spec is written in three phases:
-   **Requirements** (what and why), **Design** (how) and **Tasks** (the steps, each naming the
-   requirements it serves). The agent drafts each phase from the ones already approved, or you
-   write it yourself from template headings. You review it, edit it or ask the agent to revise
-   it, then **Approve** it, which unlocks the next phase. For small changes, **Quick spec** is
-   just a task list.
-3. **Build** — only approved tasks can be built. Paarde sends the open tasks, with the
-   requirements and design as context, to Claude Code, and shows the result as a tutorial to
-   review and apply (see [Reviewing changes](#reviewing-changes)). The agent also reports which
-   tasks it finished.
-4. **Test** — runs your build and test commands, offers the agent's finished tasks for you to
-   tick off, and recommends what's next: fix and build again, rework the spec, or continue.
-5. **Save** — commit the work on a branch (with a drafted commit message) and optionally push.
-   Nothing destructive, and nothing is committed until you say so.
+1. **Project**: open a folder with code in it, or start a new one.
+2. **Spec**: describe what you want, and choose how much planning it needs. A full spec is written
+   in three phases, **Requirements**, **Design** and **Tasks**, and you approve each one. A
+   **Check** panel points out problems before you approve, and the **Trace** tab shows which tasks,
+   files and tests belong to each requirement.
+3. **Build**: the agent builds the approved tasks one at a time. You review each change as a
+   step-by-step tutorial before anything is written to disk.
+4. **Test**: Paarde runs your build and test commands, and you tick off the tasks the agent says it
+   finished. If a check fails, you go back to Build to fix it. When the work is finished,
+   **Verify** shows the evidence for every requirement and closes the spec as **Done ✓**.
+5. **Save**: commit the work with a message drafted from the spec, and optionally push.
 
 | Spec: approved requirements | Spec: tasks traced to requirements |
 |---|---|
 | ![Spec step, Requirements phase](docs/images/spec-requirements.png) | ![Spec step, Tasks phase](docs/images/spec-tasks.png) |
-| **Build: what the agent will do** | **Test: checks, then the tasks the agent says it finished** |
-| ![Build step](docs/images/build.png) | ![Test step](docs/images/test.png) |
+| **Build: the agent's changes, as a tutorial** | **Test: checks, then the tasks the agent says it finished** |
+| ![Build step reviewing changes](docs/images/build-review.png) | ![Test step](docs/images/test.png) |
 
-The **How Paarde works** card on the Project step explains this in one screen, and each step has a
-**Why this step?** note. The step you're on is always the first tab in the centre, and the toolbar's
-stepper and the **Flow** tool window (spec, phases and tasks as a tree) show where you are. Project
-files, spec files, changes, the agent and History open from the icon strips down each side;
-Terminal, Build, Run and Problems share the bottom panel; Settings and the full task editor open as
-tabs beside the step. Click the step tab to carry on where you left off.
+[Using Paarde](#using-paarde) walks through each step in detail.
 
 ### Specs on disk
 
@@ -67,12 +57,14 @@ files and one small status file:
 | `requirements.md` | Numbered requirements (`R1`, `R1.1`, `NFR-1`, `AC-1`, …) |
 | `design.md` | How it will be built |
 | `tasks.md` | A checklist; each task ends with the requirements it covers, e.g. `_(R1.2, R3)_` |
-| `spec.json` | Which phases are approved, with a content hash of each approved file |
+| `spec.json` | Which phases are approved, with a content hash of each approved file, and the verification state |
+| `trace.json` | Written by Paarde: the files each task's applies changed |
+| `verification.md` | Written when you close the spec: the evidence for each requirement |
 
 Any Markdown is accepted, and you can edit the files outside Paarde. If an approved file changes
 after approval, its hash no longer matches and Paarde shows the phase as **Changed** so you can
-review and approve it again. Before you approve tasks, Paarde lists requirements no task covers
-and references to requirements that don't exist. Commit `spec.json` with the rest of the spec.
+review and approve it again. Commit `spec.json`, `trace.json` and `verification.md` with the rest
+of the spec.
 
 Paarde's own features are specified this way; see [`specs/`](specs/) (for example
 [`specs/sdd-workflow/`](specs/sdd-workflow/)).
@@ -166,79 +158,180 @@ Settings live in `%AppData%/Paarde/ApplicationData` (the platform's application-
 Linux and macOS). Settings in the old `%AppData%/Paarde.Avalonia/ApplicationData` folder are moved
 there on first start.
 
-## Usage
+## Using Paarde
 
-On the Explorer, Diffs and History pages and in the review panel, drag the divider between a
-browse-list pane (file tree, file list, or run list) and the pane next to it to resize it; dragging it all the way
-to one side collapses that pane. Each page remembers its own pane widths between visits.
+The screenshots below use a small demo project, `todo-cli`, with one spec, `csv-export`.
 
-### The flow
+### 1. Open a project
 
-See [How it works](#how-it-works) for the five steps. A few details:
+The first time you start Paarde it opens on the **Project** step. The **Ready to go** card checks
+that the Claude Code CLI is installed and logged in. If it can't find the CLI, the card offers
+**Choose executable…** and **How to install**. The **How Paarde works** card explains the five
+steps and lists the keyboard shortcuts. Dismiss it once you know them; **Help: How Paarde works**
+in the command palette shows it again.
 
-- **Startup** — Paarde reopens your last project on the Spec step. With no project, it opens on
-  the Project step.
-- **Build** — the prompt is prefilled from the spec's open tasks; **Edit request** lets you change
-  it before sending. While the agent works, **What the agent is doing** lists what it's reading
-  and searching; **Stop** cancels the run. Build and Run are on the toolbar on every step, with
-  their output in the bottom panel.
-- **Agent panel** — the **Agent** tool window on the right strip, it lets you send a one-off prompt to Claude
-  Code outside the flow. Its **Prompt** tab has the older options: context files (attach files, or type
-  `@` and part of a name), **Suggest relevant files**, preset, tutorial detail, timeout and
-  **Continue previous conversation**.
+- **Open an existing project**: pick a folder that already has code in it, or choose one from
+  **Recent projects**.
+- **Start a new project**: give it a name and a parent folder. **Track changes with git** and
+  **Add a specs folder** are both on by default.
 
-### Reviewing changes
+After that, Paarde reopens your last project on the **Spec** step. To switch projects, use the
+project name at the left of the toolbar.
 
-The Build step shows the agent's response as a tutorial. This is where you decide what to keep:
+### 2. Choose what to build
 
-- An **Overview** section at the top shows Claude's plain-language summary of the whole response,
-  when one was given.
-- Explanations and overview text render basic Markdown — bold/italic emphasis, `code` spans, and
-  bullet/numbered lists — instead of flat text.
-- Pick a file from the list to open it as a **tab** with its explanation and an **editable** code
-  box — you can tweak Claude's proposed content before anything is applied. Picking more files
-  opens more tabs, so you can switch between several without losing your place; a `*` on a tab
-  marks unsaved edits, and **Close Tab** closes the active one.
-- Where the response breaks a file's change into discrete steps, each shows its own numbered title
-  ("Step N:"), explanation, a checkbox to include/exclude it, and **Apply this change** / **Explain
-  further** / **View in Diff** buttons. A progress bar plus Previous/Next buttons above the steps
-  list let you step through them in order; **View in Diff** jumps straight to that step's hunk on
-  the Diffs page.
-- Use **Select all / Select none / Invert selection** per file, or check/uncheck a file in the list
-  to include or exclude it entirely.
-- **Undo** / **Redo** revert your in-editor edits; **Revert to proposed** discards your edits back to
-  Claude's output; **Revert to original** discards both, back to what's on disk right now.
-- **Apply Selected** writes every selected change, across every selected file, to disk (with a
-  confirmation prompt, and a warning if it would touch files with uncommitted git changes).
-- **Undo Last Apply** restores files to their content from right before the most recent apply.
-- **Revert All Applied** restores every file this session has touched back to its content from
-  before the session started.
-- **Refine selected file** sends a scoped follow-up instruction that only asks Claude to change the
-  currently selected file, continuing the same conversation.
-- **Export as Markdown** / **Export as HTML** save the overview and every file's steps as a
-  self-contained document you can share or archive outside the app.
+The Spec step lists the project's specs. Pick one from **Spec** to carry on with it, or click
+**+ New spec**. Describe the feature in a few sentences, the way you'd explain it to a colleague,
+then choose **How much planning?**:
+
+![Describing a new spec and choosing how much planning it needs](docs/images/spec-describe.png)
+
+| Option | What happens | Good for |
+|---|---|---|
+| **Full spec** | The agent drafts the requirements. You approve them, then the design, then the tasks. | New features |
+| **Task list** | The agent drafts just the task list for you to approve. | Small, clear changes |
+| **Just do it** | The agent plans, builds, tests and commits on its own, with no review step. | Tiny fixes |
+
+Paarde marks one option **Suggested** based on your description. Click **or write the
+requirements yourself** to start from a template with headings and hints instead of an agent
+draft.
+
+#### Writing and approving the phases
+
+A full spec has three phases, shown as tabs above the document: **Requirements** (what and why),
+**Design** (how) and **Tasks** (the steps). Each phase goes through the same loop:
+
+1. **Draft**: the agent writes the phase from the ones already approved, or you click **Write it
+   myself**.
+2. **Review**: read the document. **Edit** changes the Markdown yourself. **Ask for changes**
+   tells the agent what to change; it shows you its changes (lines marked `+` and `-`) and nothing
+   is saved until you click **Accept the changes**.
+3. **Approve**: the main button approves the phase and moves to the next one. The **⋯** menu has
+   **Unapprove**, which puts the phase back to draft without changing the document.
+
+Each task names the requirements it covers, shown as chips such as `R1.2`. **Open in task
+editor** (in the **⋯** menu) opens a checklist editor for adding, reordering, indenting and ticking
+off tasks.
+
+#### Checking a phase
+
+Each phase has a **Check** panel under the document. It checks again as you type, and a red chip
+next to the phase's status counts the errors. It looks for:
+
+- **Requirements:** IDs used twice, requirements with no text, vague words such as "fast",
+  "easy" or "as needed", placeholders such as `TBD`, and a missing **Acceptance criteria** section.
+- **Design:** placeholders.
+- **Tasks:** requirements no task covers, references to requirements that don't exist, task IDs
+  used twice, and tasks that name no requirement.
+
+![The Check panel while editing requirements: an ID used twice and a vague word](docs/images/spec-check.png)
+
+Click a finding to jump to its line. You can still approve a phase with errors, but Paarde asks
+first. To keep a warning you've decided to live with, put `<!-- paarde-ignore: R1.3.3 -->` (the
+rule's ID, shown in the finding's tooltip) on the same line or the line above. The panel shows how
+many findings are ignored.
+
+#### When requirements change
+
+When you approve requirements again after changing them, Paarde compares them with the version you
+approved last. If a changed or removed requirement is covered by tasks already ticked off, the
+**Impact** dialog lists each change, old text → new, with those tasks. Tick the tasks to reopen and
+click **Reopen N tasks and approve**: they're unticked in `tasks.md` with a dated note saying why,
+so Build picks them up again. Added requirements show up too, with no tasks yet.
+
+#### Tracing requirements to code
+
+The **Trace** tab, next to the phase tabs, has one row per requirement, with:
+
+- **Tasks:** how many of the tasks that cover it are done.
+- **Files:** the files changed by those tasks' applies. Paarde records each apply in `trace.json`,
+  and takes it out again if you undo it.
+- **Tests:** lines in test projects that name the requirement, including test names
+  (`R1_3_QuotesCommas` counts for R1.3).
+
+![The Trace tab: R1.3 expanded to show its tasks, the files they changed and its tests](docs/images/spec-trace.png)
+
+Expand a row to see the tasks, files and every line that mentions the requirement, and click one
+to open it. The filters above the list find requirements with no tasks, with no tests, or changed
+since they were last approved. **Rescan** looks through the project again.
+
+When the tasks are approved, the main button reads **Build the next task →**.
+
+#### Just do it
+
+**Just do it** skips the review steps. You type what you want changed, and the agent plans a short
+task list, builds each task, runs your build and test checks, and fixes failures up to three times.
+Then it commits, and pushes if **Push when the checks pass** is ticked. If the checks still fail
+after three fixes, nothing is committed. If the change turns out to be bigger, Paarde turns it into
+a spec for you to review first.
+
+### 3. Build
+
+Build only runs tasks from an approved task list, one task at a time. The card shows the task, the
+requirements it covers and how many tasks are left. **Edit request** lets you change what's sent to
+the agent; it gets the task, with the requirements and design as context.
+
+![Build step, ready to run the next task](docs/images/build.png)
+
+Click **Run agent**. While the agent works, **What the agent is doing** says what it's reading and
+editing, and **Stop** cancels the run. The status bar shows when Claude is thinking.
+
+When the agent finishes, its changes come back as a tutorial for you to review. Nothing has been
+written to disk yet.
+
+#### Reviewing changes
+
+![Reviewing the agent's changes on the Build step](docs/images/build-review.png)
+
+- The **Overview** at the top is the agent's plain-language summary of the whole change.
+- The file list shows every file the agent wants to change. Untick a file to leave it out. Pick a
+  file to see its steps; it also opens as a tab with an **editable** code box, so you can change
+  the agent's code before it's applied.
+- Each step has a title, an explanation and a checkbox to include or exclude just that change.
+  **Apply this change** applies only that step. **Explain further** asks the agent for more
+  detail, and **Ask a question about this step…** asks anything else. **View in Diff** opens the
+  file's diff at that step. **Previous** and **Next** move through the steps in order.
+- **Select all**, **Select none** and **Invert selection** work on the selected file's steps.
+- **Revert to proposed** drops your edits and goes back to the agent's code. **Revert to
+  original** goes back to what's on disk now.
+- **Refine selected file** sends a follow-up instruction about just that file, in the same
+  conversation.
+- **Export as Markdown** and **Export as HTML** save the overview and every step as a document you
+  can share.
+- **Stage applied files in git** (on by default) stages what you apply, ready for the Save step.
+
+When you're happy, click **Apply N changes**. Paarde asks you to confirm, and warns you if a file
+already has uncommitted changes in git. Afterwards, **Undo these changes** puts the files back as
+they were and unticks the task. Then you choose whether to build the next task or test first.
+
+**View in Diff** opens a colour-coded diff of the file against what's on disk now; a new file shows
+as all additions. **Side-by-side** switches between the inline view and two columns, **Previous
+change** and **Next change** jump between changes, and **Copy file contents** copies the proposed
+file to the clipboard.
 
 #### Enforced code review
 
-**Settings ▸ Code review** can require that you read the agent's changes before applying them:
+**Settings ▸ Code review** can require you to read the agent's changes before you apply them:
 
 - **Off** (the default): the Build step works as described above.
 - **Required**: a **Code review** list sits beside the changes. Select each file, read it, and
-  tick **I've reviewed this file**; Apply stays disabled until every file is ticked. Editing a
-  file, or changing which of its hunks are selected, clears its tick.
-- **Super strict**: each file also needs a correct answer to a multiple-choice question before
-  it can be ticked. A wrong answer draws a different question, and **Show lines** jumps to the
-  part of the file the question is about.
+  tick **I've reviewed this file**. **Apply** stays disabled until every file is ticked. Editing a
+  file, or changing which of its steps are selected, clears its tick.
+- **Super strict**: you also have to answer a multiple-choice question about each file before you
+  can tick it. A wrong answer gets you a different question, and **Show lines** jumps to the part
+  of the file the question is about.
 
-On a large change (by default 20 files or 1000 changed lines; both are set in Settings), the
-questions are asked about the spec's documents instead of every file. Required still needs a
-tick on each file. While review is enforced, approving a Requirements, Design or Tasks phase
-always needs a correct answer about that document.
+![Code review required: one file reviewed, one to go](docs/images/code-review.png)
+
+On a large change (by default 20 files or 1000 changed lines; you can change both in Settings),
+the questions are about the spec's documents instead of every file. Required review still needs a
+tick on each file. While review is enforced, approving a Requirements, Design or Tasks phase always
+needs a correct answer about that document.
 
 The agent writes the questions. If it can't, Paarde makes simpler ones from the diff and says so.
-If neither works, the step stays blocked until **Try again** succeeds. Answers are graded
-locally ([ADR 7](docs/adr/0007-review-questions-multiple-choice.md)). History shows how each
-applied run was reviewed. With **Add a Paarde-Review line to commit messages** on, the Save step's commit
+If neither works, the step stays blocked until **Try again** succeeds. Answers are checked locally
+([ADR 7](docs/adr/0007-review-questions-multiple-choice.md)). History shows how each applied run
+was reviewed. With **Add a Paarde-Review line to commit messages** on, the Save step's commit
 message ends with a `Paarde-Review:` line.
 
 A project can set a minimum for everyone who opens it by committing `.paarde/review-policy.json`
@@ -254,99 +347,191 @@ A project can set a minimum for everyone who opens it by committing `.paarde/rev
 }
 ```
 
-The policy can only make review stricter: `minimumMode` is `off`, `required` or `superStrict`,
-and the settings it locks show why. If the file can't be read or has an unknown mode, Paarde
-enforces Required until it's fixed and says why on the Spec and Build steps.
+The policy can only make review stricter: `minimumMode` is `off`, `required` or `superStrict`, and
+the settings it locks say why. If the file can't be read or has an unknown mode, Paarde enforces
+Required until it's fixed and says why on the Spec and Build steps.
 
-#### Diffs
+### 4. Test
 
-**View in Diff** on a tutorial step opens the Diffs page. Pick a file from the list on the left to see a color-coded line-by-line diff against what's
-currently on disk (or, for a brand-new file, the whole thing shown as additions). **Side-by-side**
-toggles between that inline view and an old/new two-column layout. **Copy file contents** copies
-the proposed content to your clipboard. If you arrived here by jumping from a tutorial step (see
-above), a **Back to Tutorial** button returns you to that exact step.
+The first time, Test asks for your project's **Build** and **Test** commands (for example
+`dotnet build` and `dotnet test`); you can change them later in Settings. Paarde runs them and
+shows each check as passed or failed, with the full output a click away.
 
-### Tool windows and pages
+- **The agent says it finished** lists the tasks the agent claims it completed. Untick any that
+  aren't really done, then click **Mark N tasks done** to tick them in `tasks.md`, or
+  **Don't mark them**.
+- If a check fails, **What went wrong** shows the errors, and the main button takes you back to
+  Build with the failures in the request, for another round.
+- **Other options ▾** has the less common choices, such as reworking the spec.
 
-These open from the icon strips, the toolbar, or **Search** (the command palette, Ctrl+Shift+P).
-**Help: How Paarde works** in the palette shows the explainer card again.
+#### Verify and close the spec
 
-#### Explorer
+The **Verify the spec** card, below the checks, lists every requirement and acceptance criterion
+with the evidence that it's met:
 
-Browse the full file tree of your current working directory — not just the files touched by a
-proposal. The tree is gitignore-aware (it matches your project's root `.gitignore` the same way
-apply-time safety checks do) and always excludes `.git`. Files touched by the current proposal are
-marked with a small accent dot next to their name. Select any file, proposed or not, to see its
-content in a read-only, syntax-highlighted preview on the right.
+| Chip | Means |
+|---|---|
+| **Tested** | A test names it, and the last check run passed |
+| **Agent checked** | You clicked **Ask the agent to verify**, and the agent read the code and judged it met, with the lines it relied on |
+| **Signed off** | You checked it yourself (**⋯** → write a note → **Sign off**) |
+| **Not met** | The agent or you found it isn't done yet |
+| **No evidence** | Nothing yet |
 
-If `csharp-ls` is installed (see Prerequisites), the preview also gets live code intelligence for
-C#/.NET projects:
+![The Verify card: requirements tested, checked by the agent, signed off and not yet met](docs/images/verify.png)
 
-- **Diagnostics** — compiler errors and warnings are underlined as you browse; hover one to see the
-  message.
-- **Go to Definition** — press **F12** with the caret on a symbol to jump to where it's defined,
-  even in another file.
-- **Find References** — press **Shift+F12** to list every place the symbol under the caret is used,
-  in a small popup; click one to jump there.
+The agent only judges the items no test covers, and its run is kept apart from the Build
+conversation. **⋯** on any row lets you sign it off, mark it not met, or clear your verdict.
 
-#### Terminal
+**Close spec** is enabled once every item has evidence. It writes `verification.md` with the
+evidence for each item and marks the spec **Done ✓** in the spec list. If some items can't be met
+now, **Close with exceptions…** closes the spec anyway, with a note for each open item that goes in
+the record. If you later change a closed spec's requirements, it shows as **Reopened** until you
+verify and close it again.
 
-Run an arbitrary shell command against your project without leaving the app, in a real
-PTY-backed terminal — the same terminal emulation (`Porta.Pty` + `XTerm.NET`) Epic 20's "Run"
-toolbar uses, in its own independent slot.
+### 5. Save
 
-- **What it is** — a full terminal emulator, not just an output pane. Your command runs through a
-  real shell (`/bin/sh -c` on Linux/macOS, `cmd.exe /c` on Windows) inside a pseudo-terminal, in
-  the open project's folder, so `&&`-chains, pipes, PATH resolution,
-  interactive prompts, and ANSI/color output all work the way they would in an actual terminal
-  window.
-- **How to use it** — type a command (e.g. `dotnet test`, `git log`, `vim`, `npm init`) and click
-  **Run**. Output renders live as real VT100/ANSI terminal output (color, progress bars, cursor
-  movement all render correctly), and you can click into the output pane and type to send
-  keyboard input straight to the running process — so interactive programs (pagers, editors,
-  password prompts, REPLs) work normally. **Cancel** stops the in-flight process. **Clear** wipes
-  the screen without affecting anything running.
-- **Independent from Run** — Terminal has its own PTY process, separate from the Run toolbar's, so
-  running a command here doesn't stop or interfere with whatever Run has going, and vice versa.
-- **Limits** — each **Run** starts a brand-new PTY process, so a `cd` or an exported environment
-  variable from one command is gone by the next; there's no persistent shell session carried
-  across runs the way a long-lived terminal window has.
+Save shows what changed and a commit message drafted from the spec. Edit the message if you like.
 
-#### History
+![Save step with a drafted commit message](docs/images/save.png)
 
-Every run is persisted automatically. Select a past session from the list to see its files; use
-**Fork** to reload that run's prompt and working directory into the Agent panel for editing, or
-**Re-run** to send it again immediately.
+- **Show details** lists the changed files. Tick the ones to commit, or use **Stage all** and
+  **Unstage all**; **Save only the ticked files** commits just those.
+- **New branch** and **Create & switch** move the work onto a branch first.
+- **Push…** pushes the commit.
+- **Next spec →** starts the next spec; **Finish this spec for now** stops here.
 
-#### Settings
+If the folder isn't a git repository yet, Save offers to initialize one. Nothing is committed until
+you say so.
 
-- **Theme** — Light, Dark, or Default (follow the OS).
-- **Claude Code CLI** — override the executable path and arguments if `claude` isn't on your `PATH`
-  or you need custom flags.
-- **Enable read-only agent tools** — lets Claude read files, search (grep), and list files (glob) in
-  your project itself while it's generating a response, instead of only seeing whatever context you
-  attached or Paarde inlined. It still can't write files or run commands — those stay off. Off by
-  default, since this changes what the model can *do* mid-run, not just how it's invoked; check this
-  box on the Settings page to turn it on. It applies to whichever LLM runner (Claude Code CLI or
-  Anthropic API) is currently selected above it. Using it with the Claude Code CLI runner requires a
-  CLI build that supports `--allowedTools`/`--permission-mode` — run `claude --version`, and if
-  turning this on causes an error, upgrade with `npm install -g @anthropic-ai/claude-code`.
-- **Prompt template** — view or override the instruction preamble sent ahead of every prompt;
-  **Reset to default** restores the built-in template.
-- **Code intelligence** — override the language server's executable path and arguments if
-  `csharp-ls` isn't on your `PATH`, or swap in a different LSP-speaking server entirely.
-- **Headroom integration** — optional integration with [Headroom](https://github.com/chopratejas/headroom),
-  a token-savings proxy for Claude. **Check Headroom status now** opens an inline setup panel that
-  walks through each step and offers the action for whatever's missing: [`uv`](https://github.com/astral-sh/uv)
-  (needed to install Headroom), the `headroom` CLI (**Install with uv** runs
-  `uv tool install "headroom-ai[all]"`), the local proxy on `127.0.0.1:8787` (**Start proxy**), and
-  wiring the current project (**Wire project** runs `headroom init claude`).
-  - **Route all prompts through Headroom** (off by default) sends every prompt, from either runner,
-    through the local proxy. If the proxy isn't running, Paarde starts `headroom proxy` and waits for
-    it. If it still can't be reached, the prompt fails with an error instead of quietly going
-    straight to Anthropic. A proxy Paarde starts keeps running after Paarde exits.
-  - **Automatically check Headroom on startup** (off by default) runs the older prompt-based check
-    at launch. Declining one of its prompts snoozes that prompt for 24 hours.
+## Around the flow
+
+The flow is the main way to work, but the window around it works like an IDE.
+
+![The Project tool window beside the Spec step](docs/images/project-files.png)
+
+- **Toolbar**: the project and branch on the left, the step stepper in the middle, and on the
+  right **Save tokens**, **Search**, **Settings**, and the Build, Run and Stop buttons with their
+  run configuration.
+- **Left strip, top**: **Flow** (the spec, its phases and tasks, and the five steps as a tree),
+  **Project** (the file tree), **Spec files**, and **Changes** (git status).
+- **Left strip, bottom**: **Terminal**, **Build**, **Run** and **Problems**, which share the
+  bottom panel.
+- **Right strip**: **Agent** and **History**.
+- **Centre**: the step you're on is always the first tab. Files, History and Settings open as tabs
+  beside it. Click the step tab to carry on where you left off. A tab can be pinned or split to the
+  right.
+- **Status bar**: where you are, the branch and its changes, the language server, and a spinner
+  while Claude is thinking.
+
+### Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| Ctrl+Enter | Runs the main button when it drafts, runs the agent, runs checks or moves on. Applying, approving and saving still need a click. |
+| Alt+1 … Alt+5 | Go to Project, Spec, Build, Test or Save |
+| Ctrl+Alt+← / → | Previous or next step |
+| Ctrl+Shift+P | Command palette (also **Search** on the toolbar) |
+| Ctrl+P | Open a file by name |
+| Alt+0, Alt+6, Alt+7, Alt+8, Alt+9 | Flow, Project, Spec files, Changes, Problems |
+| Alt+F12 | Terminal |
+
+![The command palette, filtered to "go to"](docs/images/command-palette.png)
+
+### Project files and code intelligence
+
+The **Project** tool window shows the whole project folder as a tree. It follows your
+`.gitignore` and always hides `.git`. Files the agent proposes to change are marked with a dot.
+Pick a file to open it as a tab, with syntax highlighting.
+
+If `csharp-ls` is installed (see [Prerequisites](#prerequisites)), C# files also get:
+
+- **Diagnostics**: compiler errors and warnings are underlined; hover one to see the message.
+- **Go to Definition**: **F12** jumps to where the symbol under the caret is defined, even in
+  another file.
+- **Find References**: **Shift+F12** lists every place the symbol is used; click one to jump there.
+
+### Agent
+
+The **Agent** tool window sends a one-off prompt to Claude Code outside the flow. Its **Prompt**
+tab has the extra options: context files (attach them, or type `@` and part of a name),
+**Suggest relevant files**, preset, tutorial detail, timeout and **Continue previous
+conversation**. The answer comes back as a tutorial to review, the same as on the Build step.
+
+### Terminal, Build, Run and Problems
+
+The bottom panel holds four tools:
+
+- **Terminal** runs any command in the project folder in a real terminal, so colours, progress bars
+  and interactive programs such as editors and password prompts work. Click into the output to type
+  into the running program. **Cancel** stops it and **Clear** wipes the screen. Each **Run** starts
+  a new shell, so a `cd` or an exported variable doesn't carry over to the next command. Terminal is
+  separate from Run, so one never stops the other.
+- **Build** and **Run** show the output of the toolbar's Build and Run buttons.
+- **Problems** lists build errors and warnings.
+
+### History
+
+Every agent run is saved. **History** opens as a tab: pick a past run to see its files and how they
+were reviewed. **Fork** loads that run's prompt into the Agent panel for editing, and **Re-run**
+sends it again.
+
+### Save tokens
+
+The **Save tokens** checkbox on the toolbar cuts the tokens Claude uses. Its menu chooses which
+optimizations to use:
+
+- **Headroom**: routes prompts through a local [Headroom](https://github.com/chopratejas/headroom)
+  proxy, installing it with [`uv`](https://github.com/astral-sh/uv) if needed.
+- **RTK**: installs [RTK](https://github.com/rtk-ai/rtk) and sets it up for Claude Code, to shorten
+  command output.
+- **Skip build output**: stops Claude from reading folders such as `node_modules`, `bin`/`obj`,
+  `.venv` and `__pycache__`, through the project's `.claude/settings.local.json`.
+
+Unticking the box undoes only what Paarde set up.
+
+### Settings
+
+Settings opens as a tab. The common sections come first; the rest are under **Advanced**. Type in
+**Search settings** to find one.
+
+![Settings: theme, agent, build and test commands, code review](docs/images/settings.png)
+
+- **Theme**: Light, Dark, or Default (follow the OS).
+- **Agent**: use the **Claude Code CLI** (the default) or the **Anthropic API** directly. Set the
+  CLI's path if `claude` isn't on your `PATH`.
+  - **Enable read-only agent tools** lets the agent read, search and list files in your project
+    while it works, instead of only seeing what Paarde sends it. It still can't write files or run
+    commands. It's off by default. With the CLI it needs a version that supports
+    `--allowedTools`; if turning it on causes an error, upgrade with
+    `npm install -g @anthropic-ai/claude-code`.
+- **Build & test**: the commands the Test step and the post-apply checks run.
+- **Code review**: Off, Required or Super strict (see
+  [Enforced code review](#enforced-code-review)), the large-change limits, and the commit-message
+  line.
+- **Advanced**:
+  - **Arguments**: extra arguments for the CLI.
+  - **Anthropic API**: the API key and model, for the direct API runner.
+  - **Headroom**: **Check Headroom status now** opens a setup panel that installs `uv` and
+    Headroom, starts the proxy on `127.0.0.1:8787`, and wires up the project. **Route all prompts
+    through Headroom** sends every prompt through the proxy, starting it if needed; if it still
+    can't be reached, the prompt fails rather than going straight to Anthropic. A proxy Paarde
+    starts keeps running after Paarde exits.
+  - **Code intelligence**: the language server's path and arguments, if `csharp-ls` isn't on your
+    `PATH` or you want a different LSP server.
+  - **Run configurations**: what the toolbar's Run button starts.
+  - **Prompt template**: view or change the instructions sent ahead of every prompt; **Reset to
+    default** restores them.
+  - **Backdrop**: the window's background effect.
+
+![Paarde in the dark theme](docs/images/dark.png)
+
+### Retaking the screenshots
+
+The images in `docs/images` come from a headless render test with a demo project:
+
+```bash
+PAARDE_README_SHOTS=<folder> dotnet test Paarde.Avalonia.RenderTests --filter "FullyQualifiedName~ReadmeScreenshots"
+```
 
 ## Project status
 

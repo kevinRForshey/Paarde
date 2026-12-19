@@ -20,6 +20,8 @@ public class FakePromptResultStore : IPromptResultStore
 
     public IReadOnlyList<string> CompletedTasks { get; private set; } = [];
 
+    public BuildTarget? Target { get; private set; }
+
     public int SetResultCallCount { get; private set; }
 
     // Lets a test observe intermediate SetResult calls made while a prompt is still streaming,
@@ -27,9 +29,10 @@ public class FakePromptResultStore : IPromptResultStore
     public Action? OnSetResult { get; set; }
 
     public void SetResult(string tutorial, IReadOnlyList<ProposedFileChangeViewModel> files, string workingDirectoryPath, string? sessionId = null,
-        IReadOnlyList<string>? completedTasks = null)
+        IReadOnlyList<string>? completedTasks = null, BuildTarget? target = null)
     {
         CompletedTasks = completedTasks ?? [];
+        Target = target;
         SetResultCallCount++;
         Tutorial = tutorial;
         WorkingDirectoryPath = workingDirectoryPath;

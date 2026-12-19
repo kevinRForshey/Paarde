@@ -87,6 +87,19 @@ public class FakeFlowSpecSource : IFlowSpecSource
 
     private readonly List<BuildTask> _doneTasks = new();
 
+    public Dictionary<string, string> ReopenNotes { get; } = new();
+
+    public async Task<int> ReopenTasksAsync(IReadOnlyDictionary<string, string> notesById)
+    {
+        var reopened = await MarkTasksOpenAsync(notesById.Keys.ToList());
+        foreach (var (id, note) in notesById.Where(n => MarkedOpen.Contains(n.Key)))
+        {
+            ReopenNotes[id] = note;
+        }
+
+        return reopened;
+    }
+
     public Task<int> MarkTasksOpenAsync(IReadOnlyList<string> ids)
     {
         var reopened = ids.Where(id => MarkedDone.Remove(id)).ToList();
@@ -123,6 +136,12 @@ public class FakeGitService : IGitService
     public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
 
     public Task<GitRepositoryState> GetStateAsync(string workingDirectory, CancellationToken cancellationToken = default) => Task.FromResult(State);
+
+    // Null: not a repository, so callers walk the folder.
+    public IReadOnlyList<string>? ListedFiles { get; set; }
+
+    public Task<IReadOnlyList<string>?> ListFilesAsync(string workingDirectory, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ListedFiles);
 
     public Task<string?> GetHeadContentAsync(string workingDirectory, string relativePath, CancellationToken cancellationToken = default) =>
         Task.FromResult<string?>(null);

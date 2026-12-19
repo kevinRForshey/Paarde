@@ -74,6 +74,28 @@ public static class FlowGuidance
             return null;
         }
 
+        // specs/spec-closed-loop R4.7, R4.9: a closed spec shows its verdict; a reopened one says so.
+        if (workspace.Gate.IsClosed)
+        {
+            return ClosureLabel(workspace.Gate.Closure);
+        }
+
+        var progress = SpecProgressText(workspace);
+        return workspace.Gate.Closure == SpecClosure.Reopened ? $"Reopened · {progress}" : progress;
+    }
+
+    // "Done ✓", "Done with exceptions" or "Reopened"; null for a spec that was never closed.
+    public static string? ClosureLabel(SpecClosure closure) => closure switch
+    {
+        SpecClosure.Done => VerificationMarkdown.VerdictText(SpecVerdict.Done),
+        SpecClosure.DoneWithExceptions => VerificationMarkdown.VerdictText(SpecVerdict.DoneWithExceptions),
+        SpecClosure.Reopened => "Reopened",
+        _ => null,
+    };
+
+    private static string SpecProgressText(SpecWorkspaceViewModel workspace)
+    {
+
         var phase = workspace.SelectedPhase;
         if (phase.IsTasks || workspace.Kind == SpecKind.SingleDocument)
         {

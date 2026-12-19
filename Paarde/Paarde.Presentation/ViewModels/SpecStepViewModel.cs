@@ -34,6 +34,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
     private readonly ILocalSettingsService _settings;
     private readonly SpecDraftRunner _drafter;
     private readonly SpecApprovalChecks? _approvalChecks;
+    private readonly IChangeImpactDialog? _impactDialog;
     private bool _syncingSelection;
     private bool _justDrafted;
 
@@ -112,8 +113,12 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         ISpecStepNavigator? navigator = null,
         IAgentGate? agentGate = null,
         AgentCostLedger? ledger = null,
-        Microsoft.Extensions.Options.IOptions<LocalSettingsOptions>? options = null)
+        Microsoft.Extensions.Options.IOptions<LocalSettingsOptions>? options = null,
+        IChangeImpactDialog? impactDialog = null,
+        TraceViewModel? trace = null)
     {
+        _impactDialog = impactDialog;
+        Trace = trace;
         _opensLastSpec = options is null || options.Value.ReopenLastProject;
         QuickRun = quickRun;
         WatchCost(ledger);
@@ -163,6 +168,9 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
 
     // R8.6: the project's review policy couldn't be read, so Required is enforced.
     public string? ReviewPolicyProblem => _approvalChecks?.PolicyProblem;
+
+    // specs/spec-closed-loop R2.7: the Trace tab, attached to each spec opened here.
+    public TraceViewModel? Trace { get; }
 
     // The agent's live output while it drafts a spec.
     public PromptViewModel Prompt => _prompt;
@@ -286,9 +294,18 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             ApprovalChecks = _approvalChecks,
             ProjectFolder = string.IsNullOrWhiteSpace(project) ? null : project,
             OpenTaskEditor = EditSpecCommand,
+            ImpactDialog = _impactDialog,
+            // specs/spec-closed-loop R3.4: reopening goes through the open task list, so the
+            // checklist editor and the Build step see it at once.
+            ReopenTasks = async notes =>
+            {
+                await SyncTasksDocumentAsync();
+                return await _spec.ReopenTasksAsync(notes);
+            },
         };
         workspace.Changed += OnWorkspaceChanged;
         Workspace = workspace;
+        Trace?.Attach(workspace, workspace.ProjectFolder);
         SyncSelection();
         await SyncTasksDocumentAsync();
         if (remember)
@@ -304,6 +321,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         if (Workspace is { } old)
         {
             old.Changed -= OnWorkspaceChanged;
+            Trace?.Attach(null, null);
             old.Dispose();
             Workspace = null;
         }
@@ -695,7 +713,9 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         {
             Set($"Approve {title} again ✓", phase.ApproveCommand, false);
             FlowInstruction = $"Check the {title} for {name} still fits.";
-            FlowHelp = "An earlier phase changed after you approved this one.";
+            FlowHelp = phase.RequirementChangeText is { } changed
+                ? char.ToUpperInvariant(changed[0]) + changed[1..] + "."
+                : "An earlier phase changed after you approved this one.";
             return;
         }
 
@@ -737,7 +757,9 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
             {
                 FlowInstruction = $"Ready to build {name}.";
                 var tasks = ws[SpecPhase.Tasks];
-                FlowHelp = tasks.NeedsReview
+                FlowHelp = tasks.NeedsReview && tasks.RequirementChangeText is { } changed
+                    ? char.ToUpperInvariant(changed[0]) + changed[1..] + ". Check the marked tasks still fit, or build anyway."
+                    : tasks.NeedsReview
                     ? "An earlier phase changed after you approved the tasks. Check they still fit, or build anyway."
                     : tasks.Status == PhaseStatus.Changed
                         ? "The tasks changed since you approved them. Approve them again, or build anyway."
