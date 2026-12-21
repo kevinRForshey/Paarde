@@ -19,6 +19,10 @@ public interface ITraceStore
     // writes no trace.json, but takes its place on the stack so Undo pops it and not the apply before.
     void RecordUntracedApply();
 
+    // specs/code-mode T19 (R9.6.3): a hand edit's files, as entries for one task with an ApplyId of
+    // "manual-<12 hex>". Not pushed onto the Undo stack, which is for agent applies.
+    void RecordManual(string specFolder, string taskId, IReadOnlyList<ChangedFile> files);
+
     // The latest recorded apply was undone.
     void RemoveLastApply();
 

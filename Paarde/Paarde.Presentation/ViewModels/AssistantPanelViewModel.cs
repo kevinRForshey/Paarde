@@ -6,6 +6,10 @@ using Paarde.Presentation.ViewModels.Prompt;
 using Paarde.Core.Contracts.Services;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using Paarde.Core.Models;
+using Paarde.Presentation.Strings;
 
 namespace Paarde.Presentation.ViewModels;
 
@@ -22,6 +26,9 @@ public partial class AssistantPanelViewModel : ObservableObject
     private readonly TutorialViewModel _review;
     private readonly IPromptResultStore _results;
     private readonly AgentSessions? _sessions;
+    private readonly IWorkModeService? _workMode;
+    private readonly ISpecStepNavigator? _navigator;
+    private readonly IDialogService? _dialogs;
 
     [ObservableProperty]
     private int selectedTabIndex; // 0 = Compose, 1 = Review
@@ -33,12 +40,23 @@ public partial class AssistantPanelViewModel : ObservableObject
     // The Code session's file and selection chips (T12); null in Spec mode.
     public PromptContextChipsViewModel? Context => Compose.Context;
 
-    public AssistantPanelViewModel(PromptViewModel compose, TutorialViewModel review, IPromptResultStore promptResultStore, AgentSessions? sessions = null)
+    // specs/code-mode T18 (R8.1): Turn into a spec shows in Code mode only.
+    public bool ShowTurnIntoSpec => _sessions?.Active.Chat is not null && _navigator is not null;
+
+    public AssistantPanelViewModel(PromptViewModel compose, TutorialViewModel review, IPromptResultStore promptResultStore, AgentSessions? sessions = null,
+        IWorkModeService? workMode = null, ISpecStepNavigator? navigator = null, IDialogService? dialogs = null)
     {
         _compose = compose;
         _review = review;
         _results = promptResultStore;
         _sessions = sessions;
+        _workMode = workMode;
+        _navigator = navigator;
+        _dialogs = dialogs;
+        if (sessions?.Code.Chat is { } chat)
+        {
+            chat.Changed += (_, _) => TurnIntoSpecCommand.NotifyCanExecuteChanged();
+        }
 
         // A finished run (successful or not - IPromptResultStore.Tutorial is set either way)
         // should put the narrative in front of the user without them having to click anything.
@@ -60,12 +78,43 @@ public partial class AssistantPanelViewModel : ObservableObject
                     OnPropertyChanged(nameof(Compose));
                     OnPropertyChanged(nameof(Review));
                     OnPropertyChanged(nameof(Context));
+                    OnPropertyChanged(nameof(ShowTurnIntoSpec));
+                    TurnIntoSpecCommand.NotifyCanExecuteChanged();
                 }
             };
         }
     }
 
     public void ShowCompose() => SelectedTabIndex = 0;
+
+    private bool CanTurnIntoSpec() => ShowTurnIntoSpec && _sessions!.Code.Chat!.Prompts.Count > 0;
+
+    // specs/code-mode T18 (R8.2-R8.5): switch to Spec mode with the describe card filled from the
+    // chat. The Code session is left as it was, and nothing is drafted until the user starts it.
+    [RelayCommand(CanExecute = nameof(CanTurnIntoSpec))]
+    private async Task TurnIntoSpecAsync()
+    {
+        var chat = _sessions!.Code.Chat!;
+        var (name, description) = ChatSpecSeed.Build(chat.Prompts, chat.ChangedFiles);
+        _workMode?.Set(WorkMode.Spec);
+        var request = _navigator!;
+        if (request.StartNewSpec(name, description) || _dialogs is null)
+        {
+            return;
+        }
+
+        // R8.5: the card has text or a draft is running.
+        if (!await _dialogs.ConfirmAsync("TurnIntoSpec_ReplaceTitle".Resolve(), "TurnIntoSpec_ReplaceMessage".Resolve(),
+                "TurnIntoSpec_ReplaceButton".Resolve(), "TurnIntoSpec_KeepButton".Resolve()))
+        {
+            return;
+        }
+
+        if (!request.StartNewSpec(name, description, replace: true))
+        {
+            await _dialogs.InfoAsync("TurnIntoSpec_ReplaceTitle".Resolve(), "TurnIntoSpec_DraftingMessage".Resolve(), "TurnIntoSpec_Close".Resolve());
+        }
+    }
 
     public void ShowReview() => SelectedTabIndex = 1;
 

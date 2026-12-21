@@ -20,6 +20,8 @@ public sealed class UntracedTraceStore(ITraceStore inner) : ITraceStore
 
     public void RecordUntracedApply() => inner.RecordUntracedApply();
 
+    public void RecordManual(string specFolder, string taskId, IReadOnlyList<ChangedFile> files) => inner.RecordManual(specFolder, taskId, files);
+
     public void RemoveLastApply() => inner.RemoveLastApply();
 
     public void RemoveSessionApplies() => inner.RemoveSessionApplies();

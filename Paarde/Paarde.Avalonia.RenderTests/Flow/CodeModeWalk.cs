@@ -5,8 +5,11 @@ using Avalonia.VisualTree;
 using Paarde.Avalonia.Views;
 using Paarde.Avalonia.Views.Workbench;
 using Paarde.Core.Models;
+using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
+using Paarde.Presentation.Services;
+using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Avalonia.RenderTests.Flow;
@@ -93,5 +96,90 @@ public partial class FlowPagesRenderTests
 
         documents.CloseCommand.Execute(documents.VisibleDocuments.OfType<FileDocument>().First());
         documents.SelectStep();
+
+        await WalkBridgesAsync(window);
+    }
+
+    // T24 (AC-9, AC-10): the two bridges. A chat turned into a new spec card, and an open task
+    // edited by hand with the task bar above the editor.
+    private async Task WalkBridgesAsync(Window window)
+    {
+        var shell = session.Shell;
+        var mode = App.GetService<IWorkModeService>();
+        var sessions = App.GetService<AgentSessions>();
+        var panel = App.GetService<AssistantPanelViewModel>();
+        var spec = App.GetService<SpecStepViewModel>();
+        var documents = shell.ViewModel.Documents;
+
+        mode.Set(WorkMode.Code);
+        sessions.Code.Chat!.Prompts.Add("Add a --json flag to the list command");
+        await Checkpoint("Code mode, Turn into a spec", () => panel.TurnIntoSpecCommand.Execute(null), () =>
+        {
+            Expect(!mode.IsCode, "back in Spec mode");
+            Expect(spec.FeatureDescription.Contains("--json flag"), "the chat in the new spec's description");
+            Expect<SpecStepView>("the Spec step");
+            ExpectShellFits(window);
+        });
+        spec.CancelNewSpecCommand.Execute(null);
+        sessions.Code.Chat.Prompts.Clear();
+
+        var manual = App.GetService<ManualTaskService>();
+        var bar = App.GetService<ManualTaskBarViewModel>();
+        // R9.1 offers Edit code by hand only once Build may start, and the walk never approves the
+        // todo spec. This runs last, so approve every phase on disk here and reopen the spec.
+        await ApproveTodoSpecAsync(spec);
+        var task = manual.NextEditable();
+        Expect(task is not null, "an open task to edit by hand");
+        if (task is null)
+        {
+            return;
+        }
+
+        await Checkpoint("Code mode, editing a task by hand", () => bar.EditByHandCommand.Execute(task.Id), () =>
+        {
+            Expect(mode.IsCode, "Code mode");
+            Expect(shell.FindDescendant<ManualTaskBar>("TaskBar") is { IsEffectivelyVisible: true }, "the task bar");
+            Expect(bar.Title.StartsWith($"Working on {task.Id}", StringComparison.Ordinal), "the task on the bar");
+            Expect(shell.ViewModel.Toolbar.HasManualTask, "the toolbar's task badge");
+            ExpectShellFits(window);
+        });
+
+        await Checkpoint("Spec mode, task still going", () => bar.BackToSpecCommand.Execute(null), () =>
+        {
+            Expect(!mode.IsCode, "Spec mode");
+            Expect(shell.FindDescendant<ManualTaskBar>("TaskBar") is { IsEffectivelyVisible: false }, "no task bar in Spec mode");
+            Expect(shell.ViewModel.Toolbar.HasManualTask, "the badge still on");
+        });
+
+        await bar.StopCommand.ExecuteAsync(null);
+        foreach (var file in documents.VisibleDocuments.OfType<FileDocument>().ToList())
+        {
+            documents.CloseCommand.Execute(file);
+        }
+
+        documents.SelectStep();
+    }
+
+    private async Task ApproveTodoSpecAsync(SpecStepViewModel spec)
+    {
+        var folder = Path.Combine(session.ProjectFolder, "specs", "todo");
+        var status = new SpecStatus { Kind = SpecKind.Full };
+        var approvedAt = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+        foreach (var phase in new[] { SpecPhase.Requirements, SpecPhase.Design, SpecPhase.Tasks })
+        {
+            var content = File.ReadAllText(Path.Combine(folder, SpecFolder.FileNameFor(phase)));
+            approvedAt = approvedAt.AddMinutes(11);
+            status.SetApproval(phase, new PhaseApproval(approvedAt, SpecContentHash.ComputeFor(phase, content)));
+        }
+
+        SpecStatusFile.Write(folder, status);
+        var todo = spec.Specs.First(s => s.Name == "todo");
+        var source = App.GetService<IFlowSpecSource>();
+        spec.SelectedSpec = null;
+        spec.SelectedSpec = todo;
+        for (var i = 0; i < 100 && source.GetBuildContext() is not { Gate.CanBuild: true }; i++)
+        {
+            await Task.Delay(20);
+        }
     }
 }

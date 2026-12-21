@@ -13,6 +13,8 @@ using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels.Flow;
 using Paarde.Presentation.ViewModels.Review;
 
+using Paarde.Presentation.ViewModels.Workbench;
+
 namespace Paarde.Presentation.ViewModels;
 
 public enum BuildPhase
@@ -114,6 +116,9 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
     [ObservableProperty]
     private bool flowPrimaryPulse;
 
+    // specs/code-mode T21 (R9.1): the task list's Edit code by hand button binds here.
+    public ManualTaskBarViewModel? ManualTask { get; }
+
     public BuildStepViewModel(
         IFlowCoordinator coordinator,
         PromptViewModel prompt,
@@ -123,8 +128,10 @@ public sealed partial class BuildStepViewModel : ObservableObject, IFlowStepPage
         CodeReviewViewModel? codeReview = null,
         IFlowUndoService? undo = null,
         ISpecStepNavigator? specNavigator = null,
-        IAgentGate? agentGate = null)
+        IAgentGate? agentGate = null,
+        ManualTaskBarViewModel? manualTask = null)
     {
+        ManualTask = manualTask;
         _undo = undo;
         _agentGate = agentGate;
         if (agentGate is not null)

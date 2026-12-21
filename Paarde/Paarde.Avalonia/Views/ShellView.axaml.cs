@@ -38,6 +38,7 @@ public partial class ShellView : UserControl
         CentreHost.StepView.DataContext = ViewModel;
         CentreHost.DataContext = ViewModel.Documents;
         Toolbar.DataContext = ViewModel.Toolbar;
+        TaskBar.DataContext = App.GetService<ManualTaskBarViewModel>();
         DataContext = ViewModel;
         CentreHost.Shell = ViewModel;
         ViewModel.NavigationService.Frame = CentreHost.StepView.Frame;

@@ -42,6 +42,13 @@ public static class CodePromptBuilder
         return chips;
     }
 
+    // T21 (R9.5): the task being edited by hand, with the requirement IDs it covers.
+    public static PromptContextChip TaskChip(ManualTask task)
+    {
+        var covers = task.RequirementIds.Count > 0 ? $" (covers {string.Join(", ", task.RequirementIds)})" : string.Empty;
+        return new(PromptContextKind.Task, task.TaskId, $"The user is working on task {task.TaskId}: {task.TaskText}{covers}.");
+    }
+
     public static string Compose(string prompt, IEnumerable<PromptContextChip> chips)
     {
         var context = chips.Select(c => c.Context).ToList();

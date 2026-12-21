@@ -83,7 +83,19 @@ public partial class OpenFilesViewModel : ObservableObject
         }
 
         _languageServerSessionManager.DiagnosticsPublished += OnDiagnosticsPublished;
-        OpenTabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasOpenTabs));
+        OpenTabs.CollectionChanged += (_, e) =>
+        {
+            OnPropertyChanged(nameof(HasOpenTabs));
+            foreach (var tab in e.OldItems?.OfType<OpenFileTabViewModel>() ?? [])
+            {
+                tab.Saved -= OnTabSaved;
+            }
+
+            foreach (var tab in e.NewItems?.OfType<OpenFileTabViewModel>() ?? [])
+            {
+                tab.Saved += OnTabSaved;
+            }
+        };
         SecondaryGroupTabs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSecondaryGroupTabs));
     }
 
@@ -105,6 +117,11 @@ public partial class OpenFilesViewModel : ObservableObject
     // without showing it (a new prompt result while the Explorer page is open) only selects it here,
     // so the page the user is on stays in front.
     public event Action<OpenFileTabViewModel>? ShowRequested;
+
+    // specs/code-mode T21 (R9.3): any open file was saved.
+    public event Action<OpenFileTabViewModel>? FileSaved;
+
+    private void OnTabSaved(OpenFileTabViewModel tab) => FileSaved?.Invoke(tab);
 
     // WinUI's Explorer page groups (split right) and pins tabs; the Avalonia centre doesn't yet
     // (T21 follow-up). Real collections, not projections, so a tab strip can reorder them.

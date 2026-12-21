@@ -36,6 +36,13 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     private readonly IWorkModeService? _workMode;
     private readonly PromptViewModel? _specPrompt;
 
+    private readonly ManualTaskService? _manualTask;
+
+    // specs/code-mode T21 (R9.3): the Spec segment's badge while a task is edited by hand.
+    public bool HasManualTask => _manualTask?.IsActive == true;
+
+    public string ManualTaskBadgeText => "ManualTask_Badge".Resolve();
+
     public MainToolbarViewModel(
         IFlowCoordinator coordinator,
         IRecentProjects recentProjects,
@@ -48,9 +55,22 @@ public sealed partial class MainToolbarViewModel : ObservableObject
         TokenSaverViewModel tokenSaver,
         IWorkbenchDocuments? documents = null,
         IWorkModeService? workMode = null,
-        AgentSessions? sessions = null)
+        AgentSessions? sessions = null,
+        ManualTaskService? manualTask = null)
     {
         _coordinator = coordinator;
+        _manualTask = manualTask;
+        if (manualTask is not null)
+        {
+            manualTask.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(ManualTaskService.IsActive) or null)
+                {
+                    OnPropertyChanged(nameof(HasManualTask));
+                }
+            };
+        }
+
         _recentProjects = recentProjects;
         _documents = documents;
         _navigation = navigation;

@@ -11,6 +11,10 @@ public static class WorkModeSettingsKeys
     // bool?; set when the Code mode start page's intro info bar is dismissed (R7.2). Unset = not seen.
     public const string CodeIntroDismissed = "WorkModeCodeIntroDismissed";
 
+    // specs/code-mode T20 (R9.8): Dictionary<string, ManualTask>, normalized project folder → the task
+    // being edited by hand there. Keyed with WorkModeService.FolderKey.
+    public const string ManualTaskByFolder = "WorkModeManualTaskByFolder";
+
     // specs/code-mode T4: put in front of PromptViewModel's saved prompt text and attached-paths keys
     // for the Code session's prompt ("Code.SavedPrompt"), so the two sessions don't overwrite each other.
     public const string CodePromptPrefix = "Code.";

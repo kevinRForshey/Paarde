@@ -157,21 +157,42 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
 
 ## Phase D — Bridges between the modes
 
-- [ ] T17 `ChatSpecSeed`, plus `AgentSession.Prompts` / `ChangedFiles` (undone applies dropped).
+- [x] T17 `ChatSpecSeed`, plus `AgentSession.Prompts` / `ChangedFiles` (undone applies dropped).
   Tests. _(R8.2)_
-- [ ] T18 `ISpecStepNavigator.StartNewSpec`, and `TurnIntoSpecCommand` on the Agent panel and the
+  _Done 2026-12-19._ The prompts and changed files live on `AgentChatLog` (`AgentSession.Chat`, Code
+  session only) rather than on `AgentSession` itself; `ChatLoggingApplyService` decorates the Code
+  session's apply service to record applies, undos and revert-alls. `ChatSpecSeedTests`, `AgentChatLogTests`.
+- [x] T18 `ISpecStepNavigator.StartNewSpec`, and `TurnIntoSpecCommand` on the Agent panel and the
   palette, with the confirm-before-replace. No auto-draft. Tests, including AC-9. _(R8.1–R8.5)_
-- [ ] T19 Core: `IWorkingTreeSnapshot` (`git stash create` / numstat / untracked, plus the non-git
+  _Done 2026-12-19._ `StartNewSpec` raises `NewSpecRequested`; `SpecStepViewModel` fills the card and
+  refuses while drafting. The Code prompt now starts on the open project (it had an empty working
+  directory, which AC-9 caught). `TurnIntoSpecTests`.
+- [x] T19 Core: `IWorkingTreeSnapshot` (`git stash create` / numstat / untracked, plus the non-git
   save-tracking fallback), `TaskFileResolver`, and `ITraceStore.RecordManual`. Tests against a
   temporary repo. _(R9.2, R9.6.3, R9.9)_
-- [ ] T20 `ManualTaskService`: start (resolve and open files, snapshot, switch), per-folder
+  _Done 2026-12-19._ Refs are `git:<sha>@<ticks>` or `time:<ticks>`. Deviation: outside git, or when
+  the snapshot commit was collected, changes are the files written since the start (2 s clock
+  slack), counted as all lines added. Manual trace entries use `manual-<id>` and stay off the Undo
+  stack. `WorkingTreeSnapshotTests`, `TaskFileResolverTests`, `TraceStoreTests.RecordManual_*`.
+- [x] T20 `ManualTaskService`: start (resolve and open files, snapshot, switch), per-folder
   persistence and reload, one task at a time, Stop, Back to spec, and Mark done (review gate, tick
   through `MarkTasksDoneAsync`, trace, switch back, R9.7 message). Tests. _(R9.1–R9.8)_
-- [ ] T21 `EditByHandCommand` on checklist rows, Flow-tree task rows and the Build task list;
+  _Done 2026-12-19._ The review gate follows the Code session's `CodeReview.IsEnforced`, putting the
+  changes in the Code session's review and waiting until every file is ticked. `ManualTaskServiceTests` (7).
+- [x] T21 `EditByHandCommand` on checklist rows, Flow-tree task rows and the Build task list;
   `ManualTaskBarViewModel`; the toolbar badge; the task chip in `CodePromptBuilder`. Tests.
   _(R9.1, R9.3, R9.5)_
-- [ ] T22 Avalonia: `ManualTaskBar`, the Turn into a spec button, and the Edit code by hand buttons.
+  _Done 2026-12-19._ One `EditByHandCommand` (task ID parameter) on `ManualTaskBarViewModel`, exposed
+  as `ManualTask` on `SpecStepViewModel`, `BuildStepViewModel` and `FlowTreeViewModel`; rows carry
+  `TaskId` (`SpecChecklistRow`, `FlowTreeNode`). The palette offers it for the Build step's next
+  task. `OpenFilesViewModel.FileSaved` refreshes the count. `ManualTaskBarTests`, `SpecChecklistBuilderTests`.
+- [x] T22 Avalonia: `ManualTaskBar`, the Turn into a spec button, and the Edit code by hand buttons.
   _(R8.1, R9.1, R9.3)_
+  _Done 2026-12-21._ `ManualTaskBar` docks above `DocumentHost`; Turn into a spec sits above the
+  Agent panel's tabs; pencil buttons on the Spec checklist, Flow tree (a button click no longer
+  activates the row) and Build task rows; a ✎ badge on the Spec segment while a task is going. The
+  bridge checkpoints in `CodeModeWalk` (part of T24) approve the fixture's `todo` spec first, since
+  Edit code by hand needs Build's gate open.
 
 ## Phase E — Explain, verify, document
 

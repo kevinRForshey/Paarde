@@ -1,5 +1,6 @@
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Models;
+using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
 using Paarde.Presentation.ViewModels.Review;
 
@@ -13,4 +14,5 @@ public sealed record AgentSession(
     PromptViewModel Prompt,
     TutorialViewModel Review,
     CodeReviewViewModel CodeReview,
-    IPromptResultStore Results);
+    IPromptResultStore Results,
+    AgentChatLog? Chat = null); // T17: the Code session's prompts and changed files; null for Spec.

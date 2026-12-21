@@ -615,7 +615,7 @@
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="models:SpecChecklistRow">
                                                             <Border Classes="checkrow" Classes.highlight="{Binding IsHighlighted}" CornerRadius="4" Padding="6,3">
-                                                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                                                                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
                                                                     <Border Width="{Binding IndentWidth}" />
                                                                     <TextBlock Grid.Column="1" Text="{Binding Glyph}" IsVisible="{Binding IsTask}" FontSize="15" />
                                                                     <StackPanel Grid.Column="2" Spacing="3">
@@ -643,6 +643,14 @@
                                                                             </DataTemplate>
                                                                         </ItemsControl.ItemTemplate>
                                                                     </ItemsControl>
+                                                                    <!-- specs/code-mode R9.1 -->
+                                                                    <Button Grid.Column="4" Name="EditByHandButton" Classes="subtle" Padding="4,2" VerticalAlignment="Center"
+                    IsVisible="{Binding CanEditByHand}"
+                    Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).ManualTask.EditByHandCommand}"
+                    CommandParameter="{Binding TaskId}"
+                    ToolTip.Tip="Edit code by hand" AutomationProperties.Name="Edit code by hand">
+                <ui:SymbolIcon Symbol="Edit" FontSize="13" />
+            </Button>
                                                                 </Grid>
                                                             </Border>
                                                         </DataTemplate>

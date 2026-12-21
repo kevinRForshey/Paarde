@@ -64,6 +64,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IApplyBackupStore, ApplyBackupStore>();
         services.AddSingleton<IApplyHistoryStore, ApplyHistoryStore>();
         services.AddSingleton<ITraceStore, TraceStore>();
+        services.AddSingleton<IWorkingTreeSnapshot, WorkingTreeSnapshot>();
+        services.AddSingleton<ManualTaskService>();
         services.AddSingleton<IApplyHistoryLog, ApplyHistoryLog>();
 
         // Persists each run to %AppData%/<ApplicationDataFolder>/Sessions/*.json - reads
@@ -258,6 +260,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ToolWindowBadges>();
         services.AddSingleton<NavigationHistoryViewModel>();
         services.AddSingleton<MainToolbarViewModel>();
+        services.AddSingleton<ManualTaskBarViewModel>();
         services.AddSingleton<CodeStartViewModel>();
         services.AddSingleton<ShellShortcutRouter>();
         services.AddSingleton<IFlowTreeSource, SpecTreeSource>();

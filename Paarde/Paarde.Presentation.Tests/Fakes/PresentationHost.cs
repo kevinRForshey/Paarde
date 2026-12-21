@@ -12,7 +12,7 @@ namespace Paarde.Presentation.Tests.Fakes;
 // a leak through a shared singleton shows up.
 public sealed class PresentationHost : IDisposable
 {
-    public PresentationHost()
+    public PresentationHost(Action<IServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -34,6 +34,7 @@ public sealed class PresentationHost : IDisposable
 
         services.AddSingleton<ILocalSettingsService>(Settings);
         services.AddSingleton<ILlmRunner>(Runner);
+        configure?.Invoke(services);
         Provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = false });
     }
 

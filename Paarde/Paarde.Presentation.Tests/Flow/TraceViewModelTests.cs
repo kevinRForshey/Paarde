@@ -229,6 +229,10 @@ public sealed class TraceViewModelTests : IDisposable
         {
         }
 
+        public void RecordManual(string specFolder, string taskId, IReadOnlyList<ChangedFile> files)
+        {
+        }
+
         public void RemoveLastApply()
         {
         }

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Services;
 using Paarde.Presentation.Strings;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -44,10 +45,11 @@ public partial class CommandPaletteViewModel : ObservableObject
     public ObservableCollection<PaletteCommand> Results { get; } = new();
 
     // Entries whose name follows the app's state, built again each time the list is filtered.
-    private readonly List<Func<PaletteCommand>> _live = [];
+    private readonly List<Func<PaletteCommand?>> _live = []; // null: not listed right now
 
     public CommandPaletteViewModel(RunPanelViewModel runPanelViewModel, SpecTodoViewModel specTodoViewModel, INavigationService navigationService,
-        Flow.FlowGuideViewModel? flowGuide = null, IWorkModeService? workMode = null)
+        Flow.FlowGuideViewModel? flowGuide = null, IWorkModeService? workMode = null, AssistantPanelViewModel? agentPanel = null,
+        ManualTaskService? manualTask = null)
     {
         PaletteCommand GoTo(string name, Type viewModelType) =>
             new($"Go to {name}", () => true, () => navigationService.NavigateTo(viewModelType.FullName!));
@@ -83,10 +85,24 @@ public partial class CommandPaletteViewModel : ObservableObject
                 () => true,
                 () => workMode.Set(workMode.IsCode ? Core.Models.WorkMode.Spec : Core.Models.WorkMode.Code)));
         }
-    }
 
-    // specs/code-mode T18: entries added after construction (Turn into a spec).
-    public void AddLive(Func<PaletteCommand> entry) => _live.Add(entry);
+        // specs/code-mode T18 (R8.1): listed in Code mode, enabled once the chat has a prompt.
+        if (manualTask is not null)
+        {
+            // specs/code-mode T21 (R9.1).
+            _live.Add(() => manualTask.NextEditable() is not { } task ? null : new(
+                string.Format("ManualTask_Palette".Resolve(), task.Id),
+                () => true,
+                () => _ = manualTask.EditByHandAsync(task.Id)));
+        }
+
+        if (agentPanel is not null)
+        {
+            _live.Add(() => !agentPanel.ShowTurnIntoSpec ? null : new("TurnIntoSpec_Palette".Resolve(),
+                () => agentPanel.TurnIntoSpecCommand.CanExecute(null),
+                () => agentPanel.TurnIntoSpecCommand.Execute(null)));
+        }
+    }
 
     public void AttachQuickOpen(QuickOpenViewModel quickOpenViewModel) => _quickOpenViewModel = quickOpenViewModel;
 
@@ -119,7 +135,7 @@ public partial class CommandPaletteViewModel : ObservableObject
     {
         Results.Clear();
 
-        var all = _registry.Concat(_live.Select(entry => entry()));
+        var all = _registry.Concat(_live.Select(entry => entry()).OfType<PaletteCommand>());
         var matches = string.IsNullOrWhiteSpace(query)
             ? all
             : all.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase));

@@ -30,8 +30,9 @@ public sealed partial class FlowTreeViewModel : ObservableObject
     private bool _rebuildPending;
     private bool _applying;
 
-    public FlowTreeViewModel(FlowRailViewModel rail, IUiDispatcher dispatcher, IEnumerable<IFlowTreeSource> sources)
+    public FlowTreeViewModel(FlowRailViewModel rail, IUiDispatcher dispatcher, IEnumerable<IFlowTreeSource> sources, ManualTaskBarViewModel? manualTask = null)
     {
+        ManualTask = manualTask;
         _rail = rail;
         _dispatcher = dispatcher;
         _sources = sources.ToList();
@@ -50,6 +51,9 @@ public sealed partial class FlowTreeViewModel : ObservableObject
     }
 
     public ObservableCollection<FlowTreeNode> Nodes { get; } = [];
+
+    // specs/code-mode T21 (R9.1): task rows' Edit code by hand button binds here with the row's TaskId.
+    public ManualTaskBarViewModel? ManualTask { get; }
 
     public int RebuildCount { get; private set; }
 

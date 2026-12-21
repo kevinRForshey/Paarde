@@ -56,7 +56,11 @@
                           DragCompleted="OnSplitterDragCompleted" />
 
             <Grid Grid.Column="3" Name="CentreGrid" RowDefinitions="*,Auto,240">
-                <workbench:DocumentHost Grid.Row="0" Name="CentreHost" />
+                <DockPanel Grid.Row="0">
+                    <!-- specs/code-mode R9.3 -->
+                    <workbench:ManualTaskBar DockPanel.Dock="Top" Name="TaskBar" />
+                    <workbench:DocumentHost Name="CentreHost" />
+                </DockPanel>
                 <GridSplitter Grid.Row="1" Name="BottomSplitter" Classes="workbench" Height="1"
                               ResizeDirection="Rows" IsVisible="{Binding Layout.IsBottomOpen}"
                               DragStarted="OnSplitterDragStarted"
