@@ -215,6 +215,13 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
   `CodeEditor.SetSourceText`, which doesn't count as typing. `ReadmeScreenshots` adds
   `code-mode.png` (Program.cs with a proposal, Agent panel on Review), with the project's parent
   path cut from the header so it reads `todo-cli/Program.cs`.
-- [ ] T25 Docs: ADR 9 (amends ADR 5), ARCHITECTURE, README section and screenshot, ROADMAP Epic 42.
+- [x] T25 Docs: ADR 9 (amends ADR 5), ARCHITECTURE, README section and screenshot, ROADMAP Epic 42.
   _(R7.3)_
+  _Done 2026-12-21._ `docs/adr/0009-two-work-modes.md` records one shell with two arrangements,
+  the separate agent sessions, and why this isn't Epic 26's switch again. ADR 5 and the ADR index
+  point at it. ARCHITECTURE gets an agent-sessions bullet under Runtime shape and a Work modes
+  bullet. `Paarde/README.md` gets a Code mode section (layout, start page, agent, both bridges), the
+  `Ctrl+Shift+M` row and a line in How it works. The root README gets a short paragraph. Both show
+  `docs/images/code-mode.png` from `ReadmeScreenshots`, and only that image was copied, so the
+  others are unchanged. ROADMAP gets Epic 42 and item 38 in the execution order.
 - [ ] T26 Manual pass through AC-1 to AC-11 in the running app, with results recorded here. _(all)_
