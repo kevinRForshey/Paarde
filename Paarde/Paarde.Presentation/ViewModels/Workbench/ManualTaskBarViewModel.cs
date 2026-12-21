@@ -60,7 +60,27 @@ public sealed partial class ManualTaskBarViewModel : ObservableObject
 
     public string Title => Active is { } task ? string.Format("ManualTask_Working".Resolve(), task.TaskId, task.TaskText) : string.Empty;
 
-    public string ChangedCountText => string.Format("ManualTask_ChangedCount".Resolve(), ChangedCount);
+    public string ChangedCountText => ChangedCountFor(ChangedCount);
+
+    public static string ChangedCountFor(int count) => count switch
+    {
+        0 => "ManualTask_ChangedNone".Resolve(),
+        1 => "ManualTask_ChangedOne".Resolve(),
+        _ => string.Format("ManualTask_ChangedCount".Resolve(), count),
+    };
+
+    // specs/code-mode T23 (NFR-5): the bar's and the task rows' labels, for the views' x:Static.
+    public static string MarkDoneLabel => "ManualTask_MarkDoneButton".Resolve();
+
+    public static string BackToSpecLabel => "ManualTask_BackToSpec".Resolve();
+
+    public static string StopLabel => "ManualTask_Stop".Resolve();
+
+    public static string StopTooltip => "ManualTask_StopTooltip".Resolve();
+
+    public static string EditByHandLabel => "ManualTask_EditByHand".Resolve();
+
+    public static string EditByHandTooltip => "ManualTask_EditByHandTooltip".Resolve();
 
     partial void OnChangedCountChanged(int value) => OnPropertyChanged(nameof(ChangedCountText));
 

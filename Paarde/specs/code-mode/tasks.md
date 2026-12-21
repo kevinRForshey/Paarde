@@ -196,8 +196,13 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
 
 ## Phase E — Explain, verify, document
 
-- [ ] T23 Wording: `Resources.cs` strings (including the bridges'), the "How Paarde works" line and
+- [x] T23 Wording: `Resources.cs` strings (including the bridges'), the "How Paarde works" line and
   its "Try Code mode" link, and the `StaleWordingTests` additions. _(R1.5, R7.1, NFR-5)_
+  _Done 2026-12-21._ The bridge buttons, task bar and busy dot now take their text from `Resources.cs`
+  through static properties (`x:Static`) instead of XAML literals. "file(s) changed" became
+  "No files changed yet" / "1 file changed" / "N files changed". `HowItWorksViewModel` gets
+  `CodeModeLine` and `TryCodeModeCommand` (hidden without an `IWorkModeService`). `StaleWordingTests`
+  bans "Editor-focused", "Wizard mode" and "Vibe". `HowItWorksViewModelTests`, `ManualTaskBarTests`.
 - [ ] T24 Render tests: `CodeModeWalk` with no binding errors, a switch-time assertion, the two
   bridges, and the README generator's `code-mode.png`. _(AC-1, AC-7, AC-9, AC-10, NFR-2)_
 - [ ] T25 Docs: ADR 9 (amends ADR 5), ARCHITECTURE, README section and screenshot, ROADMAP Epic 42.

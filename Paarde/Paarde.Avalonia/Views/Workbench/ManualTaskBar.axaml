@@ -13,10 +13,10 @@
             <TextBlock Name="TaskTitle" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
                        VerticalAlignment="Center" FontWeight="SemiBold" ToolTip.Tip="{Binding Title}" />
             <TextBlock Grid.Column="1" Name="ChangedCount" Text="{Binding ChangedCountText}" VerticalAlignment="Center" Opacity="0.75" />
-            <Button Grid.Column="2" Name="MarkDoneButton" Classes="accent" Content="Mark done" Command="{Binding MarkDoneCommand}" />
-            <Button Grid.Column="3" Name="BackToSpecButton" Content="Back to spec" Command="{Binding BackToSpecCommand}" />
-            <Button Grid.Column="4" Name="StopButton" Content="Stop" Command="{Binding StopCommand}"
-                    ToolTip.Tip="Stop editing this task by hand. The task stays open and your changes stay on disk." />
+            <Button Grid.Column="2" Name="MarkDoneButton" Classes="accent" Content="{x:Static wb:ManualTaskBarViewModel.MarkDoneLabel}" Command="{Binding MarkDoneCommand}" />
+            <Button Grid.Column="3" Name="BackToSpecButton" Content="{x:Static wb:ManualTaskBarViewModel.BackToSpecLabel}" Command="{Binding BackToSpecCommand}" />
+            <Button Grid.Column="4" Name="StopButton" Content="{x:Static wb:ManualTaskBarViewModel.StopLabel}" Command="{Binding StopCommand}"
+                    ToolTip.Tip="{x:Static wb:ManualTaskBarViewModel.StopTooltip}" />
         </Grid>
     </Border>
 </UserControl>

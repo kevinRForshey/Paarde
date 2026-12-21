@@ -41,6 +41,11 @@ public partial class AssistantPanelViewModel : ObservableObject
     public PromptContextChipsViewModel? Context => Compose.Context;
 
     // specs/code-mode T18 (R8.1): Turn into a spec shows in Code mode only.
+    // specs/code-mode T23 (NFR-5): the Turn into a spec button's label and tooltip.
+    public static string TurnIntoSpecLabel => "TurnIntoSpec_Button".Resolve();
+
+    public static string TurnIntoSpecTooltip => "TurnIntoSpec_Tooltip".Resolve();
+
     public bool ShowTurnIntoSpec => _sessions?.Active.Chat is not null && _navigator is not null;
 
     public AssistantPanelViewModel(PromptViewModel compose, TutorialViewModel review, IPromptResultStore promptResultStore, AgentSessions? sessions = null,

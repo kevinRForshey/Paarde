@@ -190,7 +190,9 @@ public static class Resources
         ["ManualTask_Palette"] = "Edit code by hand: {0}",
         ["ManualTask_EditByHandTooltip"] = "Switch to Code mode with this task's files open, then mark it done when you're finished.",
         ["ManualTask_Working"] = "Working on {0}: {1}",
-        ["ManualTask_ChangedCount"] = "{0} file(s) changed",
+        ["ManualTask_ChangedNone"] = "No files changed yet",
+        ["ManualTask_ChangedOne"] = "1 file changed",
+        ["ManualTask_ChangedCount"] = "{0} files changed",
         ["ManualTask_MarkDoneButton"] = "Mark done",
         ["ManualTask_BackToSpec"] = "Back to spec",
         ["ManualTask_Stop"] = "Stop",
@@ -209,6 +211,7 @@ public static class Resources
         ["ManualTask_Badge"] = "A task is being edited by hand",
         ["WorkMode_SpecBusy"] = "A Spec mode agent run is still in progress.",
         ["WorkMode_CodeIntro"] = "Code mode: edit files directly and ask the agent for changes. There are no specs or approval steps here, and the agent's changes are still shown for review before they're applied.",
+        ["WorkMode_TryCodeMode"] = "Try Code mode",
         ["WorkMode_HowItWorks"] = "For a quick fix or a hand edit, Code mode (the Spec | Code switch in the toolbar) gives you the editor and the agent without the steps.",
     };
 

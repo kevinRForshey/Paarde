@@ -41,7 +41,7 @@
                     IsVisible="{Binding HasTaskId}"
                     Command="{Binding $parent[TreeView].((wb:FlowTreeViewModel)DataContext).ManualTask.EditByHandCommand}"
                     CommandParameter="{Binding TaskId}"
-                    ToolTip.Tip="Edit code by hand" AutomationProperties.Name="Edit code by hand">
+                    ToolTip.Tip="{x:Static wb:ManualTaskBarViewModel.EditByHandTooltip}" AutomationProperties.Name="{x:Static wb:ManualTaskBarViewModel.EditByHandLabel}">
                 <ui:SymbolIcon Symbol="Edit" FontSize="13" />
             </Button>
                 </Grid>

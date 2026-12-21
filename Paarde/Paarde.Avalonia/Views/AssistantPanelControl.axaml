@@ -14,10 +14,10 @@
     <!-- specs/code-mode R8.1: in Code mode, start a new spec from this chat. -->
     <Button DockPanel.Dock="Top" Name="TurnIntoSpecButton" HorizontalAlignment="Right" Margin="0,4,8,0"
             Classes="subtle" IsVisible="{Binding ShowTurnIntoSpec}" Command="{Binding TurnIntoSpecCommand}"
-            ToolTip.Tip="Start a new spec from this chat: your prompts and the files changed fill in the description.">
+            ToolTip.Tip="{x:Static vm:AssistantPanelViewModel.TurnIntoSpecTooltip}">
         <StackPanel Orientation="Horizontal" Spacing="6">
             <ui:SymbolIcon Symbol="Document" FontSize="14" />
-            <TextBlock Text="Turn into a spec" />
+            <TextBlock Text="{x:Static vm:AssistantPanelViewModel.TurnIntoSpecLabel}" />
         </StackPanel>
     </Button>
     <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">

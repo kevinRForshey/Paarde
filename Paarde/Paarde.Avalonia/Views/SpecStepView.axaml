@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
              xmlns:flow="using:Paarde.Presentation.ViewModels.Flow"
              xmlns:review="using:Paarde.Presentation.ViewModels.Review"
              xmlns:rv="using:Paarde.Avalonia.Views.Review"
@@ -648,7 +649,7 @@
                     IsVisible="{Binding CanEditByHand}"
                     Command="{Binding $parent[UserControl].((vm:SpecStepViewModel)DataContext).ManualTask.EditByHandCommand}"
                     CommandParameter="{Binding TaskId}"
-                    ToolTip.Tip="Edit code by hand" AutomationProperties.Name="Edit code by hand">
+                    ToolTip.Tip="{x:Static wb:ManualTaskBarViewModel.EditByHandTooltip}" AutomationProperties.Name="{x:Static wb:ManualTaskBarViewModel.EditByHandLabel}">
                 <ui:SymbolIcon Symbol="Edit" FontSize="13" />
             </Button>
                                                                 </Grid>

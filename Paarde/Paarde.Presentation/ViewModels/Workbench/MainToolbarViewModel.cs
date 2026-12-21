@@ -174,6 +174,9 @@ public sealed partial class MainToolbarViewModel : ObservableObject
 
     public static string CodeModeTooltip => "WorkMode_CodeTooltip".Resolve();
 
+    // R6.2: the busy dot on the Spec segment.
+    public static string SpecBusyTooltip => "WorkMode_SpecBusy".Resolve();
+
     // R4.1: the stepper in Spec mode, the active file's breadcrumb in its place in Code mode.
     public bool ShowStepper => IsSpecMode && FlowRail.IsVisible;
 

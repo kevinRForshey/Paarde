@@ -72,13 +72,22 @@ public sealed class ManualTaskBarTests : IDisposable
         await _service.Loaded;
         await _bar.EditByHandCommand.ExecuteAsync("T2");
         Assert.Equal(0, _bar.ChangedCount);
+        Assert.Equal("No files changed yet", _bar.ChangedCountText);
 
         File.WriteAllText(Path.Combine(_project, "src", "A.cs"), "changed\n");
         _bar.RefreshCount();
 
         Assert.Equal(1, _bar.ChangedCount);
-        Assert.Equal("1 file(s) changed", _bar.ChangedCountText);
+        Assert.Equal("1 file changed", _bar.ChangedCountText);
     }
+
+    // T23 (NFR-5): no "file(s)".
+    [Theory]
+    [InlineData(0, "No files changed yet")]
+    [InlineData(1, "1 file changed")]
+    [InlineData(3, "3 files changed")]
+    public void ChangedCountFor_UsesTheRightNoun(int count, string expected) =>
+        Assert.Equal(expected, ManualTaskBarViewModel.ChangedCountFor(count));
 
     [Fact]
     public void Toolbar_ShowsTheBadge_WhileATaskIsActive()

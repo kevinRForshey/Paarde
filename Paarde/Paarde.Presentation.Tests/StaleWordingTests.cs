@@ -5,9 +5,11 @@ namespace Paarde.Presentation.Tests;
 // specs/sdd-workflow T27 (R8.4, AC-7): no user-visible text names a page that no longer exists -
 // the Prompt page, the Compose page/tab, or the Assistant panel. Scans the XAML of both shells
 // (text-bearing attributes) and the string literals in Strings/Resources.cs and the view models.
+// specs/code-mode T23 (NFR-5): the two modes are only "Spec mode" and "Code mode", never
+// "Editor-focused", "Wizard mode" or "Vibe".
 public partial class StaleWordingTests
 {
-    [GeneratedRegex(@"Prompt page|\bCompose\b|\bAssistant\b")]
+    [GeneratedRegex(@"Prompt page|\bCompose\b|\bAssistant\b|Editor-focused|Wizard mode|\bVibe")]
     private static partial Regex Stale();
 
     [GeneratedRegex(@"\b(?:Text|Content|Header|ToolTip\.Tip|ToolTipService\.ToolTip|AutomationProperties\.Name|Message|Title|Watermark|PlaceholderText|Description)=""([^""{]*)""")]
@@ -42,6 +44,10 @@ public partial class StaleWordingTests
     [InlineData("Pick one on the Prompt page.", true)]
     [InlineData("Compose", true)]
     [InlineData("Show the Assistant panel", true)]
+    [InlineData("Switch to Editor-focused", true)]
+    [InlineData("Back to Wizard mode", true)]
+    [InlineData("Vibe coding", true)]
+    [InlineData("Switch to Code mode", false)]
     [InlineData("Open a project", false)]
     [InlineData("ComposePanelControl", false)]
     public void TheCheck_CatchesTheOldNames(string text, bool stale) =>

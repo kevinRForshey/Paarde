@@ -18,6 +18,7 @@
                     <TextBlock Classes="glyph small" Text="{x:Static icons:NavIcons.Specs}" IsVisible="{Binding !ShowModeLabels}" />
                     <!-- R6.2: a Spec-mode run is still going. -->
                     <Ellipse Classes="busy-dot" IsVisible="{Binding SpecBusy}"
+                             ToolTip.Tip="{x:Static wb:MainToolbarViewModel.SpecBusyTooltip}"
                              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-6,0" />
                     <!-- R9.3: a task is being edited by hand. -->
                     <Border Name="ManualTaskBadge" Classes="task-badge" IsVisible="{Binding HasManualTask}"
