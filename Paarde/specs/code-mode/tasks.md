@@ -203,8 +203,18 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
   "No files changed yet" / "1 file changed" / "N files changed". `HowItWorksViewModel` gets
   `CodeModeLine` and `TryCodeModeCommand` (hidden without an `IWorkModeService`). `StaleWordingTests`
   bans "Editor-focused", "Wizard mode" and "Vibe". `HowItWorksViewModelTests`, `ManualTaskBarTests`.
-- [ ] T24 Render tests: `CodeModeWalk` with no binding errors, a switch-time assertion, the two
+- [x] T24 Render tests: `CodeModeWalk` with no binding errors, a switch-time assertion, the two
   bridges, and the README generator's `code-mode.png`. _(AC-1, AC-7, AC-9, AC-10, NFR-2)_
+  _Done 2026-12-21._ NFR-2's 100 ms holds for a switch once both modes' views exist (Code → Spec →
+  Code); the first switch also builds the start page and Agent panel (~100 ms headless), so it gets
+  a 250 ms guard. A new "agent result" checkpoint lands a Code-session proposal on the open file:
+  diff gutter, Agent panel on Review, nothing in the Spec session's store, and no ghost-text call.
+  That last check found a bug: text pushed into `CodeEditor` from the bound view model (a file load,
+  an agent proposal) started the ghost-text debounce, so every proposal cost an agent call and the
+  status bar showed "Claude is thinking…". `TextEditorExtensions` now sets bound text through
+  `CodeEditor.SetSourceText`, which doesn't count as typing. `ReadmeScreenshots` adds
+  `code-mode.png` (Program.cs with a proposal, Agent panel on Review), with the project's parent
+  path cut from the header so it reads `todo-cli/Program.cs`.
 - [ ] T25 Docs: ADR 9 (amends ADR 5), ARCHITECTURE, README section and screenshot, ROADMAP Epic 42.
   _(R7.3)_
 - [ ] T26 Manual pass through AC-1 to AC-11 in the running app, with results recorded here. _(all)_
