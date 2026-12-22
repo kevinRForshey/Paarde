@@ -3460,10 +3460,15 @@ ticks and traces it at **Mark done**. Full spec: `specs/code-mode/`.*
 > (`CodeModeWalk`, with the switch-time check) and docs (ADR 9, ARCHITECTURE, README with
 > `code-mode.png`). The scripted manual pass (`CodeModeManualPass`, T26) passed every
 > acceptance criterion. It found and fixed a step tab left behind a file tab after *Turn into a
-> spec* and two binding errors. Open: a check of AC-2 and AC-9 with the real Claude CLI.
+> spec* and two binding errors. The real-CLI check of AC-2 and AC-9 was signed off 2026-12-22.
 >
 > Follow-up found in T26, not specific to Code mode: with *Stage applied files in git* on, Undo
-> restores the working tree but leaves the applied version staged.
+> restored the working tree but left the applied version staged. ✅ Fixed 2026-12-22: each
+> batch records each file's git index entry before and after it staged (`git ls-files --stage`),
+> and Undo and Revert All put the before entry back (`git update-index`), but only while the
+> index still holds what Paarde staged. A file the user had staged keeps their version, a new
+> file leaves the index, and a file mid-merge is left alone. `git add` now uses
+> `--literal-pathspecs`, so a name with `[` or `*` no longer stages a glob's matches.
 
 ---
 

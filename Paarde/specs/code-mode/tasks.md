@@ -224,7 +224,9 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
   `Ctrl+Shift+M` row and a line in How it works. The root README gets a short paragraph. Both show
   `docs/images/code-mode.png` from `ReadmeScreenshots`, and only that image was copied, so the
   others are unchanged. ROADMAP gets Epic 42 and item 38 in the execution order.
-- [ ] T26 Manual pass through AC-1 to AC-11 in the running app, with results recorded here. _(all)_
+- [x] T26 Manual pass through AC-1 to AC-11 in the running app, with results recorded here. _(all)_
+  _Done 2026-12-22._ The real-CLI checks of AC-2 and AC-9 were signed off. The Undo staging
+  follow-up below is fixed: see ROADMAP Epic 42.
   _Pass 2026-12-21, scripted; the real-CLI checks of AC-2 and AC-9 are still open._ Passenger's
   app tools need Avalonia 12, so they can't drive Paarde (11.3). The pass is
   `CodeModeManualPass`, an opt-in render test over the real shell. Clicks and keys go through the

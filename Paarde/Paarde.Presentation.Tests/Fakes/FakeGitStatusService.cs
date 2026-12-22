@@ -16,4 +16,17 @@ public class FakeGitStatusService : IGitStatusService
         StageFilesCalls.AddRange(relativeFilePaths);
         return true;
     }
+
+    public IReadOnlyDictionary<string, GitIndexEntry>? IndexEntriesToReturn { get; set; }
+
+    public List<IReadOnlyCollection<GitIndexEntry>> RestoreIndexEntriesCalls { get; } = [];
+
+    public IReadOnlyDictionary<string, GitIndexEntry>? ReadIndexEntries(string workingDirectoryPath, IReadOnlyList<string> relativeFilePaths) =>
+        IndexEntriesToReturn;
+
+    public bool RestoreIndexEntries(string workingDirectoryPath, IReadOnlyCollection<GitIndexEntry> entries)
+    {
+        RestoreIndexEntriesCalls.Add(entries);
+        return true;
+    }
 }
