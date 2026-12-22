@@ -3458,7 +3458,12 @@ ticks and traces it at **Mark done**. Full spec: `specs/code-mode/`.*
 > its per-folder memory, two agent sessions, the switch, Code layout profile and start page, the
 > Code-mode agent with context chips and untraced applies, both bridges, wording, render tests
 > (`CodeModeWalk`, with the switch-time check) and docs (ADR 9, ARCHITECTURE, README with
-> `code-mode.png`). Open: the manual pass through AC-1 to AC-11 (T26).
+> `code-mode.png`). The scripted manual pass (`CodeModeManualPass`, T26) passed every
+> acceptance criterion. It found and fixed a step tab left behind a file tab after *Turn into a
+> spec* and two binding errors. Open: a check of AC-2 and AC-9 with the real Claude CLI.
+>
+> Follow-up found in T26, not specific to Code mode: with *Stage applied files in git* on, Undo
+> restores the working tree but leaves the applied version staged.
 
 ---
 

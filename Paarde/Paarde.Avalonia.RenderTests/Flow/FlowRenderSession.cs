@@ -25,7 +25,11 @@ public sealed class FlowRenderSession : IDisposable
         WriteDemoProject(ProjectFolder);
 
         // App's host reads LocalSettingsOptions from the environment when it's built.
-        Environment.SetEnvironmentVariable("LocalSettingsOptions__ApplicationDataFolder", Path.Combine(_root, "appdata"));
+        // PAARDE_RENDER_APPDATA keeps the settings in a folder of the caller's that outlives the session,
+        // so a second test process starts over the same settings: a real restart (code-mode T26).
+        var appData = Environment.GetEnvironmentVariable("PAARDE_RENDER_APPDATA");
+        Environment.SetEnvironmentVariable("LocalSettingsOptions__ApplicationDataFolder",
+            string.IsNullOrEmpty(appData) ? Path.Combine(_root, "appdata") : appData);
         // A dedicated UI thread: Avalonia binds its dispatcher to the thread that sets it up, and
         // that thread then runs the main loop until the session ends.
         var ready = new TaskCompletionSource();

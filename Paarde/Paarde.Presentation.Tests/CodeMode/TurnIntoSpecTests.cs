@@ -4,6 +4,7 @@ using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
+using Paarde.Presentation.ViewModels.Workbench;
 
 namespace Paarde.Presentation.Tests.CodeMode;
 
@@ -53,6 +54,35 @@ public sealed class TurnIntoSpecTests : IDisposable
 
         // R8.4: the Code session is as it was.
         Assert.Equal(2, _host.Get<AgentSessions>().Code.Chat!.Prompts.Count);
+    }
+
+    // specs/code-mode T26: found in the manual pass. The flow was already on the Spec step, so
+    // GoTo didn't navigate, and the file tab left in front in Code mode hid the describe card. Back to
+    // spec (ShowPhase) had the same gap.
+    [Fact]
+    public async Task TurnIntoSpec_AndBackToSpec_BringTheStepTabForward_OverAFileTab()
+    {
+        var folder = _host.MakeProject("Program.cs");
+        _host.Get<IWorkingDirectoryContext>().SetCurrent(folder);
+        var documents = _host.Get<WorkbenchDocumentsViewModel>();
+        var mode = _host.Get<IWorkModeService>();
+        _host.Get<IFlowCoordinator>().GoTo(Paarde.Core.Flow.FlowStep.Spec);
+        mode.Set(WorkMode.Code);
+        await ChatAsync("Add a Foo class");
+        documents.OpenFile(Path.Combine(folder, "Program.cs"));
+        Assert.IsType<FileDocument>(documents.Selected);
+
+        await _host.Get<AssistantPanelViewModel>().TurnIntoSpecCommand.ExecuteAsync(null);
+
+        Assert.False(mode.IsCode);
+        Assert.IsType<StepDocument>(documents.Selected);
+
+        mode.Set(WorkMode.Code);
+        documents.OpenFile(Path.Combine(folder, "Program.cs"));
+        mode.Set(WorkMode.Spec);
+        _host.Get<ISpecStepNavigator>().ShowPhase(null);
+
+        Assert.IsType<StepDocument>(documents.Selected);
     }
 
     [Fact]

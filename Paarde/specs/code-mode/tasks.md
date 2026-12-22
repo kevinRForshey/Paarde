@@ -225,3 +225,40 @@ visible. Phase B makes Code mode reachable, C makes it useful, and D links it to
   `docs/images/code-mode.png` from `ReadmeScreenshots`, and only that image was copied, so the
   others are unchanged. ROADMAP gets Epic 42 and item 38 in the execution order.
 - [ ] T26 Manual pass through AC-1 to AC-11 in the running app, with results recorded here. _(all)_
+  _Pass 2026-12-21, scripted; the real-CLI checks of AC-2 and AC-9 are still open._ Passenger's
+  app tools need Avalonia 12, so they can't drive Paarde (11.3). The pass is
+  `CodeModeManualPass`, an opt-in render test over the real shell. Clicks and keys go through the
+  window's input, and each confirmation dialog is answered on screen. It runs twice over one
+  settings folder (`PAARDE_RENDER_APPDATA`), so AC-4 and AC-11 get a real restart. It has 72
+  checks, and it also fails on any binding error or agent call. Every check passes:
+  - **AC-1** A fresh project opens in Spec mode. A click on Code hides the stepper, the step tab and
+    Flow, puts Project on the left and Agent on the right, and shows the start page.
+  - **AC-2** (the agent stood in for) The open file and the selected method are chips. The proposal
+    shows in the gutter and in Review. Apply writes it, Undo restores it, and the Spec store stays
+    empty.
+  - **AC-3** An unsaved edit, a pending Build review and a running `top` all survive
+    Spec → Code → Spec, on the same step and spec.
+  - **AC-4** After the restart A opens in Code mode and B in Spec mode, both ways.
+  - **AC-5** With review Required, Apply is blocked until the file is ticked.
+  - **AC-6** `Ctrl+Shift+M` works both ways. `Alt+2` lands on the Spec step in Spec mode.
+  - **AC-7** `CodeModeWalk` passes.
+  - **AC-8** After a Code-mode apply that claims T3, the Build review of Program.cs is unchanged
+    and the Test step lists nothing from that run.
+  - **AC-9** (the agent stood in for) Both prompts and the file fill the describe card. Nothing is
+    drafted, and the chat is kept.
+  - **AC-10** Edit code by hand on T2, save, then Mark done: T2 is ticked, `trace.json` lists
+    Program.cs for T2, and Paarde is back on the Spec step.
+  - **AC-11** The T3 task bar survives a switch and the restart. Stop leaves T3 open and untraced.
+
+  Fixed along the way:
+  - *Turn into a spec* and *Back to spec* left a file tab from Code mode in front of the Spec step,
+    because the flow was already on the Spec step and `GoTo` didn't navigate. `SpecStepNavigator`
+    now selects the step tab (`TurnIntoSpecTests`).
+  - Code mode's layout closing the bottom panel logged a binding error on `Bottom.ToggleCommand`.
+    The panel now binds `HideBottomCommand`.
+  - A new result replacing a selected Review file logged a `ListBox` index error.
+    `TutorialViewModel` now clears the selection before the list.
+  - `DialogService` shows dialogs on `App.MainWindow` explicitly, so headless tests can answer them.
+
+  Found and left alone: with *Stage applied files in git* on, Undo restores the working tree but
+  leaves the applied version staged. This isn't specific to Code mode, so it goes to the ROADMAP.

@@ -211,7 +211,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IIdMentionIndex, IdMentionIndex>();
         services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
         services.AddSingleton<IFlowUndoService, FlowUndoService>();
-        services.AddSingleton<ISpecStepNavigator, SpecStepNavigator>();
+        services.AddSingleton<ISpecStepNavigator>(sp => new SpecStepNavigator(sp.GetRequiredService<IFlowCoordinator>(), () => sp.GetService<IWorkbenchDocuments>()));
 
         // specs/ease-of-use R1: the Ready to go card's probes, and the agent gate built on them.
         services.AddSingleton<IReadinessProbe>(sp => new AgentProbe(sp.GetRequiredService<IBuildTestRunner>()));

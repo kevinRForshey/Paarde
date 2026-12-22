@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Services;
@@ -51,6 +52,7 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
         _documents = documents ?? (() => null);
         _workMode = workMode;
         _saveTimer = dispatcher.CreateTimer(SaveDelay, OnSaveTimerTick);
+        HideBottomCommand = new RelayCommand(() => Hide(ToolWindowSide.Bottom));
 
         Windows = ToolWindowCatalog.All.Select(d => new ToolWindowViewModel(d, resolve, Toggle)).ToList();
         _byId = Windows.ToDictionary(w => w.Id);
@@ -160,6 +162,11 @@ public sealed partial class WorkbenchLayoutViewModel : ObservableObject
     }
 
     public void Hide(ToolWindowSide side) => SetSide(side, null);
+
+    // The bottom panel's hide button. It is bound here rather than to Bottom.ToggleCommand, which is
+    // null for a moment each time the panel closes (Code mode's layout closes it) and logged a binding
+    // error (specs/code-mode T26).
+    public IRelayCommand HideBottomCommand { get; }
 
     // A tab-opening icon opens (or selects) its page's tab. Without a documents host it docks
     // like any other window.
