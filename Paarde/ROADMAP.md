@@ -3416,6 +3416,9 @@ trailer. Full spec: `specs/enforced-code-review/`.*
 >
 > **Status 2026-12-10:** WinUI views (W1–W4) built, with FlaUI tests (`CodeReviewTests`). Open:
 > the manual pass with the real CLI (T22).
+>
+> **Status 2026-12-18:** The WinUI views and their FlaUI tests went with the WinUI front end
+> ([ADR 8](docs/adr/0008-retire-winui-front-end.md)). Open: the manual pass with the real CLI (T22).
 
 ### EPIC 41 — Spec closed loop: check, trace, change impact, verify & close *(P1)*
 
@@ -3433,7 +3436,39 @@ requirement afterwards shows the spec as **Reopened**. Full spec: `specs/spec-cl
 
 > **Status 2026-12-18:** 🚧 Built in the Avalonia front end (Phases A–D, T1–T27). The acceptance
 > criteria run as scenarios in `SpecClosedLoopAcceptanceTests`, and the render walk covers the Check
-> panel, Trace tab, Impact dialog, Verify card and Close dialog (T28). Open: README screenshots (T29) and verifying this spec with itself (T30).
+> panel, Trace tab, Impact dialog, Verify card and Close dialog (T28). The README covers all four
+> features, with screenshots (T29). Open: verifying this spec with itself (T30).
+
+### EPIC 42 — Code mode: an editor-first way of working beside Spec mode *(P1)*
+
+*Why: the spec-driven flow is the right path for a feature, and too much for a one-line fix, a
+refactor done by hand, or a question about the open file. This epic adds a second work mode,
+**Code mode**, chosen per project with a **Spec | Code** switch in the toolbar (`Ctrl+Shift+M`, the
+command palette). Code mode is one more arrangement of the same shell, not a second shell
+([ADR 9](docs/adr/0009-two-work-modes.md), amending ADR 5). The stepper becomes the file breadcrumb,
+the step tab and Flow window are hidden but kept, Project, Agent and Terminal take the sides, and a
+start page fills an empty centre. The agent takes free-form prompts with the open file and selection
+as context chips, and its changes are reviewed and applied as on the Build step, under the same
+enforced review. Code mode has its own agent session, so its runs can never become a Build result
+or tick a task. Two bridges cross between the modes: **Turn into a spec** seeds a new spec's
+describe card from a chat, and **Edit code by hand** works a spec task in Code mode, then reviews,
+ticks and traces it at **Mark done**. Full spec: `specs/code-mode/`.*
+
+> **Status 2026-12-21:** 🚧 Built in the Avalonia front end (Phases A–E, T1–T25): the work mode and
+> its per-folder memory, two agent sessions, the switch, Code layout profile and start page, the
+> Code-mode agent with context chips and untraced applies, both bridges, wording, render tests
+> (`CodeModeWalk`, with the switch-time check) and docs (ADR 9, ARCHITECTURE, README with
+> `code-mode.png`). The scripted manual pass (`CodeModeManualPass`, T26) passed every
+> acceptance criterion. It found and fixed a step tab left behind a file tab after *Turn into a
+> spec* and two binding errors. The real-CLI check of AC-2 and AC-9 was signed off 2026-12-22.
+>
+> Follow-up found in T26, not specific to Code mode: with *Stage applied files in git* on, Undo
+> restored the working tree but left the applied version staged. ✅ Fixed 2026-12-22: each
+> batch records each file's git index entry before and after it staged (`git ls-files --stage`),
+> and Undo and Revert All put the before entry back (`git update-index`), but only while the
+> index still holds what Paarde staged. A file the user had staged keeps their version, a new
+> file leaves the index, and a file mid-merge is left alone. `git add` now uses
+> `--literal-pathspecs`, so a name with `[` or `*` no longer stages a glob's matches.
 
 ---
 
@@ -3571,3 +3606,7 @@ requirement afterwards shows the spec as **Reopened**. Full spec: `specs/spec-cl
     multiple-choice questions on files and spec documents, and a project policy that can only
     make review stricter. Builds on Epic 36. Full spec: `specs/enforced-code-review/`. 🚧 Built in
     Avalonia 2026-12-09, WinUI 2026-12-10; manual pass (T22) open.
+38. **Epic 42** — Code mode: a Spec | Code switch per project, an editor-first arrangement of the
+    same shell, a separate agent session, and bridges both ways (chat → spec, task → hand edit).
+    Builds on Epics 37 and 40. Full spec: `specs/code-mode/`. 🚧 Built in Avalonia 2026-12-21;
+    manual pass (T26) open.

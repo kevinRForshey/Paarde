@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Helpers;
+using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
@@ -51,6 +52,33 @@ public partial class ExplorerTreeViewModel : ObservableObject
         {
             workingDirectoryContext.Changed += ShowFolder;
         }
+
+        // specs/code-mode T5 (R5.10): DI passes the active mode's results. A switch re-marks the touched
+        // files on the tree last read, without walking the folder again (NFR-2).
+        if (promptResultStore is IActivePromptResults active)
+        {
+            active.Switched += (_, _) => RemarkTouched();
+        }
+    }
+
+    // The folder walk behind Root, kept so the touched badges can be redone without re-reading it.
+    private FileTreeEntry? _lastEntry;
+
+    private HashSet<string> TouchedFullPaths() => _promptResultStore.Files
+        .Select(file => ResolveFullPath(file.FilePath))
+        .ToHashSet(StringComparer.Ordinal);
+
+    private void RemarkTouched()
+    {
+        if (_lastEntry is null || Root is null)
+        {
+            return;
+        }
+
+        // As a rebuild does: the old nodes go, so the selection would point at an orphan. Not
+        // reselected, since selecting a file node opens it.
+        SelectedNode = null;
+        Root = FileTreeNodeViewModel.FromEntry(_lastEntry, TouchedFullPaths());
     }
 
     // A file node was chosen (in either tree, or by a cross-file jump). The Explorer page opens it
@@ -169,11 +197,8 @@ public partial class ExplorerTreeViewModel : ObservableObject
 
         try
         {
-            var touchedFullPaths = _promptResultStore.Files
-                .Select(file => ResolveFullPath(file.FilePath))
-                .ToHashSet(StringComparer.Ordinal);
-
-            Root = FileTreeNodeViewModel.FromEntry(FileTreeBuilder.Build(WorkingDirectoryPath), touchedFullPaths);
+            _lastEntry = FileTreeBuilder.Build(WorkingDirectoryPath);
+            Root = FileTreeNodeViewModel.FromEntry(_lastEntry, TouchedFullPaths());
             StatusMessage = string.Empty;
             StatusSeverity = NotificationSeverity.Informational;
         }

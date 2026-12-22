@@ -69,8 +69,9 @@
                     Background="{DynamicResource ChromeBackgroundBrush}"
                     BorderBrush="{DynamicResource SeparatorBrush}"
                     BorderThickness="0,0,0,1">
+                <!-- specs/code-mode R4.2: the step tab is left out (not closed) in Code mode. -->
                 <ListBox Name="TabsList"
-                         ItemsSource="{Binding Documents}"
+                         ItemsSource="{Binding VisibleDocuments}"
                          SelectedItem="{Binding Selected}"
                          ItemContainerTheme="{StaticResource WorkbenchTabItem}"
                          Background="Transparent"

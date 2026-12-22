@@ -30,8 +30,13 @@ public class RunSessionStore : IRunSessionStore
     // would sort filenames randomly within that millisecond instead.
     private static long _sequenceCounter;
 
-    public RunSessionStore(IFileService fileService, IPromptResultStore promptResultStore, IApplyHistoryLog applyHistoryLog, string sessionsFolderPath)
+    // specs/code-mode T15 (R5.7): the work mode whose agent session owns this store, written on each
+    // run it records. The Code session gets its own store over its own result (AgentSessionFactory).
+    private readonly WorkMode _mode;
+
+    public RunSessionStore(IFileService fileService, IPromptResultStore promptResultStore, IApplyHistoryLog applyHistoryLog, string sessionsFolderPath, WorkMode mode = WorkMode.Spec)
     {
+        _mode = mode;
         _fileService = fileService;
         _promptResultStore = promptResultStore;
         _applyHistoryLog = applyHistoryLog;
@@ -58,7 +63,7 @@ public class RunSessionStore : IRunSessionStore
         var startedAt = DateTimeOffset.UtcNow;
         var id = Guid.NewGuid().ToString("N");
         var sequence = Interlocked.Increment(ref _sequenceCounter);
-        var session = new RunSession(id, startedAt, workingDirectory, prompt, rawOutput, string.Empty, [], [], userPromptText, kind);
+        var session = new RunSession(id, startedAt, workingDirectory, prompt, rawOutput, string.Empty, [], [], userPromptText, kind, Mode: _mode);
         _fileService.Save(_sessionsFolderPath, $"{startedAt:yyyyMMddHHmmssfff}_{sequence:D19}_{id}.json", session);
         return id;
     }
@@ -82,10 +87,11 @@ public class RunSessionStore : IRunSessionStore
 
     public RunSession? RestoreLastSession()
     {
-        // The newest Build session: a spec draft (R4.4) has nothing to review or apply.
+        // The newest Build session of this store's mode: a spec draft (R4.4) has nothing to review or
+        // apply, and a Code-mode run must not come back as the Build step's review (code-mode AC-8).
         var (latestFileName, session) = GetSessionFileNamesNewestFirst()
             .Select(fileName => (fileName, session: _fileService.Read<RunSession>(_sessionsFolderPath, fileName)))
-            .FirstOrDefault(x => x.session is { Kind: RunKind.Build });
+            .FirstOrDefault(x => x.session is { Kind: RunKind.Build } found && found.Mode == _mode);
 
         if (session is null)
         {
@@ -139,7 +145,8 @@ public class RunSessionStore : IRunSessionStore
             _applyHistoryLog.Entries.ToList(),
             active.UserPromptText,
             active.Kind,
-            active.Review);
+            active.Review,
+            _mode);
 
         _fileService.Save(_sessionsFolderPath, active.FileName, session);
     }

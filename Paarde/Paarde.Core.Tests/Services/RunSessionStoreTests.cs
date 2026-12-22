@@ -207,6 +207,25 @@ public class RunSessionStoreTests : IDisposable
     }
 
     // specs/sdd-workflow R4.4: a spec draft is never restored as the run to review.
+    // specs/code-mode T15 (R5.7, AC-8): a Code-mode run is recorded as one, and a restart restores the
+    // newest Spec-mode run into the Build review, never the Code run after it.
+    [Fact]
+    public void CodeRuns_AreMarked_AndNotRestoredIntoTheSpecSession()
+    {
+        var codeResults = new PromptResultStore();
+        var code = new RunSessionStore(new FileService(), codeResults, new ApplyHistoryLog(), _sessionsFolder, WorkMode.Code);
+        _promptResultStore.SetResult("spec tutorial", [], "/working/dir");
+        _store.RecordRun("spec", "raw", "spec prompt");
+        codeResults.SetResult("code tutorial", [], "/working/dir");
+        code.RecordRun("code", "raw", "code prompt");
+
+        var sessions = _store.ListSessions();
+        Assert.Equal([WorkMode.Code, WorkMode.Spec], sessions.Select(s => s.Mode));
+
+        var restored = new RunSessionStore(new FileService(), new PromptResultStore(), new ApplyHistoryLog(), _sessionsFolder).RestoreLastSession();
+        Assert.Equal("spec prompt", restored?.UserPromptText);
+    }
+
     [Fact]
     public void RestoreLastSession_SkipsSpecDraftRuns()
     {

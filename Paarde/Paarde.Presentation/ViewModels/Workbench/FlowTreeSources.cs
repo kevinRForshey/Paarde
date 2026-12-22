@@ -108,7 +108,8 @@ public sealed class SpecTreeSource : IFlowTreeSource
                 Title: r.Title,
                 Shape: r.IsDone ? FlowShape.Checked : FlowShape.Unchecked,
                 Detail: r.HasReferences ? r.ReferencesText : null,
-                ToolTip: $"{r.Title}: {(r.IsDone ? "done" : "to do")}")).ToList()
+                ToolTip: $"{r.Title}: {(r.IsDone ? "done" : "to do")}",
+                TaskId: r.CanEditByHand ? r.TaskId : null)).ToList()
             : [];
 
         return new FlowTreeItem(
@@ -161,12 +162,13 @@ public sealed class BuildTreeSource : IFlowTreeSource
             Title: t.Title,
             Shape: running ? FlowShape.Running : FlowShape.Current,
             Detail: t.Id,
-            ToolTip: $"{t.Id} {t.Title}: {(running ? "the agent is working on it" : "this round's task")}")).ToList();
+            ToolTip: $"{t.Id} {t.Title}: {(running ? "the agent is working on it" : "this round's task")}",
+            TaskId: running || string.IsNullOrEmpty(t.Id) ? null : t.Id)).ToList();
 
         if (_build.NextTask is { } next && items.All(i => i.Key != $"build:{next.Id}"))
         {
             items.Add(new FlowTreeItem($"build:{next.Id}", FlowTreeNodeKind.Task, next.Title, FlowShape.NotStarted, next.Id,
-                $"{next.Id} {next.Title}: next"));
+                $"{next.Id} {next.Title}: next", TaskId: string.IsNullOrEmpty(next.Id) ? null : next.Id));
         }
 
         return items;

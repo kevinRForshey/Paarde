@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.Services;
+using Paarde.Presentation.Strings;
 
 namespace Paarde.Presentation.ViewModels.Flow;
 
@@ -12,6 +14,7 @@ namespace Paarde.Presentation.ViewModels.Flow;
 public sealed partial class HowItWorksViewModel : ObservableObject
 {
     private readonly ILocalSettingsService _settings;
+    private readonly IWorkModeService? _workMode;
 
     // Tools ▸ Help asked for it, so it shows even after the first spec.
     private bool _requested;
@@ -19,7 +22,21 @@ public sealed partial class HowItWorksViewModel : ObservableObject
     [ObservableProperty]
     private bool isVisible;
 
-    public HowItWorksViewModel(ILocalSettingsService settings) => _settings = settings;
+    public HowItWorksViewModel(ILocalSettingsService settings, IWorkModeService? workMode = null)
+    {
+        _settings = settings;
+        _workMode = workMode;
+    }
+
+    // specs/code-mode R7.1: one line about Code mode, pointing at the switch, with a link that switches.
+    public static string CodeModeLine => "WorkMode_HowItWorks".Resolve();
+
+    public static string TryCodeModeLabel => "WorkMode_TryCodeMode".Resolve();
+
+    public bool CanTryCodeMode => _workMode is not null;
+
+    [RelayCommand]
+    private void TryCodeMode() => _workMode?.Set(WorkMode.Code);
 
     public IReadOnlyList<HowItWorksLine> Lines => FlowGuidance.HowItWorks;
 

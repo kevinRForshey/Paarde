@@ -743,6 +743,219 @@ public class ApplyOrchestrationServiceTests : IDisposable
         Assert.False(result.FilesStagedInGit);
     }
 
+    [Fact]
+    public void TryUndoLastApply_StagedApply_PutsTheIndexBackToHead()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "original");
+        CommitAll();
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "proposed", "original") }, _workingDirectory);
+
+        _service.TryUndoLastApply(_workingDirectory, out _);
+
+        Assert.Equal("original", File.ReadAllText(Path.Combine(_workingDirectory, "a.txt")));
+        Assert.Empty(RunGitCapture("status", "--porcelain"));
+    }
+
+    [Fact]
+    public void TryUndoLastApply_FileTheUserHadStaged_KeepsTheUsersStagedVersion()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "original");
+        CommitAll();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "staged by user");
+        RunGit("add", "a.txt");
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "proposed", "staged by user") }, _workingDirectory);
+
+        _service.TryUndoLastApply(_workingDirectory, out _);
+
+        Assert.Equal("staged by user", Assert.Single(RunGitCapture("show", ":a.txt")));
+        Assert.Equal("M  a.txt", Assert.Single(RunGitCapture("status", "--porcelain")));
+    }
+
+    [Fact]
+    public void TryUndoLastApply_NewFile_TakesItOutOfTheIndex()
+    {
+        InitRepository();
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("new.txt", "proposed") }, _workingDirectory);
+
+        _service.TryUndoLastApply(_workingDirectory, out _);
+
+        Assert.Empty(RunGitCapture("ls-files", "--", "new.txt"));
+        Assert.Empty(RunGitCapture("diff", "--cached", "--name-only"));
+    }
+
+    [Fact]
+    public void TryUndoLastApply_StagingOff_LeavesTheIndexAlone()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "original");
+        CommitAll();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "staged by user");
+        RunGit("add", "a.txt");
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "proposed", "staged by user") }, _workingDirectory, stageAppliedFiles: false);
+        RunGit("add", "a.txt");
+
+        _service.TryUndoLastApply(_workingDirectory, out _);
+
+        // The user staged the applied version themselves; Paarde didn't, so it doesn't unstage it.
+        Assert.Equal("proposed", Assert.Single(RunGitCapture("show", ":a.txt")));
+    }
+
+    [Fact]
+    public void TryUndoLastApply_ProjectInASubfolderOfTheRepository_PutsTheIndexBack()
+    {
+        InitRepository();
+        var project = Directory.CreateDirectory(Path.Combine(_workingDirectory, "sub")).FullName;
+        File.WriteAllText(Path.Combine(project, "a.txt"), "original");
+        CommitAll();
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "proposed", "original") }, project);
+
+        _service.TryUndoLastApply(project, out _);
+
+        Assert.Empty(RunGitCapture("status", "--porcelain"));
+    }
+
+    [Fact]
+    public void RevertAllApplied_TwoStagedApplies_PutsTheIndexBackToBeforeTheFirst()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "original");
+        CommitAll();
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "first", "original") }, _workingDirectory);
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "second", "first") }, _workingDirectory);
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("b.txt", "new") }, _workingDirectory);
+
+        _service.RevertAllApplied(_workingDirectory);
+
+        Assert.Equal("original", File.ReadAllText(Path.Combine(_workingDirectory, "a.txt")));
+        Assert.Equal("?? b.txt", Assert.Single(RunGitCapture("status", "--porcelain")));
+    }
+
+    [Fact]
+    public void TryUndoLastApply_PathSpelledDifferentlyFromGit_PutsTheIndexBackWithoutUnstagingTheFile()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "original");
+        CommitAll();
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("./a.txt", "proposed", "original") }, _workingDirectory);
+
+        _service.TryUndoLastApply(_workingDirectory, out _);
+
+        Assert.Empty(RunGitCapture("status", "--porcelain"));
+    }
+
+    [Fact]
+    public void TryUndoLastApply_OneFileIgnored_StillPutsTheOthersIndexBack()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, ".gitignore"), "ignored.txt\n");
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "original");
+        CommitAll();
+        _service.ApplySelected(
+            new[]
+            {
+                new ProposedFileChangeViewModel("a.txt", "proposed", "original"),
+                new ProposedFileChangeViewModel("ignored.txt", "proposed"),
+            },
+            _workingDirectory);
+
+        _service.TryUndoLastApply(_workingDirectory, out _);
+
+        Assert.Empty(RunGitCapture("status", "--porcelain"));
+    }
+
+    [Fact]
+    public void TryUndoLastApply_UserStagedTheFileAgainAfterTheApply_KeepsTheirStagedVersion()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "original");
+        CommitAll();
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "proposed", "original") }, _workingDirectory);
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "user edit");
+        RunGit("add", "a.txt");
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "proposed");
+
+        _service.TryUndoLastApply(_workingDirectory, out _);
+
+        Assert.Equal("user edit", Assert.Single(RunGitCapture("show", ":a.txt")));
+    }
+
+    [Fact]
+    public void TryUndoLastApply_FileMidMerge_LeavesTheIndexAlone()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "base");
+        CommitAll();
+        RunGit("checkout", "-q", "-b", "other");
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "theirs");
+        CommitAll();
+        RunGit("checkout", "-q", "-");
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "ours");
+        CommitAll();
+        RunGitIgnoringExitCode("-c", "user.name=Test", "-c", "user.email=test@example.com", "merge", "other");
+        var conflicted = File.ReadAllText(Path.Combine(_workingDirectory, "a.txt"));
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "resolved", conflicted) }, _workingDirectory);
+
+        _service.TryUndoLastApply(_workingDirectory, out _);
+
+        // The apply's `git add` resolved the conflict; with no single entry from before it to put
+        // back, Undo leaves that alone rather than force-removing a file HEAD has.
+        Assert.Equal("a.txt", Assert.Single(RunGitCapture("ls-files", "--", "a.txt")));
+        Assert.DoesNotContain(RunGitCapture("status", "--porcelain"), line => line.StartsWith('D'));
+    }
+
+    [Fact]
+    public void RevertAllApplied_AfterAnUndo_PutsTheIndexBackToBeforeTheFirstApply()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "a.txt"), "original");
+        CommitAll();
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "first", "original") }, _workingDirectory);
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "second", "first") }, _workingDirectory);
+        _service.TryUndoLastApply(_workingDirectory, out _);
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("a.txt", "third", "first") }, _workingDirectory, stageAppliedFiles: false);
+
+        _service.RevertAllApplied(_workingDirectory);
+
+        Assert.Equal("original", File.ReadAllText(Path.Combine(_workingDirectory, "a.txt")));
+        Assert.Empty(RunGitCapture("status", "--porcelain"));
+    }
+
+    [Fact]
+    public void ApplySelected_NameWithGlobCharacters_StagesOnlyThatFile()
+    {
+        InitRepository();
+        File.WriteAllText(Path.Combine(_workingDirectory, "d.md"), "unrelated, never added");
+
+        _service.ApplySelected(new[] { new ProposedFileChangeViewModel("[d].md", "proposed") }, _workingDirectory);
+
+        Assert.Equal("[d].md", Assert.Single(RunGitCapture("-c", "core.quotePath=false", "diff", "--cached", "--name-only")));
+    }
+
+    private void RunGitIgnoringExitCode(params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "git",
+            WorkingDirectory = _workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(startInfo)!;
+        process.StandardOutput.ReadToEnd();
+        process.StandardError.ReadToEnd();
+        process.WaitForExit();
+    }
+
     private string[] RunGitCapture(params string[] arguments)
     {
         var startInfo = new ProcessStartInfo

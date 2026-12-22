@@ -1,4 +1,5 @@
 using Paarde.Core.Contracts.Services;
+using Paarde.Core.Models;
 
 namespace Paarde.Core.Services;
 
@@ -9,6 +10,7 @@ namespace Paarde.Core.Services;
 public class ApplyBackupStore : IApplyBackupStore
 {
     private readonly Dictionary<string, string> _snapshots = new();
+    private readonly Dictionary<string, GitIndexChange> _indexChanges = new();
 
     public void SnapshotIfAbsent(string filePath, string content)
     {
@@ -22,4 +24,19 @@ public class ApplyBackupStore : IApplyBackupStore
         _snapshots.TryGetValue(filePath, out content!);
 
     public IReadOnlyDictionary<string, string> AllSnapshots => _snapshots;
+
+    public void RecordIndexChange(string filePath, GitIndexChange change) =>
+        _indexChanges[filePath] = _indexChanges.TryGetValue(filePath, out var first)
+            ? first with { After = change.After }
+            : change;
+
+    public void RecordIndexRestored(string filePath, GitIndexEntry entry)
+    {
+        if (_indexChanges.TryGetValue(filePath, out var change))
+        {
+            _indexChanges[filePath] = change with { After = entry };
+        }
+    }
+
+    public IReadOnlyDictionary<string, GitIndexChange> IndexChanges => _indexChanges;
 }

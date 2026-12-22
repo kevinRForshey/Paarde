@@ -19,9 +19,7 @@ public class DialogService : IDialogService
             DefaultButton = ContentDialogButton.Close,
         };
 
-        // Parameterless ShowAsync() resolves the owning window itself; the app only ever has one
-        // (MainWindow), so there's no ambiguity to hand it explicitly.
-        var result = await dialog.ShowAsync();
+        var result = await ShowAsync(dialog);
 
         return result == ContentDialogResult.Primary;
     }
@@ -35,6 +33,12 @@ public class DialogService : IDialogService
             CloseButtonText = closeButtonText,
         };
 
-        await dialog.ShowAsync();
+        await ShowAsync(dialog);
     }
+
+    // The app has one window, App.MainWindow, so dialogs are shown on it. Passing it explicitly
+    // (rather than letting ShowAsync() find it through the desktop lifetime) also lets the headless
+    // render tests answer real dialogs (specs/code-mode T26).
+    private static Task<ContentDialogResult> ShowAsync(ContentDialog dialog) =>
+        App.MainWindow is { } window ? dialog.ShowAsync(window) : dialog.ShowAsync();
 }

@@ -110,30 +110,49 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
             }
         }
 
-        // RecordBatch/Record both no-op for an empty list, so a batch that applied nothing (every
-        // file conflicted, was blocked, or failed) doesn't push an undo entry, a log entry, or a
-        // pointless resave of an unchanged session.
-        _applyHistoryStore.RecordBatch(appliedChanges);
-        _applyHistoryLog.Record(ApplyHistoryEntryKind.Applied, appliedChanges.Select(c => c.FilePath).ToList());
-
         var filesStagedInGit = false;
 
-        if (appliedChanges.Count > 0)
+        if (appliedChanges.Count > 0 && stageAppliedFiles)
         {
-            // specs/spec-closed-loop R2.1: one trace record per batch, in step with the undo stack.
-            _traceStore?.RecordApply(traced);
-            _runSessionStore.Resave();
-
             // Stage exactly the files this batch actually wrote - never the whole working
             // tree - so the user's next `git status` already reflects what Paarde just applied.
             // Fails open (same posture as GitStatusService.GetStatus): not a repository, or git
             // isn't installed, just means nothing gets staged, it never blocks or undoes the apply
             // that already succeeded. stageAppliedFiles lets the caller opt out entirely (surfaced
             // as a checkbox in the UI) without touching that fail-open behavior.
-            if (stageAppliedFiles)
+            //
+            // The index entries from just before staging go onto the undo stack with the batch, so
+            // Undo and Revert put the index back too instead of leaving the applied version staged.
+            var paths = appliedChanges.Select(c => c.FilePath).ToList();
+            var indexBefore = _gitStatusService.ReadIndexEntries(workingDirectoryPath, paths);
+            filesStagedInGit = _gitStatusService.StageFiles(workingDirectoryPath, paths);
+
+            // Read back even when `git add` reported failure: it exits non-zero over one ignored
+            // path but still stages the rest, and those need putting back on Undo too.
+            var indexAfter = indexBefore is null ? null : _gitStatusService.ReadIndexEntries(workingDirectoryPath, paths);
+
+            if (indexBefore is not null && indexAfter is not null)
             {
-                filesStagedInGit = _gitStatusService.StageFiles(workingDirectoryPath, appliedChanges.Select(c => c.FilePath).ToList());
+                appliedChanges = appliedChanges.Select(c => WithStaging(c, indexBefore, indexAfter)).ToList();
+
+                foreach (var change in appliedChanges.Where(c => c.Staging is not null))
+                {
+                    _applyBackupStore.RecordIndexChange(change.FilePath, change.Staging!);
+                }
             }
+        }
+
+        // RecordBatch/Record both no-op for an empty list, so a batch that applied nothing (every
+        // file conflicted, was blocked, or failed) doesn't push an undo entry, a log entry, or a
+        // pointless resave of an unchanged session.
+        _applyHistoryStore.RecordBatch(appliedChanges);
+        _applyHistoryLog.Record(ApplyHistoryEntryKind.Applied, appliedChanges.Select(c => c.FilePath).ToList());
+
+        if (appliedChanges.Count > 0)
+        {
+            // specs/spec-closed-loop R2.1: one trace record per batch, in step with the undo stack.
+            _traceStore?.RecordApply(traced);
+            _runSessionStore.Resave();
         }
 
         return new ApplyBatchResult(results) { FilesStagedInGit = filesStagedInGit };
@@ -151,6 +170,7 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
         }
 
         result = WriteBack(changes, workingDirectoryPath);
+        RestoreIndex(changes, result, workingDirectoryPath);
         _traceStore?.RemoveLastApply();
         var succeededPaths = result.Results.Where(r => r.Succeeded).Select(r => r.FilePath).ToList();
         _applyHistoryLog.Record(ApplyHistoryEntryKind.UndoLastApply, succeededPaths);
@@ -173,7 +193,11 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
             .Select(kvp => new AppliedFileChange(kvp.Key, kvp.Value))
             .ToList();
 
+        // Each path's index goes back to how it was before Paarde first staged it this session.
+        changes = changes.Select(c => c with { Staging = _applyBackupStore.IndexChanges.GetValueOrDefault(c.FilePath) }).ToList();
+
         var result = WriteBack(changes, workingDirectoryPath);
+        RestoreIndex(changes, result, workingDirectoryPath);
         _applyHistoryStore.Clear();
         _traceStore?.RemoveSessionApplies();
         var succeededPaths = result.Results.Where(r => r.Succeeded).Select(r => r.FilePath).ToList();
@@ -185,6 +209,58 @@ public class ApplyOrchestrationService : IApplyOrchestrationService
         }
 
         return result;
+    }
+
+    private static AppliedFileChange WithStaging(
+        AppliedFileChange change,
+        IReadOnlyDictionary<string, GitIndexEntry> before,
+        IReadOnlyDictionary<string, GitIndexEntry> after) =>
+        before.TryGetValue(change.FilePath, out var b) && after.TryGetValue(change.FilePath, out var a) && b != a
+            ? change with { Staging = new GitIndexChange(b, a) }
+            : change;
+
+    // Puts back the index entry of every file that was staged by its apply and successfully
+    // written back, so `git diff --staged` stops showing a change the working tree no longer has.
+    // Only while the index still holds what Paarde staged: if the user staged or committed the
+    // file since, that's theirs and stays. A file that failed to write back keeps the applied
+    // version staged, matching what's on disk.
+    private void RestoreIndex(IReadOnlyList<AppliedFileChange> changes, RevertResult result, string workingDirectoryPath)
+    {
+        var succeeded = result.Results.Where(r => r.Succeeded).Select(r => r.FilePath).ToHashSet(StringComparer.Ordinal);
+        var staged = changes.Where(c => c.Staging is not null && succeeded.Contains(c.FilePath)).ToList();
+
+        if (staged.Count == 0)
+        {
+            return;
+        }
+
+        var current = _gitStatusService.ReadIndexEntries(workingDirectoryPath, staged.Select(c => c.FilePath).ToList());
+
+        if (current is null)
+        {
+            _logger.LogWarning("Couldn't read the git index in {WorkingDirectory}; applied files may still be staged.", workingDirectoryPath);
+            return;
+        }
+
+        var toRestore = staged
+            .Where(c => current.TryGetValue(c.FilePath, out var entry) && entry == c.Staging!.After)
+            .ToList();
+
+        if (toRestore.Count == 0)
+        {
+            return;
+        }
+
+        if (!_gitStatusService.RestoreIndexEntries(workingDirectoryPath, toRestore.Select(c => c.Staging!.Before).ToList()))
+        {
+            _logger.LogWarning("Couldn't restore the git index in {WorkingDirectory}; applied files may still be staged.", workingDirectoryPath);
+            return;
+        }
+
+        foreach (var change in toRestore)
+        {
+            _applyBackupStore.RecordIndexRestored(change.FilePath, change.Staging!.Before);
+        }
     }
 
     private static string ReadAfterApply(string filePath, string workingDirectoryPath)

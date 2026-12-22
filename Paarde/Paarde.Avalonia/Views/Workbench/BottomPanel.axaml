@@ -11,7 +11,7 @@
              xmlns:conv="using:Avalonia.Data.Converters"
              x:Class="Paarde.Avalonia.Views.Workbench.BottomPanel"
              x:DataType="vm:ShellViewModel">
-    <controls:ToolWindowFrame Name="Frame" HideCommand="{Binding Layout.Bottom.ToggleCommand, FallbackValue={x:Null}}">
+    <controls:ToolWindowFrame Name="Frame" HideCommand="{Binding Layout.HideBottomCommand}">
         <controls:ToolWindowFrame.HeaderContent>
             <ListBox Name="TabsList"
                      ItemsSource="{Binding Layout.LeftBottom}"

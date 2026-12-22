@@ -355,4 +355,91 @@
         <Setter Property="BorderThickness" Value="0,1,0,0" />
         <Setter Property="Background" Value="{DynamicResource CentreBackgroundBrush}" />
     </Style>
+
+    <!-- specs/code-mode R1.2: the Spec | Code switch on the toolbar. The checked segment sits on
+         the toolbar's pressed colour with an underline in the toolbar foreground, so it reads as
+         selected in both themes without depending on the OS accent. -->
+    <Style Selector="Border.segmented">
+        <Setter Property="BorderBrush" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="1" />
+        <Setter Property="Opacity" Value="0.95" />
+    </Style>
+    <Style Selector="RadioButton.segment">
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_SegmentBorder"
+                        Background="{TemplateBinding Background}"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Name="PART_ContentPresenter"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      VerticalAlignment="Center"
+                                      HorizontalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="RadioButton.segment TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="RadioButton.segment:pointerover">
+        <Setter Property="Background" Value="{DynamicResource ToolbarHoverBrush}" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked">
+        <Setter Property="Background" Value="{DynamicResource ToolbarPressedBrush}" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="RadioButton.segment:focus-visible /template/ Border#PART_SegmentBorder">
+        <Setter Property="BorderBrush" Value="{DynamicResource ToolbarForegroundBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <!-- specs/code-mode T13: a context chip above the Agent prompt. -->
+    <Style Selector="Border.context-chip">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="8,1,2,1" />
+        <Setter Property="Margin" Value="0,0,4,4" />
+    </Style>
+    <Style Selector="Button.chip-remove">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="Ellipse.busy-dot">
+        <Setter Property="Width" Value="7" />
+        <Setter Property="Height" Value="7" />
+        <Setter Property="Fill" Value="{DynamicResource ToolbarForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.breadcrumb-separator">
+        <Setter Property="Opacity" Value="0.7" />
+    </Style>
+
+    <!-- specs/code-mode R4.5: the Code start page. -->
+    <Style Selector="StackPanel.code-start">
+        <Setter Property="MaxWidth" Value="560" />
+        <Setter Property="Margin" Value="32,48" />
+        <Setter Property="Spacing" Value="20" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.code-start TextBlock.section">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource ChromeSecondaryForegroundBrush}" />
+    </Style>
 </Styles>

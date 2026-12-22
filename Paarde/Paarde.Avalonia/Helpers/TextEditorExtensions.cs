@@ -37,7 +37,16 @@ public static class TextEditorExtensions
         }
 
         var newText = e.NewValue as string ?? string.Empty;
-        if (editor.Text != newText)
+        if (editor.Text == newText)
+        {
+            return;
+        }
+
+        if (editor is Controls.CodeEditor codeEditor)
+        {
+            codeEditor.SetSourceText(newText);
+        }
+        else
         {
             editor.Text = newText;
         }

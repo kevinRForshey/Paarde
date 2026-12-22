@@ -116,8 +116,12 @@ public partial class ShellViewModel : ObservableRecipient
         FlowTreeViewModel flowTree,
         ToolWindowBadges badges,
         IPageService pageService,
-        IDialogService dialogService)
+        IDialogService dialogService,
+        ShellShortcutRouter shortcuts,
+        CodeStartViewModel codeStart)
     {
+        Shortcuts = shortcuts;
+        CodeStart = codeStart;
         _pageService = pageService;
         _dialogService = dialogService;
         Toolbar = toolbar;
@@ -146,6 +150,12 @@ public partial class ShellViewModel : ObservableRecipient
         quickOpenViewModel.AttachCommandPalette(commandPaletteViewModel);
         commandPaletteViewModel.AttachQuickOpen(quickOpenViewModel);
     }
+
+    // specs/code-mode T10: the mode-aware gestures (Ctrl+Shift+M, and Alt+0…5 from Code mode).
+    public ShellShortcutRouter Shortcuts { get; }
+
+    // specs/code-mode T9: the page Code mode's centre shows with no file open.
+    public CodeStartViewModel CodeStart { get; }
 
     // R6.2: a tool page's tab shows the view the frame would have shown for it.
     public Type PageViewType(Type pageViewModel) => _pageService.GetPageType(pageViewModel.FullName!);

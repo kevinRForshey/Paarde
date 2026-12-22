@@ -47,6 +47,11 @@ one main button, bottom right, for what to do next.
 
 [Using Paarde](#using-paarde) walks through each step in detail.
 
+For a quick fix, a refactor by hand or a question about the open file, the **Spec | Code** switch
+in the toolbar turns the same window into an editor with the agent beside it. There are no steps
+in that mode, and the agent's changes are still reviewed before they're applied. See
+[Code mode](#code-mode).
+
 ### Specs on disk
 
 A spec is a folder, `specs/<name>/` (or `.kiro/specs/<name>/`), holding up to three Markdown
@@ -403,14 +408,56 @@ Save shows what changed and a commit message drafted from the spec. Edit the mes
 If the folder isn't a git repository yet, Save offers to initialize one. Nothing is committed until
 you say so.
 
+## Code mode
+
+The flow is for building a feature. For everything else (a one-line fix, a refactor done by hand,
+a question about the open file) switch to **Code mode** with the **Spec | Code** switch at the left
+of the toolbar, **Ctrl+Shift+M**, or **Switch to Code mode** in the command palette. The switch is
+instant. Open files, unsaved edits, the terminal, a running program and an agent run in progress
+all carry over, and switching back puts the flow where you left it. Each project folder remembers
+its mode, and a project opened for the first time starts in Spec mode.
+
+![Code mode: Program.cs with the agent's proposed change, and the Agent panel's Review tab](docs/images/code-mode.png)
+
+- **Layout**: the stepper gives way to the open file's breadcrumb, and the step tab and Flow tool
+  window are hidden. The first time, Project opens on the left, Agent on the right and Terminal at
+  the bottom. After that Code mode keeps its own layout, so your Spec-mode layout doesn't change.
+- **Start page**: with no file open, the centre offers **Go to file** (Ctrl+P), **Ask the agent**,
+  your recent files, and, with no project open, **Open folder** and your recent projects.
+- **The agent**: type any request in the Agent panel. The open file and the selection are sent
+  along as context chips, which you can remove, and `@` adds more files. The proposed changes show
+  as a diff in the file's gutter and in the **Review** tab, where you untick, edit and **Apply**
+  them as on the Build step, with backups and **Undo**. [Enforced code review](#enforced-code-review)
+  applies here too.
+- **Kept apart from your specs**: Code mode has its own agent session. Its runs never become the
+  Build step's result, tick a task, or appear in the trace or Verify, and the Build step's review
+  waits untouched in Spec mode. History marks Code-mode runs with a **Code** chip.
+- **Alt+1 … Alt+5** and **Alt+0** switch back to Spec mode and then go to that step or the Flow
+  window.
+
+Two bridges move work between the modes:
+
+- **Turn into a spec**, at the top of the Agent panel (or **Turn chat into a spec** in the
+  palette), is for a chat that grew into a feature. It switches to Spec mode and opens **+ New
+  spec** with the description filled in: what you asked, the files your applied changes touched,
+  and a suggested name. Nothing is drafted until you start it, and the chat stays as it was.
+- **Edit code by hand**, the pencil on an open task of an approved task list (on the Spec step,
+  in the Flow window and on the Build step), is for a task that's quicker to write yourself. It
+  switches to Code mode, opens the task's files, and shows a bar above the editor: *Working on T6:
+  …*, with the number of files changed, **Mark done**, **Back to spec** and **Stop**. **Mark done**
+  asks you to review the changed files when code review is on, ticks the task in `tasks.md`,
+  records the files in `trace.json`, and takes you back to the Spec step. Edits made in the
+  terminal or another editor count too. The task bar survives a restart, and **Stop** leaves the
+  task open.
+
 ## Around the flow
 
 The flow is the main way to work, but the window around it works like an IDE.
 
 ![The Project tool window beside the Spec step](docs/images/project-files.png)
 
-- **Toolbar**: the project and branch on the left, the step stepper in the middle, and on the
-  right **Save tokens**, **Search**, **Settings**, and the Build, Run and Stop buttons with their
+- **Toolbar**: the project and branch on the left, then the **Spec | Code** switch and the step
+  stepper (the file breadcrumb in Code mode), and on the right **Save tokens**, **Search**, **Settings**, and the Build, Run and Stop buttons with their
   run configuration.
 - **Left strip, top**: **Flow** (the spec, its phases and tasks, and the five steps as a tree),
   **Project** (the file tree), **Spec files**, and **Changes** (git status).
@@ -434,6 +481,7 @@ The flow is the main way to work, but the window around it works like an IDE.
 | Ctrl+P | Open a file by name |
 | Alt+0, Alt+6, Alt+7, Alt+8, Alt+9 | Flow, Project, Spec files, Changes, Problems |
 | Alt+F12 | Terminal |
+| Ctrl+Shift+M | Switch between Spec mode and [Code mode](#code-mode) |
 
 ![The command palette, filtered to "go to"](docs/images/command-palette.png)
 

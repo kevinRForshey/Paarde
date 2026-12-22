@@ -3,6 +3,9 @@
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:conv="using:Avalonia.Data.Converters"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:pvm="using:Paarde.Presentation.ViewModels.Prompt"
+             xmlns:models="using:Paarde.Presentation.Models"
+             xmlns:icons="using:Paarde.Presentation.Icons"
              x:Class="Paarde.Avalonia.Views.ComposePanelControl"
              x:DataType="vm:PromptViewModel">
 
@@ -99,13 +102,43 @@
         </StackPanel>
 
         <!-- A Grid rather than a StackPanel so the prompt box fills the * row. -->
-        <Grid Grid.Row="3" Margin="0,8,0,0" RowDefinitions="Auto,*" RowSpacing="4">
+        <Grid Grid.Row="3" Margin="0,8,0,0" RowDefinitions="Auto,Auto,*" RowSpacing="4">
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0" Text="Prompt text" FontSize="12" Opacity="0.7" />
                 <TextBlock Grid.Column="1" Text="{Binding EstimatedTokenCountDisplay}" FontSize="12" Opacity="0.7" />
             </Grid>
+            <!-- specs/code-mode T13 (R5.2): the Code session's context chips (the open file, the
+                 selection), each removable. Bound through DataContext so the Spec session (no
+                 Context) shows nothing and logs no binding error. -->
+            <ItemsControl Grid.Row="1" Name="ContextChips"
+                          DataContext="{Binding Context}"
+                          x:DataType="pvm:PromptContextChipsViewModel"
+                          ItemsSource="{Binding Chips}"
+                          IsVisible="{Binding HasChips, FallbackValue=False}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:PromptContextChip">
+                        <Border Classes="context-chip" ToolTip.Tip="{Binding Context}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontSize="12" />
+                                <Button Classes="chip-remove"
+                                        AutomationProperties.Name="Remove context"
+                                        ToolTip.Tip="Don't send this with the prompt"
+                                        Command="{Binding $parent[ItemsControl].((pvm:PromptContextChipsViewModel)DataContext).RemoveCommand}"
+                                        CommandParameter="{Binding}">
+                                    <TextBlock Classes="glyph" FontSize="10" Text="{x:Static icons:NavIcons.Close}" />
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <TextBox Name="PromptTextBox"
-                     Grid.Row="1"
+                     Grid.Row="2"
                      Text="{Binding PromptText}"
                      Watermark="Enter the prompt you want to send to Claude Code..."
                      MinHeight="96"

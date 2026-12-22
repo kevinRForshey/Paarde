@@ -1,5 +1,6 @@
 
 using Paarde.Core.Models;
+using Paarde.Presentation.Models;
 using Paarde.Presentation.Contracts.Services;
 
 namespace Paarde.Presentation.Tests.Fakes;
@@ -20,8 +21,23 @@ public class FakeActiveEditorContext : IActiveEditorContext
 
     public event Action<string?, LspDocumentSymbol?>? DocumentChanged;
 
-    public void SetActiveDocument(string? filePath, LspDocumentSymbol? documentSymbols) =>
+    public void SetActiveDocument(string? filePath, LspDocumentSymbol? documentSymbols)
+    {
+        FilePath = filePath;
         DocumentChanged?.Invoke(filePath, documentSymbols);
+    }
+
+    public string? FilePath { get; private set; }
+
+    public EditorSelection? Selection { get; private set; }
+
+    public event Action? SelectionChanged;
+
+    public void SetSelection(EditorSelection? selection)
+    {
+        Selection = selection;
+        SelectionChanged?.Invoke();
+    }
 
     public object? Owner { get; private set; }
 

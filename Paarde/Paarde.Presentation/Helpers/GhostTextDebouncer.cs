@@ -23,6 +23,8 @@ public sealed class GhostTextDebouncer(TimeSpan delay)
     // between NotifyInput and the delay elapsing.
     public void Cancel() => _pending = false;
 
+    public bool IsPending => _pending;
+
     public bool ShouldFire(DateTimeOffset now)
     {
         if (!_pending || now - _lastInputAt < delay)

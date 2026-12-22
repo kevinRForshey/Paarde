@@ -17,6 +17,7 @@ public static class SpecChecklistBuilder
     {
         var changedIds = (changed ?? []).ToDictionary<AffectedTask, SpecItem, IReadOnlyList<string>>(a => a.Task, a => a.ChangedIds, ReferenceEqualityComparer.Instance);
         var rows = new List<SpecChecklistRow>();
+        var ids = TaskIdAssigner.Assign(document);
         void Walk(SpecItem item, int depth)
         {
             foreach (var child in item.ChildItems)
@@ -35,7 +36,8 @@ public static class SpecChecklistBuilder
                         highlightOpen && isLeafTask && !done)
                     {
                         References = references,
-                        ChangedRequirements = changedIds.TryGetValue(child, out var ids) ? ids : [],
+                        ChangedRequirements = changedIds.TryGetValue(child, out var changedForTask) ? changedForTask : [],
+                        TaskId = isLeafTask ? ids.IdOf(child) : null,
                     });
                 }
 

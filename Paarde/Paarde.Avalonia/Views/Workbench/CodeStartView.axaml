@@ -1,0 +1,61 @@
+<!-- specs/code-mode R4.5, R7.2, R2.3: what Code mode's centre shows with no file open. Recent
+     files, Go to file (Ctrl+P), Ask the agent and, with no project, Open folder and recent
+     projects. The first visit shows what Code mode does and doesn't do, until dismissed. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="Paarde.Avalonia.Views.Workbench.CodeStartView"
+             x:DataType="wb:CodeStartViewModel"
+             AutomationProperties.Name="Code mode start page">
+    <ScrollViewer>
+        <StackPanel Classes="code-start">
+            <ui:InfoBar Name="Intro"
+                        Message="{x:Static wb:CodeStartViewModel.IntroText}"
+                        Severity="Informational"
+                        IsClosable="True"
+                        IsOpen="{Binding ShowIntro}"
+                        CloseButtonCommand="{Binding DismissIntroCommand}" />
+
+            <TextBlock Text="Edit files directly and ask the agent for changes." FontSize="18" TextWrapping="Wrap" />
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Name="GoToFileButton" Classes="accent" Command="{Binding GoToFileCommand}"
+                        ToolTip.Tip="Find a file by name (Ctrl+P)" AutomationProperties.Name="Go to file">
+                    <TextBlock Text="Go to file…  Ctrl+P" />
+                </Button>
+                <Button Name="AskAgentButton" Command="{Binding AskAgentCommand}"
+                        ToolTip.Tip="Open the Agent window and type a request" Content="Ask the agent" />
+                <Button Name="OpenFolderButton" Command="{Binding OpenFolderCommand}"
+                        IsVisible="{Binding !HasProject}" Content="Open folder…" />
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding HasRecentFiles}">
+                <TextBlock Classes="section" Text="Recent files" />
+                <ItemsControl Name="RecentFilesList" ItemsSource="{Binding RecentFiles}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="wb:RecentFileItem">
+                            <Button Classes="link" Content="{Binding DisplayPath}" HorizontalAlignment="Left"
+                                    ToolTip.Tip="{Binding FullPath}"
+                                    Command="{Binding $parent[ItemsControl].((wb:CodeStartViewModel)DataContext).OpenRecentFileCommand}"
+                                    CommandParameter="{Binding FullPath}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding !HasProject}">
+                <TextBlock Classes="section" Text="Recent projects" IsVisible="{Binding HasRecentProjects}" />
+                <ItemsControl Name="RecentProjectsList" ItemsSource="{Binding RecentProjects}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Button Classes="link" Content="{Binding}" HorizontalAlignment="Left"
+                                    Command="{Binding $parent[ItemsControl].((wb:CodeStartViewModel)DataContext).OpenRecentProjectCommand}"
+                                    CommandParameter="{Binding}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

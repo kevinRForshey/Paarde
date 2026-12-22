@@ -47,6 +47,10 @@ public enum RunKind
 // template. Defaults to "" so a session file written before this field existed still deserializes
 // (Json.NET falls back to a constructor parameter's default when the JSON has no matching
 // property) instead of throwing.
+//
+// Mode is the work mode whose agent session started the run (specs/code-mode T2, R5.7). It
+// defaults to Spec for the same reason, so every session saved before Code mode existed reads as
+// a Spec-mode run.
 public record RunSession(
     string Id,
     DateTimeOffset StartedAt,
@@ -58,7 +62,8 @@ public record RunSession(
     IReadOnlyList<ApplyHistoryEntry> ApplyLog,
     string UserPromptText = "",
     RunKind Kind = RunKind.Build,
-    ReviewRecord? Review = null)
+    ReviewRecord? Review = null,
+    WorkMode Mode = WorkMode.Spec)
 {
     // Derived, not persisted-for-a-reason data - mirrors ApplyHistoryEntry.FileCount - for the
     // History page's master list to show without the view having to know Files is a list.

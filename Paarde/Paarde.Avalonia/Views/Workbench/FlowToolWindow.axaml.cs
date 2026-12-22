@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using Paarde.Presentation.ViewModels.Workbench;
@@ -13,7 +12,8 @@ public partial class FlowToolWindow : UserControl
     // R5.2.2: a click on a row's content goes there. Clicks on the expander chevron toggle only.
     private void OnTreeTapped(object? sender, TappedEventArgs e)
     {
-        if (e.Source is not Control source || source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null)
+        // The expander toggle and a row's Edit code by hand button (code-mode R9.1) don't activate the row.
+        if (e.Source is not Control source || source.FindAncestorOfType<Button>(includeSelf: true) is not null)
         {
             return;
         }

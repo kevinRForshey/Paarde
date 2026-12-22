@@ -93,6 +93,9 @@ public partial class OpenFileTabViewModel : ObservableObject
 
     public event Action? PinToggled;
 
+    // specs/code-mode T21 (R9.3): the task bar's changed-file count refreshes on save.
+    public event Action<OpenFileTabViewModel>? Saved;
+
     partial void OnIsPinnedChanged(bool value)
     {
         OnPropertyChanged(nameof(PinMenuItemLabel));
@@ -263,6 +266,7 @@ public partial class OpenFileTabViewModel : ObservableObject
             _fileChangeApplyService.WriteRaw(relativePath, Content, _workingDirectoryPath);
             _originalContentOnDisk = Content;
             IsDirty = false;
+            Saved?.Invoke(this);
             StatusMessage = string.Format("Explorer_SaveSucceeded".Resolve(), relativePath);
             StatusSeverity = NotificationSeverity.Success;
         }

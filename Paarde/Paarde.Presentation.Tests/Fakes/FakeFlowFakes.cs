@@ -49,6 +49,9 @@ public class FakeFlowSpecSource : IFlowSpecSource
 
     public List<string> MarkedDone { get; } = new();
 
+    // The open spec's folder, as GetBuildContext reports it.
+    public string SpecFolderPath { get; set; } = "/repo/specs/demo";
+
     public SpecBuildContext? GetBuildContext()
     {
         if (Tasks.Count == 0 && CanBuild)
@@ -56,7 +59,7 @@ public class FakeFlowSpecSource : IFlowSpecSource
             return null;
         }
 
-        var spec = SpecFolder.ForFolder("/repo/specs/demo");
+        var spec = SpecFolder.ForFolder(SpecFolderPath);
         var phases = Enum.GetValues<SpecPhase>().Select(p => new PhaseState(p, PhaseStatus.Approved, false, null, false, null)).ToList();
         var gate = new GateResult(SpecKind.Full, phases, SuggestedPhase, CanBuild, BuildBlockedReason, Tasks.Count, Tasks.Count + Done.Count);
         return new SpecBuildContext(spec, gate, Tasks.ToList(), RequirementsText, DesignText);

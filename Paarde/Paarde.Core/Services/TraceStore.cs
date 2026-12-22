@@ -45,6 +45,27 @@ public sealed class TraceStore(IPromptResultStore results, TimeProvider? time = 
         Update(folder, existing => [.. existing, .. entries]);
     }
 
+    public void RecordUntracedApply()
+    {
+        lock (_gate)
+        {
+            _applies.Push((Guid.NewGuid().ToString("N")[..12], null));
+        }
+    }
+
+    public void RecordManual(string specFolder, string taskId, IReadOnlyList<ChangedFile> files)
+    {
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        var applyId = "manual-" + Guid.NewGuid().ToString("N")[..12];
+        var at = _time.GetUtcNow();
+        var entries = files.Select(f => new TraceEntry(taskId, TraceFile.NormalizePath(f.Path), f.Added, f.Removed, at, applyId)).ToList();
+        Update(specFolder, existing => [.. existing, .. entries]);
+    }
+
     public void RemoveLastApply()
     {
         (string ApplyId, string? SpecFolder) last;

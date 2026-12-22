@@ -15,6 +15,8 @@ using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels.Flow;
 
+using Paarde.Presentation.ViewModels.Workbench;
+
 namespace Paarde.Presentation.ViewModels;
 
 // The guided flow's Spec step (specs/sdd-workflow R2, R3). With no specs yet it asks for a few
@@ -115,8 +117,10 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         AgentCostLedger? ledger = null,
         Microsoft.Extensions.Options.IOptions<LocalSettingsOptions>? options = null,
         IChangeImpactDialog? impactDialog = null,
-        TraceViewModel? trace = null)
+        TraceViewModel? trace = null,
+        ManualTaskBarViewModel? manualTask = null)
     {
+        ManualTask = manualTask;
         _impactDialog = impactDialog;
         Trace = trace;
         _opensLastSpec = options is null || options.Value.ReopenLastProject;
@@ -126,6 +130,7 @@ public sealed partial class SpecStepViewModel : ObservableObject, IFlowStepPage,
         if (navigator is not null)
         {
             navigator.PhaseRequested += (_, phase) => ShowPhase(phase);
+            navigator.NewSpecRequested += (_, request) => OnNewSpecRequested(request);
         }
 
         if (quickRun is not null)

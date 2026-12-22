@@ -42,7 +42,7 @@ public sealed class SpecFileWatcher : ISpecFileWatcher
                 IncludeSubdirectories = false,
             };
             watcher.Changed += (_, e) => OnPresent(generation, e.FullPath);
-            watcher.Created += (_, e) => OnPresent(generation, e.FullPath);
+            watcher.Created += (_, e) => OnCreated(generation, e.FullPath);
             watcher.Deleted += (_, e) => OnVanished(generation, e.FullPath, null);
             watcher.Renamed += (_, e) =>
             {
@@ -94,6 +94,27 @@ public sealed class SpecFileWatcher : ISpecFileWatcher
         }
 
         Changed?.Invoke();
+    }
+
+    // On Linux, inotify sends a rename as a moved-from/moved-to pair. .NET only joins them into one
+    // Renamed event when both arrive in the same read, so under load a rename can show up as
+    // Deleted(old) + Created(new). If another file appears in the folder while ours is missing
+    // (within ReappearWindow), take it as the rename target (specs/spec-todo R7.5).
+    private void OnCreated(int generation, string fullPath)
+    {
+        if (IsOurs(generation, fullPath))
+        {
+            OnPresent(generation, fullPath);
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (generation == _generation && _path is not null && _vanishTimer is not null && _renamedTo is null)
+            {
+                _renamedTo = fullPath;
+            }
+        }
     }
 
     private void OnVanished(int generation, string fullPath, string? renamedTo)

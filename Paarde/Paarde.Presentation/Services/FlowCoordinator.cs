@@ -30,6 +30,8 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
     private readonly HashSet<FlowStep> _done = [];
     private (string PageKey, FlowEntryReason Reason)? _pendingEntry;
     private readonly Task _savedWorkingDirectoryLoad = Task.CompletedTask;
+    private readonly IWorkModeService? _workMode;
+    private Task _workModeLoad = Task.CompletedTask;
 
     [ObservableProperty]
     private FlowStep currentStep = FlowStep.Folder;
@@ -60,8 +62,11 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         ILocalSettingsService localSettingsService,
         IUiDispatcher uiDispatcher,
         IFlowPageAdapterFactory adapterFactory,
-        ILogger<FlowCoordinator>? logger = null)
+        ILogger<FlowCoordinator>? logger = null,
+        IWorkModeService? workMode = null)
     {
+        // specs/code-mode T3: assigned before the first OnWorkingDirectoryChanged below.
+        _workMode = workMode;
         _logger = logger ?? NullLogger<FlowCoordinator>.Instance;
         _navigationService = navigationService;
         _localSettingsService = localSettingsService;
@@ -268,12 +273,21 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
             if (!string.IsNullOrWhiteSpace(saved) && string.IsNullOrWhiteSpace(WorkingDirectoryPath))
             {
                 OnWorkingDirectoryChanged(saved);
+                await _workModeLoad;
+                return;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
         {
             // Settings unreadable: the flow just starts with no folder.
             _logger.LogWarning(ex, "Couldn't read the saved project folder; starting with none.");
+        }
+
+        // specs/code-mode T3: no project to restore. The work mode still loads (with no folder), so it
+        // reads the Code intro flag (R7.2).
+        if (string.IsNullOrWhiteSpace(WorkingDirectoryPath) && _workMode is not null)
+        {
+            await _workMode.LoadForFolderAsync(null);
         }
     }
 
@@ -286,6 +300,8 @@ public sealed partial class FlowCoordinator : ObservableObject, IFlowCoordinator
         }
 
         WorkingDirectoryPath = path;
+        // specs/code-mode T3 (R2.2): each project opens in its own saved mode.
+        _workModeLoad = _workMode?.LoadForFolderAsync(path) ?? Task.CompletedTask;
         _done.Clear();
         RunNumber = 1;
         RoundGoal = null;
