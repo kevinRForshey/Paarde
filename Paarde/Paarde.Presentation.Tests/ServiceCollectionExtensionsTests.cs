@@ -15,11 +15,21 @@ public class ServiceCollectionExtensionsTests : IDisposable
 {
     private readonly string _appData = Path.Combine(Path.GetTempPath(), "paarde-di-" + Guid.NewGuid().ToString("N"));
 
+    // Resolving every registration constructs view models that start settings loads/saves without
+    // awaiting them, so a write can still land in _appData while it is being deleted ("Directory not
+    // empty", seen on Linux CI for PR #52). Retry briefly; the test has already passed by now.
     public void Dispose()
     {
-        if (Directory.Exists(_appData))
+        for (var attempt = 1; Directory.Exists(_appData); attempt++)
         {
-            Directory.Delete(_appData, recursive: true);
+            try
+            {
+                Directory.Delete(_appData, recursive: true);
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                Thread.Sleep(50);
+            }
         }
     }
 
