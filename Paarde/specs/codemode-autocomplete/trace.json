@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "taskId": "T1",
+      "path": "Paarde.Presentation/Contracts/Services/ICompletionProvider.cs",
+      "added": 13,
+      "removed": 0,
+      "at": "2026-12-23T09:28:08.7177884+00:00",
+      "applyId": "e3a6b68d9b59"
+    },
+    {
+      "taskId": "T1",
+      "path": "Paarde.Presentation/Models/CompletionItem.cs",
+      "added": 18,
+      "removed": 0,
+      "at": "2026-12-23T09:28:08.7177884+00:00",
+      "applyId": "e3a6b68d9b59"
+    },
+    {
+      "taskId": "T1",
+      "path": "Paarde.Presentation/ServiceCollectionExtensions.cs",
+      "added": 3,
+      "removed": 0,
+      "at": "2026-12-23T09:28:08.7177884+00:00",
+      "applyId": "e3a6b68d9b59"
+    },
+    {
+      "taskId": "T1",
+      "path": "Paarde.Presentation/Services/EmptyCompletionProvider.cs",
+      "added": 11,
+      "removed": 0,
+      "at": "2026-12-23T09:28:08.7177884+00:00",
+      "applyId": "e3a6b68d9b59"
+    },
+    {
+      "taskId": "T2",
+      "path": "Paarde.Presentation.Tests/DocumentMemberCompletionProviderTests.cs",
+      "added": 74,
+      "removed": 0,
+      "at": "2026-12-23T11:29:56.456378+00:00",
+      "applyId": "093ea4343bdd"
+    },
+    {
+      "taskId": "T2",
+      "path": "Paarde.Presentation/ServiceCollectionExtensions.cs",
+      "added": 3,
+      "removed": 3,
+      "at": "2026-12-23T11:29:56.456378+00:00",
+      "applyId": "093ea4343bdd"
+    },
+    {
+      "taskId": "T2",
+      "path": "Paarde.Presentation/Services/DocumentMemberCompletionProvider.cs",
+      "added": 77,
+      "removed": 0,
+      "at": "2026-12-23T11:29:56.456378+00:00",
+      "applyId": "093ea4343bdd"
+    },
+    {
+      "taskId": "T2",
+      "path": "Paarde.Presentation/Services/EmptyCompletionProvider.cs",
+      "added": 3,
+      "removed": 2,
+      "at": "2026-12-23T11:29:56.456378+00:00",
+      "applyId": "093ea4343bdd"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation.Tests/CompletionViewModelTests.cs",
+      "added": 82,
+      "removed": 0,
+      "at": "2026-12-23T11:37:35.4603601+00:00",
+      "applyId": "e87fb2ab30d6"
+    },
+    {
+      "taskId": "T3",
+      "path": "Paarde.Presentation/ViewModels/CompletionViewModel.cs",
+      "added": 76,
+      "removed": 0,
+      "at": "2026-12-23T11:37:35.4603601+00:00",
+      "applyId": "e87fb2ab30d6"
+    },
+    {
+      "taskId": "T3",
+      "path": "specs/codemode-autocomplete/tasks.md",
+      "added": 2,
+      "removed": 1,
+      "at": "2026-12-23T11:37:35.4603601+00:00",
+      "applyId": "e87fb2ab30d6"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation.Tests/CompletionViewModelTests.cs",
+      "added": 53,
+      "removed": 1,
+      "at": "2026-12-23T11:40:07.2354667+00:00",
+      "applyId": "5309243676f8"
+    },
+    {
+      "taskId": "T4",
+      "path": "Paarde.Presentation/ViewModels/CompletionViewModel.cs",
+      "added": 15,
+      "removed": 1,
+      "at": "2026-12-23T11:40:07.2354667+00:00",
+      "applyId": "5309243676f8"
+    },
+    {
+      "taskId": "T4",
+      "path": "specs/codemode-autocomplete/tasks.md",
+      "added": 2,
+      "removed": 1,
+      "at": "2026-12-23T11:40:07.2354667+00:00",
+      "applyId": "5309243676f8"
+    },
+    {
+      "taskId": "T5",
+      "path": "Paarde.Presentation.Tests/CompletionViewModelTests.cs",
+      "added": 60,
+      "removed": 3,
+      "at": "2026-12-23T11:45:35.4670454+00:00",
+      "applyId": "5c2e92797355"
+    },
+    {
+      "taskId": "T5",
+      "path": "Paarde.Presentation/Models/CompletionTextEdit.cs",
+      "added": 14,
+      "removed": 0,
+      "at": "2026-12-23T11:45:35.4670454+00:00",
+      "applyId": "5c2e92797355"
+    },
+    {
+      "taskId": "T5",
+      "path": "Paarde.Presentation/ViewModels/CompletionViewModel.cs",
+      "added": 28,
+      "removed": 3,
+      "at": "2026-12-23T11:45:35.4670454+00:00",
+      "applyId": "5c2e92797355"
+    },
+    {
+      "taskId": "T6",
+      "path": "Paarde.Presentation.Tests/CompletionViewModelTests.cs",
+      "added": 91,
+      "removed": 1,
+      "at": "2026-12-23T11:48:24.5367313+00:00",
+      "applyId": "98b03a4970c7"
+    },
+    {
+      "taskId": "T6",
+      "path": "Paarde.Presentation/ViewModels/CompletionViewModel.cs",
+      "added": 70,
+      "removed": 13,
+      "at": "2026-12-23T11:48:24.5367313+00:00",
+      "applyId": "98b03a4970c7"
+    },
+    {
+      "taskId": "T6",
+      "path": "specs/codemode-autocomplete/tasks.md",
+      "added": 2,
+      "removed": 1,
+      "at": "2026-12-23T11:48:24.5367313+00:00",
+      "applyId": "98b03a4970c7"
+    },
+    {
+      "taskId": "T7",
+      "path": "Paarde.Avalonia/Views/ExplorerFileTabControl.axaml",
+      "added": 36,
+      "removed": 0,
+      "at": "2026-12-23T11:56:57.3075905+00:00",
+      "applyId": "210ac058e78b"
+    },
+    {
+      "taskId": "T7",
+      "path": "Paarde.Avalonia/Views/ExplorerFileTabControl.axaml.cs",
+      "added": 46,
+      "removed": 0,
+      "at": "2026-12-23T11:56:57.3075905+00:00",
+      "applyId": "210ac058e78b"
+    },
+    {
+      "taskId": "T8",
+      "path": "Paarde.Avalonia/Views/ExplorerFileTabControl.axaml.cs",
+      "added": 56,
+      "removed": 0,
+      "at": "2026-12-23T12:10:43.8345898+00:00",
+      "applyId": "e30b1f69ee7a"
+    },
+    {
+      "taskId": "T9",
+      "path": "Paarde.Avalonia/Views/ExplorerFileTabControl.axaml",
+      "added": 5,
+      "removed": 1,
+      "at": "2026-12-23T12:19:17.8498776+00:00",
+      "applyId": "0932fb122cb4"
+    },
+    {
+      "taskId": "T9",
+      "path": "Paarde.Avalonia/Views/ExplorerFileTabControl.axaml.cs",
+      "added": 37,
+      "removed": 0,
+      "at": "2026-12-23T12:19:17.8498776+00:00",
+      "applyId": "0932fb122cb4"
+    },
+    {
+      "taskId": "T9",
+      "path": "Paarde.Presentation.Tests/CompletionViewModelTests.cs",
+      "added": 52,
+      "removed": 1,
+      "at": "2026-12-23T12:19:17.8498776+00:00",
+      "applyId": "0932fb122cb4"
+    },
+    {
+      "taskId": "T9",
+      "path": "Paarde.Presentation/ViewModels/CompletionViewModel.cs",
+      "added": 14,
+      "removed": 0,
+      "at": "2026-12-23T12:19:17.8498776+00:00",
+      "applyId": "0932fb122cb4"
+    }
+  ]
+}

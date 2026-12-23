@@ -429,6 +429,11 @@ its mode, and a project opened for the first time starts in Spec mode.
   as a diff in the file's gutter and in the **Review** tab, where you untick, edit and **Apply**
   them as on the Build step, with backups and **Undo**. [Enforced code review](#enforced-code-review)
   applies here too.
+- **Autocomplete**: typing `.` in the editor opens a list of members that can follow it, taken
+  from the names that come after a `.` elsewhere in the open file. Keep typing to narrow the list.
+  **Up** and **Down** move through it, **Enter** or **Tab** inserts the selected item, and
+  **Escape** closes it without changing anything. With the mouse, click an item to select it and
+  double-click to insert it; a click outside the list closes it.
 - **Kept apart from your specs**: Code mode has its own agent session. Its runs never become the
   Build step's result, tick a task, or appear in the trace or Verify, and the Build step's review
   waits untouched in Spec mode. History marks Code-mode runs with a **Code** chip.
