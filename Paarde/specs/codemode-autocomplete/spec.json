@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "kind": "quick",
+  "phases": {
+    "tasks": {
+      "approvedAt": "2026-12-23T03:23:35.029658-06:00",
+      "sha256": "c922147d28f4a9e07b04884659fdd629fb2bb22c373e27ac6b1316b6b552b264"
+    }
+  }
+}

@@ -262,6 +262,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MainToolbarViewModel>();
         services.AddSingleton<ManualTaskBarViewModel>();
         services.AddSingleton<CodeStartViewModel>();
+        // specs/codemode-autocomplete T1/T2: suggestions for the Code mode editor's "." popup, built from
+        // the members the open document already uses. Stateless, so one instance serves every editor.
+        services.AddSingleton<ICompletionProvider, DocumentMemberCompletionProvider>();
+        // One popup state per editor, so transient; it gets the shared provider above.
+        services.AddTransient<CompletionViewModel>();
         services.AddSingleton<ShellShortcutRouter>();
         services.AddSingleton<IFlowTreeSource, SpecTreeSource>();
         services.AddSingleton<IFlowTreeSource, BuildTreeSource>();

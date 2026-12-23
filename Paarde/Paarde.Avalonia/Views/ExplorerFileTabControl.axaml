@@ -151,6 +151,46 @@
                         </Flyout>
                     </FlyoutBase.AttachedFlyout>
                 </controls:CodeEditor>
+
+                <!-- specs/codemode-autocomplete T7: the "." autocomplete popup. Its DataContext is this
+                     tab's own CompletionViewModel (set in code-behind), not OpenFileTabViewModel.
+                     Bindings are OneWay so the view model stays the single source of truth;
+                     PlacementTarget/PlacementRect are set to the caret each time it opens.
+                     T9: light dismiss closes it on a click outside, and that click still reaches the
+                     editor; code-behind's Closed handler then cancels the view model, so nothing is inserted. -->
+                <Popup Name="CompletionPopup"
+                       Grid.Row="1"
+                       Placement="BottomEdgeAlignedLeft"
+                       IsLightDismissEnabled="True"
+                       OverlayDismissEventPassThrough="True"
+                       IsOpen="{Binding IsOpen, Mode=OneWay}">
+                    <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource OverlayCornerRadius}"
+                            Padding="2">
+                        <ListBox Name="CompletionListBox"
+                                 MaxHeight="240"
+                                 MinWidth="200"
+                                 Focusable="False"
+                                 ItemsSource="{Binding Items}"
+                                 SelectedIndex="{Binding SelectedIndex, Mode=OneWay}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding Kind}"
+                                                   MinWidth="56"
+                                                   FontSize="11"
+                                                   Opacity="0.6"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding DisplayText}"
+                                                   FontFamily="Cascadia Mono,Consolas,monospace" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Popup>
             </Grid>
         </Grid>
 

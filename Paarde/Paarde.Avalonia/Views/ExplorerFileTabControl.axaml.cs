@@ -1,10 +1,13 @@
 using System.IO;
 using System.Linq;
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using Microsoft.Extensions.Logging;
 
@@ -49,6 +52,10 @@ public partial class ExplorerFileTabControl : UserControl
     // References and the outline jump through it, wherever the tab is shown (a centre tab in the
     // shell, or WinUI's Explorer page).
     private readonly OpenFilesViewModel _files = App.GetService<OpenFilesViewModel>();
+
+    // specs/codemode-autocomplete T7: the "." popup's state belongs to this editor alone. The view model
+    // is transient, so each tab gets its own, and it holds the shared provider itself.
+    private readonly CompletionViewModel _completion = App.GetService<CompletionViewModel>();
 
     public ExplorerFileTabControl()
     {
@@ -198,6 +205,29 @@ public partial class ExplorerFileTabControl : UserControl
             }
         };
 
+        // specs/codemode-autocomplete T7: typing "." asks the provider and opens the popup at the caret;
+        // every later edit refilters it (T6's Filter is a no-op while the popup is closed).
+        CompletionPopup.DataContext = _completion;
+        CompletionPopup.PlacementTarget = textArea.TextView;
+        textArea.TextEntered += OnTextAreaTextEnteredForCompletion;
+
+        // specs/codemode-autocomplete T8: Tunnel on the CodeEditor runs before the TextArea's own tunnel
+        // handler (ghost-text Tab/Escape) and before AvaloniaEdit's Enter/Tab/arrow bindings, so while the
+        // popup is open those keys drive the popup and never reach the editor.
+        Editor.AddHandler(KeyDownEvent, OnEditorKeyDownForCompletion, RoutingStrategies.Tunnel);
+
+        // specs/codemode-autocomplete T9: mouse picks and a click outside the popup closes it.
+        CompletionListBox.AddHandler(PointerPressedEvent, OnCompletionListPointerPressed, RoutingStrategies.Tunnel);
+        CompletionPopup.Closed += OnCompletionPopupClosed;
+        Editor.TextChanged += (_, _) =>
+        {
+            if (Editor.Document is { } document)
+            {
+                _completion.Filter(document.Text, Editor.CaretOffset);
+            }
+        };
+        Unloaded += (_, _) => _completion.CancelCommand.Execute(null);
+
         // A closed tab's control leaves the visual tree; it mustn't keep owning the context.
         Unloaded += (_, _) => ReleaseActiveEditor();
     }
@@ -247,6 +277,113 @@ public partial class ExplorerFileTabControl : UserControl
     }
 
     private void ReleaseActiveEditor() => _activeEditorContext.Release(this);
+
+    // specs/codemode-autocomplete T7: the caret already sits just past the "." when TextEntered fires,
+    // which is the offset CompletionViewModel.Suggest (and its provider) expects.
+    private void OnTextAreaTextEnteredForCompletion(object? sender, TextInputEventArgs e)
+    {
+        if (e.Text != "." || Editor.IsReadOnly || Editor.Document is not { } document)
+        {
+            return;
+        }
+
+        // An already-open popup doesn't move when its anchor changes, so close it first.
+        _completion.CancelCommand.Execute(null);
+        PlaceCompletionPopupAtCaret();
+        _completion.Suggest(document.Text, Editor.CaretOffset);
+    }
+
+    // The caret rectangle is in document coordinates; taking off the scroll offset gives its place in
+    // the TextView (the popup's PlacementTarget), so the popup opens right under the ".".
+    private void PlaceCompletionPopupAtCaret()
+    {
+        var textView = Editor.TextArea.TextView;
+        var caret = Editor.TextArea.Caret.CalculateCaretRectangle();
+        CompletionPopup.PlacementRect = caret.Translate(-textView.ScrollOffset);
+    }
+
+    // specs/codemode-autocomplete T8: while the popup is open, Up/Down move the selection, Enter/Tab insert
+    // the selected item and Escape closes it. Each is marked handled so the editor gets no newline, tab
+    // character or caret move. Keys with modifiers, and every key while the popup is closed, pass through.
+    private void OnEditorKeyDownForCompletion(object? sender, KeyEventArgs e)
+    {
+        if (!_completion.IsOpen || e.KeyModifiers != KeyModifiers.None)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Up:
+                _completion.MoveUpCommand.Execute(null);
+                break;
+            case Key.Down:
+                _completion.MoveDownCommand.Execute(null);
+                break;
+            case Key.Enter:
+            case Key.Tab:
+                CommitCompletion();
+                break;
+            case Key.Escape:
+                _completion.CancelCommand.Execute(null);
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+    }
+
+    // specs/codemode-autocomplete T9: one click selects the item under the pointer and a double click
+    // inserts it, the same convention as AvaloniaEdit's own CompletionWindow. The handler runs on the
+    // tunnel and marks the click handled, so the ListBox never selects or takes focus itself: the
+    // selection stays the view model's (SelectedIndex is bound OneWay) and the caret stays in the editor.
+    // Hover isn't handled, so moving over the list changes nothing. Clicks that miss a row (the
+    // scrollbar) pass through.
+    private void OnCompletionListPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(CompletionListBox).Properties.IsLeftButtonPressed
+            || (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { } container)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        _completion.SelectCommand.Execute(CompletionListBox.IndexFromContainer(container));
+        if (e.ClickCount >= 2)
+        {
+            CommitCompletion();
+        }
+    }
+
+    // Light dismiss (a click outside) closes only the Popup control; the view model is still open then,
+    // so cancel it. When the view model closed the popup itself, IsOpen is already false.
+    private void OnCompletionPopupClosed(object? sender, EventArgs e)
+    {
+        if (_completion.IsOpen)
+        {
+            _completion.CancelCommand.Execute(null);
+        }
+    }
+
+    // Commit closes the popup before this edits the document, so the TextChanged refilter it causes
+    // does nothing.
+    private void CommitCompletion()
+    {
+        if (Editor.Document is not { } document)
+        {
+            _completion.CancelCommand.Execute(null);
+            return;
+        }
+
+        if (_completion.Commit(document.Text, Editor.CaretOffset) is not { } edit)
+        {
+            return;
+        }
+
+        document.Replace(edit.Start, edit.Length, edit.NewText);
+        Editor.CaretOffset = Math.Clamp(edit.CaretOffset, 0, document.TextLength);
+    }
 
     private void ShowReferencesFlyout(IReadOnlyList<LspLocation> locations)
     {
