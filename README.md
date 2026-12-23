@@ -55,6 +55,14 @@ dotnet run --project Paarde.Avalonia
    ![Verifying a spec](Paarde/docs/images/verify.png)
 5. **Save**: commit with a message drafted from the spec, and push if you like.
 
+**Code mode** is for work that doesn't need a spec: a quick fix, a refactor by hand, or a question
+about the open file. Flip the **Spec | Code** switch in the toolbar (or press **Ctrl+Shift+M**) and
+the same window becomes an editor with the agent beside it. There are no steps, and the agent's
+changes are still shown as diffs to review before they're applied. A chat that grows into a feature
+can be turned into a spec, and a spec task can be done by hand in Code mode and then ticked off.
+
+![Code mode: a file with the agent's proposed change beside the Agent panel](Paarde/docs/images/code-mode.png)
+
 **Ctrl+Enter** runs the main button, **Alt+1…5** jump to a step, and **Ctrl+Shift+P** opens the
 command palette. Settings has light and dark themes, the build and test commands, and an optional
 enforced code review. The [full guide](Paarde/README.md#using-paarde) covers every step in detail.

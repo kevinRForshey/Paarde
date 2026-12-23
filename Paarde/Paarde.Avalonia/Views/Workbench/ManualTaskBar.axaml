@@ -1,0 +1,22 @@
+<!-- specs/code-mode R9.3, design §6: the slim bar above the editor while a task is edited by hand.
+     "Working on T6: <task text>", the changed-file count, Mark done, Back to spec and Stop. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
+             x:Class="Paarde.Avalonia.Views.Workbench.ManualTaskBar"
+             x:DataType="wb:ManualTaskBarViewModel"
+             IsVisible="{Binding IsVisible}"
+             AutomationProperties.Name="Task being edited by hand">
+    <Border BorderBrush="{DynamicResource SystemAccentColor}" BorderThickness="3,0,0,1"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Padding="10,6">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+            <TextBlock Name="TaskTitle" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" FontWeight="SemiBold" ToolTip.Tip="{Binding Title}" />
+            <TextBlock Grid.Column="1" Name="ChangedCount" Text="{Binding ChangedCountText}" VerticalAlignment="Center" Opacity="0.75" />
+            <Button Grid.Column="2" Name="MarkDoneButton" Classes="accent" Content="{x:Static wb:ManualTaskBarViewModel.MarkDoneLabel}" Command="{Binding MarkDoneCommand}" />
+            <Button Grid.Column="3" Name="BackToSpecButton" Content="{x:Static wb:ManualTaskBarViewModel.BackToSpecLabel}" Command="{Binding BackToSpecCommand}" />
+            <Button Grid.Column="4" Name="StopButton" Content="{x:Static wb:ManualTaskBarViewModel.StopLabel}" Command="{Binding StopCommand}"
+                    ToolTip.Tip="{x:Static wb:ManualTaskBarViewModel.StopTooltip}" />
+        </Grid>
+    </Border>
+</UserControl>

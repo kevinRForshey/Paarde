@@ -3,12 +3,23 @@
              xmlns:vm="using:Paarde.Presentation.ViewModels"
              xmlns:views="using:Paarde.Avalonia.Views"
              x:Class="Paarde.Avalonia.Views.AssistantPanelControl"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:DataType="vm:AssistantPanelViewModel">
 
     <!-- Epic 25, T8: the docked Assistant panel - hosted by ExplorerView once T12 wires it up.
          Two fixed tabs (not an ItemsSource-driven TabControl) since there are always exactly
          these two, bound to AssistantPanel.SelectedTabIndex so a finished run can switch to
          Review automatically (AssistantPanelViewModel's own PromptResultStore subscription). -->
+    <DockPanel>
+    <!-- specs/code-mode R8.1: in Code mode, start a new spec from this chat. -->
+    <Button DockPanel.Dock="Top" Name="TurnIntoSpecButton" HorizontalAlignment="Right" Margin="0,4,8,0"
+            Classes="subtle" IsVisible="{Binding ShowTurnIntoSpec}" Command="{Binding TurnIntoSpecCommand}"
+            ToolTip.Tip="{x:Static vm:AssistantPanelViewModel.TurnIntoSpecTooltip}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <ui:SymbolIcon Symbol="Document" FontSize="14" />
+            <TextBlock Text="{x:Static vm:AssistantPanelViewModel.TurnIntoSpecLabel}" />
+        </StackPanel>
+    </Button>
     <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
         <!-- Bug fix (post-T11 runtime crash): setting DataContext="{Binding ...}" as an attribute
              directly on a non-templated child races against that child's own compiled bindings -
@@ -32,4 +43,5 @@
             </TabItem.ContentTemplate>
         </TabItem>
     </TabControl>
+    </DockPanel>
 </UserControl>

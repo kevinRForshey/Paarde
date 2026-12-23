@@ -1,4 +1,5 @@
 using Paarde.Core.Models;
+using Paarde.Presentation.Models;
 
 namespace Paarde.Presentation.Contracts.Services;
 
@@ -20,6 +21,16 @@ public interface IActiveEditorContext
     event Action<string?, LspDocumentSymbol?>? DocumentChanged;
 
     void SetActiveDocument(string? filePath, LspDocumentSymbol? documentSymbols);
+
+    // specs/code-mode T12 (R5.2): the owning editor's file (from SetActiveDocument) and selection,
+    // which the Code session's prompt shows as context chips. Release clears both.
+    string? FilePath { get; }
+
+    EditorSelection? Selection { get; }
+
+    event Action? SelectionChanged;
+
+    void SetSelection(EditorSelection? selection);
 
     // The focused editor claims the context, replacing whichever editor held it; navigate is how
     // RequestNavigation (Go to Symbol's jump) reaches it. Release does nothing unless owner still

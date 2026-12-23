@@ -43,6 +43,7 @@ public static class NavIcons
     public const string ExpandMore = "";   // expand_more
     public const string Close = "";        // close
     public const string Pin = "";          // push_pin (T21 follow-up: pinned centre tabs)
+    public const string Code = "";         // edit (specs/code-mode: the Code segment at Minimal density)
 
     // Ligature name for each constant above, used by NavIconsTests to look the codepoint up.
     public static IReadOnlyDictionary<string, string> SymbolNames { get; } = new Dictionary<string, string>
@@ -75,6 +76,7 @@ public static class NavIcons
         [nameof(ChevronRight)] = "chevron_right",
         [nameof(ExpandMore)] = "expand_more",
         [nameof(Close)] = "close",
+        [nameof(Code)] = "edit",
         [nameof(Pin)] = "push_pin",
     };
 }

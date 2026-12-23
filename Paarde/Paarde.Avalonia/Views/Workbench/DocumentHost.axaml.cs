@@ -34,6 +34,7 @@ public partial class DocumentHost : UserControl
             _documents.ToolPageOpened -= OnToolPageOpened;
             _documents.DocumentClosed -= OnDocumentClosed;
             _documents.PropertyChanged -= OnDocumentsPropertyChanged;
+            _documents.FocusRequested -= OnFocusRequested;
         }
 
         _documents = DataContext as WorkbenchDocumentsViewModel;
@@ -46,6 +47,7 @@ public partial class DocumentHost : UserControl
         _documents.ToolPageOpened += OnToolPageOpened;
         _documents.DocumentClosed += OnDocumentClosed;
         _documents.PropertyChanged += OnDocumentsPropertyChanged;
+        _documents.FocusRequested += OnFocusRequested;
         ShowSplit();
         ShowSelected();
     }
@@ -78,6 +80,11 @@ public partial class DocumentHost : UserControl
             if (shown is FileDocument file && !_views.ContainsKey(file))
             {
                 _views[file] = new FileDocumentView { DataContext = file };
+            }
+            else if (shown is CodeStartDocument start && !_views.ContainsKey(start) && Shell is not null)
+            {
+                // specs/code-mode T11: the start page is made the first time Code mode shows it.
+                _views[start] = new CodeStartView { DataContext = Shell.CodeStart };
             }
         }
 
@@ -164,6 +171,24 @@ public partial class DocumentHost : UserControl
             App.GetService<ILogger<DocumentHost>>().LogError(ex, "Failed to close a tab.");
         }
     }
+
+    // specs/code-mode R6.4: after a mode switch, the keyboard goes to the shown document: a file's
+    // editor, the start page, or the step page. Posted so the view has been made visible first.
+    private void OnFocusRequested(object? sender, WorkbenchDocument document) =>
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_views.TryGetValue(document, out var view) && view.IsVisible)
+            {
+                // The page's first control (the editor, the start page's Go to file, the step's
+                // first field), without a focus frame: the switch may have been a click.
+                (FirstFocusable(view) ?? view).Focus();
+            }
+        }, global::Avalonia.Threading.DispatcherPriority.Loaded);
+
+    private static InputElement? FirstFocusable(Control view) =>
+        global::Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(view)
+            .OfType<InputElement>()
+            .FirstOrDefault(e => e.Focusable && e.IsEffectivelyVisible && e.IsEffectivelyEnabled);
 
     // The shell's model, set by ShellView: tab views and the unsaved-edits prompt come through it.
     public ShellViewModel? Shell { get; set; }

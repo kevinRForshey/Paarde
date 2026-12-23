@@ -7,6 +7,7 @@ using Paarde.Avalonia.Views;
 using Paarde.Core.Contracts.Services;
 using Paarde.Core.Flow;
 using Paarde.Core.Helpers;
+using Paarde.Core.Models;
 using Paarde.Core.Review;
 using Paarde.Core.Specs;
 using Paarde.Core.ViewModels;
@@ -186,6 +187,35 @@ public class ReadmeScreenshots(FlowRenderSession session)
         await themes.SetThemeAsync(AppTheme.Dark);
         await Shot("dark");
         await themes.SetThemeAsync(themeBefore);
+
+        // specs/code-mode T24 (AC-7): Code mode. Program.cs open with the agent's proposal in the
+        // gutter and the Agent panel on Review. The editor's header shows the file's full path, which
+        // holds the temp folder (and on some machines the username), so the shot shows it from the
+        // project's parent instead.
+        var mode = App.GetService<IWorkModeService>();
+        var sessions = App.GetService<AgentSessions>();
+        mode.Set(WorkMode.Code);
+        var programFile = Path.Combine(project, "Program.cs");
+        shell.ViewModel.Documents.OpenFile(programFile);
+        sessions.Code.Chat?.Prompts.Add("Route todo export <file> to the export command");
+        sessions.Code.Results.SetResult("Routes `todo export <file>` to `ExportCommand`.", [DemoChanges(project)[1]], project);
+        await FlowRenderSession.SettleAsync(12);
+        var parent = Path.GetDirectoryName(project)! + Path.DirectorySeparatorChar;
+        foreach (var text in shell.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Text?.Contains(parent, StringComparison.Ordinal) == true))
+        {
+            text.Text = text.Text!.Replace(parent, string.Empty, StringComparison.Ordinal);
+        }
+
+        await Shot("code-mode");
+        sessions.Code.Results.SetResult(string.Empty, [], project);
+        sessions.Code.Chat?.Prompts.Clear();
+        foreach (var file in shell.ViewModel.Documents.Documents.OfType<FileDocument>().ToList())
+        {
+            shell.ViewModel.Documents.CloseCommand.Execute(file);
+        }
+
+        mode.Set(WorkMode.Spec);
+        shell.ViewModel.Documents.SelectStep();
 
         // Test and Save last: Save drafts a commit message in the background, and Test's commands
         // would show in Settings. Test: two passing checks, and the agent's claim to have finished T3 and T4.

@@ -5,6 +5,7 @@ using Paarde.Core.Flow;
 using Paarde.Core.Models;
 using Paarde.Core.Review;
 using Paarde.Core.ViewModels;
+using Paarde.Presentation.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels;
@@ -249,6 +250,33 @@ public class BuildStepViewModelTests
         coordinator.StartNextRun(FlowEntryReason.Fix, "fix it");
 
         Assert.True(sut.IsReady);
+    }
+
+    // Test's "Fix it": the failures go straight to the agent, not back to "Ready to build".
+    [Fact]
+    public async Task ArrivingForAFix_RunsTheFixRequest_Once()
+    {
+        _spec.Open.Add("Parse the CSV");
+        var (sut, coordinator, prompt) = CreateSut();
+        sut.PrepareFromSpec();
+        await sut.RunAgentCommand.ExecuteAsync(null);
+        var callsBefore = _llm.CallCount;
+
+        prompt.LoadLaunchRequest(new PromptLaunchRequest("Fix the failing test", "/repo", AutoRun: false, "Fix 1 failed check"));
+        coordinator.StartNextRun(FlowEntryReason.Fix, "fixing 1 failed check");
+        sut.OnNavigatedTo(null!);
+        await sut.RunAgentCommand.ExecutionTask!;
+
+        Assert.True(_llm.CallCount > callsBefore);
+        Assert.Contains(_llm.AllPrompts.Skip(callsBefore), p => p.Contains("Fix the failing test"));
+        Assert.True(sut.IsNoChanges);
+        var callsAfterFix = _llm.CallCount;
+
+        sut.RunAgainCommand.Execute(null);
+        sut.OnNavigatedTo(null!);
+
+        Assert.Equal(callsAfterFix, _llm.CallCount);
+        Assert.Equal("Ready to fix the failed checks.", sut.FlowInstruction);
     }
 
     [Fact]

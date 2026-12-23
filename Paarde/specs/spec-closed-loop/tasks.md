@@ -209,4 +209,4 @@ Phases A and B have no dependency on C or D.
   _2026-12-18: Done. README sections for the Check panel, change impact, Trace and Verify & close;
   `ReadmeScreenshots` takes `spec-check`, `spec-trace` and `verify`. The Trace row's text now
   trims instead of running into the Tasks column._
-- [ ] T30 Dogfood: run Verify on this spec and commit its `verification.md`.
+- [x] T30 Dogfood: run Verify on this spec and commit its `verification.md`.

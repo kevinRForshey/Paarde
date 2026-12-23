@@ -451,6 +451,9 @@ public partial class FlowPagesRenderTests(FlowRenderSession session)
         // Last in the walk, because it leaves the window resized.
         await SweepWorkbenchAsync();
 
+        // specs/code-mode T24: the same shell in Code mode, and back.
+        await WalkCodeModeAsync();
+
         Assert.True(_failures.Count == 0, string.Join(Environment.NewLine, _failures));
     });
 

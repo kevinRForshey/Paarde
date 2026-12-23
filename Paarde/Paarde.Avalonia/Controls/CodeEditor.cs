@@ -138,6 +138,27 @@ public class CodeEditor : TextEditor
     private readonly GhostTextDebouncer _documentSymbolsDebouncer = new(TimeSpan.FromMilliseconds(400));
     private readonly DispatcherTimer _ghostTextTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private bool _isApplyingGhostTextSuggestion;
+
+    // Text pushed in from the bound view model (a file loaded, an agent proposal landing on an open
+    // file) isn't typing, so it mustn't start a ghost-text agent call. specs/code-mode T24 found every
+    // Code-mode result on an open file paying for one.
+    private bool _isSettingSourceText;
+
+    public bool IsGhostTextPending => _ghostTextDebouncer.IsPending;
+
+    // TextEditorExtensions.BindableText's source-to-editor push.
+    internal void SetSourceText(string text)
+    {
+        _isSettingSourceText = true;
+        try
+        {
+            Text = text;
+        }
+        finally
+        {
+            _isSettingSourceText = false;
+        }
+    }
     private int _pendingGhostTextRequestOffset = -1;
 
     // Null whenever no dropdown is currently open - checked by
@@ -350,7 +371,15 @@ public class CodeEditor : TextEditor
         }
 
         DismissGhostTextSuggestion();
-        _ghostTextDebouncer.NotifyInput(DateTimeOffset.UtcNow);
+        if (_isSettingSourceText)
+        {
+            _ghostTextDebouncer.Cancel();
+        }
+        else
+        {
+            _ghostTextDebouncer.NotifyInput(DateTimeOffset.UtcNow);
+        }
+
         _documentSymbolsDebouncer.NotifyInput(DateTimeOffset.UtcNow);
     }
 

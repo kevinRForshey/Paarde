@@ -46,7 +46,7 @@
             <Border Classes="card" Name="HowItWorksCard"
                     DataContext="{Binding HowItWorks}"
                     IsVisible="{Binding IsVisible}">
-                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
                     <TextBlock Text="How Paarde works" FontSize="16" FontWeight="SemiBold" />
                     <Button Grid.Column="1" Classes="subtle" Content="Dismiss"
                             Command="{Binding DismissCommand}"
@@ -62,8 +62,14 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!-- specs/code-mode R7.1: one line about Code mode, and a link that switches to it. -->
+                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" Spacing="4" Name="CodeModeLine">
+                        <TextBlock Text="{x:Static flow:HowItWorksViewModel.CodeModeLine}" TextWrapping="Wrap" Opacity="0.85" />
+                        <HyperlinkButton Name="TryCodeMode" Padding="0" Content="{x:Static flow:HowItWorksViewModel.TryCodeModeLabel}"
+                                         Command="{Binding TryCodeModeCommand}" IsVisible="{Binding CanTryCodeMode}" />
+                    </StackPanel>
                     <!-- specs/ease-of-use R8.4: the keyboard shortcuts. -->
-                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" Spacing="2">
+                    <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,12,0,0" Spacing="2">
                         <TextBlock Text="Keyboard" FontWeight="SemiBold" />
                         <ItemsControl ItemsSource="{Binding Shortcuts}">
                             <ItemsControl.ItemTemplate>

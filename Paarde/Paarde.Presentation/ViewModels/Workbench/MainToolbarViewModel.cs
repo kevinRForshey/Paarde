@@ -2,7 +2,10 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Services;
+using Paarde.Presentation.Strings;
 using Paarde.Presentation.ViewModels.Flow;
 
 namespace Paarde.Presentation.ViewModels.Workbench;
@@ -30,6 +33,15 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     private readonly IRecentProjects _recentProjects;
     private readonly IWorkbenchDocuments? _documents;
     private readonly INavigationService _navigation;
+    private readonly IWorkModeService? _workMode;
+    private readonly PromptViewModel? _specPrompt;
+
+    private readonly ManualTaskService? _manualTask;
+
+    // specs/code-mode T21 (R9.3): the Spec segment's badge while a task is edited by hand.
+    public bool HasManualTask => _manualTask?.IsActive == true;
+
+    public string ManualTaskBadgeText => "ManualTask_Badge".Resolve();
 
     public MainToolbarViewModel(
         IFlowCoordinator coordinator,
@@ -41,14 +53,37 @@ public sealed partial class MainToolbarViewModel : ObservableObject
         NavigationHistoryViewModel history,
         INavigationService navigation,
         TokenSaverViewModel tokenSaver,
-        IWorkbenchDocuments? documents = null)
+        IWorkbenchDocuments? documents = null,
+        IWorkModeService? workMode = null,
+        AgentSessions? sessions = null,
+        ManualTaskService? manualTask = null)
     {
         _coordinator = coordinator;
+        _manualTask = manualTask;
+        if (manualTask is not null)
+        {
+            manualTask.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(ManualTaskService.IsActive) or null)
+                {
+                    OnPropertyChanged(nameof(HasManualTask));
+                }
+            };
+        }
+
         _recentProjects = recentProjects;
         _documents = documents;
         _navigation = navigation;
         StatusBar = statusBar;
         FlowRail = flowRail;
+        flowRail.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(FlowRailViewModel.IsVisible) or nameof(FlowRailViewModel.ShowLoop))
+            {
+                OnPropertyChanged(nameof(ShowStepper));
+                OnPropertyChanged(nameof(ShowLoopBadge));
+            }
+        };
         RunPanel = runPanel;
         History = history;
         SearchCommand = commandPalette.OpenCommand;
@@ -64,6 +99,130 @@ public sealed partial class MainToolbarViewModel : ObservableObject
         };
         statusBar.PropertyChanged += OnStatusBarPropertyChanged;
         recentProjects.Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRecentProjects));
+
+        // specs/code-mode T6: the Spec | Code switch.
+        _workMode = workMode;
+        if (workMode is not null)
+        {
+            workMode.ModeChanged += (_, _) => OnModeChanged();
+        }
+
+        _specPrompt = sessions?.Spec.Prompt;
+        if (_specPrompt is not null)
+        {
+            _specPrompt.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(PromptViewModel.IsRunning))
+                {
+                    OnPropertyChanged(nameof(SpecBusy));
+                }
+            };
+        }
+
+        if (documents is WorkbenchDocumentsViewModel workbench)
+        {
+            workbench.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(WorkbenchDocumentsViewModel.Selected))
+                {
+                    RefreshFileBreadcrumb();
+                }
+            };
+        }
+
+        RefreshFileBreadcrumb();
+    }
+
+    // specs/code-mode T6 (R1.2, R1.3): the active work mode. Without a mode service (tests that
+    // predate Code mode) the toolbar is always in Spec mode.
+    public WorkMode Mode => _workMode?.Current ?? WorkMode.Spec;
+
+    // Settable so the switch's two radio segments can bind both ways: checking one switches to it
+    // (unchecking does nothing; the other segment's check does the work).
+    public bool IsSpecMode
+    {
+        get => Mode == WorkMode.Spec;
+        set
+        {
+            if (value)
+            {
+                SetModeCommand.Execute(WorkMode.Spec);
+            }
+        }
+    }
+
+    public bool IsCodeMode
+    {
+        get => Mode == WorkMode.Code;
+        set
+        {
+            if (value)
+            {
+                SetModeCommand.Execute(WorkMode.Code);
+            }
+        }
+    }
+
+    // R1.2: at Minimal density the segments show icons, with the labels in their tooltips.
+    public bool ShowModeLabels => Density != ToolbarDensity.Minimal;
+
+    // R1.5: one sentence for each mode.
+    public static string ModeSwitchTooltip =>
+        "WorkMode_SpecTooltip".Resolve() + Environment.NewLine + "WorkMode_CodeTooltip".Resolve();
+
+    public static string SpecModeTooltip => "WorkMode_SpecTooltip".Resolve();
+
+    public static string CodeModeTooltip => "WorkMode_CodeTooltip".Resolve();
+
+    // R6.2: the busy dot on the Spec segment.
+    public static string SpecBusyTooltip => "WorkMode_SpecBusy".Resolve();
+
+    // R4.1: the stepper in Spec mode, the active file's breadcrumb in its place in Code mode.
+    public bool ShowStepper => IsSpecMode && FlowRail.IsVisible;
+
+    public bool ShowLoopBadge => IsSpecMode && FlowRail.ShowLoop;
+
+    public bool ShowFileBreadcrumb => IsCodeMode;
+
+    // The selected file's path from the project folder, or the project's name with no file open.
+    public ObservableCollection<string> FileBreadcrumb { get; } = [];
+
+    // R6.2: a dot on the Spec segment while a Spec-mode agent run goes on in Code mode.
+    public bool SpecBusy => IsCodeMode && _specPrompt?.IsRunning == true;
+
+    // R1.3: clicking the active segment does nothing (the service ignores an equal set).
+    [RelayCommand]
+    private void SetMode(WorkMode mode) => _workMode?.Set(mode);
+
+    [RelayCommand]
+    private void ToggleMode() => _workMode?.Toggle();
+
+    private void OnModeChanged()
+    {
+        OnPropertyChanged(nameof(Mode));
+        OnPropertyChanged(nameof(IsSpecMode));
+        OnPropertyChanged(nameof(IsCodeMode));
+        OnPropertyChanged(nameof(ShowStepper));
+        OnPropertyChanged(nameof(ShowLoopBadge));
+        OnPropertyChanged(nameof(ShowFileBreadcrumb));
+        OnPropertyChanged(nameof(SpecBusy));
+    }
+
+    private void RefreshFileBreadcrumb()
+    {
+        IReadOnlyList<string> segments = (_documents as WorkbenchDocumentsViewModel)?.Selected is FileDocument file
+            ? file.PathSegments
+            : HasProject ? [ProjectName] : [];
+        if (segments.SequenceEqual(FileBreadcrumb))
+        {
+            return;
+        }
+
+        FileBreadcrumb.Clear();
+        foreach (var segment in segments)
+        {
+            FileBreadcrumb.Add(segment);
+        }
     }
 
     public StatusBarViewModel StatusBar { get; }
@@ -99,7 +258,7 @@ public sealed partial class MainToolbarViewModel : ObservableObject
     public bool HasBranch => !string.IsNullOrEmpty(BranchName);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowProjectName), nameof(ShowBranch), nameof(ShowRunConfiguration), nameof(ShowStepTitles))]
+    [NotifyPropertyChangedFor(nameof(ShowProjectName), nameof(ShowBranch), nameof(ShowRunConfiguration), nameof(ShowStepTitles), nameof(ShowModeLabels))]
     private ToolbarDensity density = ToolbarDensity.Full;
 
     // R1.6 narrowing order: the run configuration's name goes first, then the branch, then the
@@ -150,6 +309,7 @@ public sealed partial class MainToolbarViewModel : ObservableObject
         OnPropertyChanged(nameof(ProjectName));
         OnPropertyChanged(nameof(BadgeInitials));
         OnPropertyChanged(nameof(BadgeColorIndex));
+        RefreshFileBreadcrumb();
     }
 
     private void OnStatusBarPropertyChanged(object? sender, PropertyChangedEventArgs e)

@@ -9,6 +9,7 @@
              xmlns:icons="using:Paarde.Presentation.Icons"
              xmlns:helpers="using:Paarde.Avalonia.Helpers"
              xmlns:models="using:Paarde.Core.Models"
+             xmlns:wbv="using:Paarde.Avalonia.Views.Workbench"
              x:Class="Paarde.Avalonia.Views.Workbench.MainToolbar"
              x:DataType="wb:MainToolbarViewModel">
     <Border Name="ToolbarBand" Classes="main-toolbar" PointerPressed="OnBandPointerPressed">
@@ -58,9 +59,28 @@
                 </Button>
             </StackPanel>
 
-            <!-- Centre: the stepper (R5.1), the same FlowRailViewModel the rail used. -->
+            <!-- Centre: the Spec | Code switch (specs/code-mode R1.2), then the stepper (R5.1), the
+                 same FlowRailViewModel the rail used. In Code mode the open file's path takes the
+                 stepper's place (R4.1). -->
             <StackPanel Grid.Column="1" Name="ToolbarCentre" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0">
-                <ItemsControl Name="Stepper" ItemsSource="{Binding FlowRail.Steps}" IsVisible="{Binding FlowRail.IsVisible}">
+                <wbv:WorkModeSwitch Name="ModeSwitch" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ItemsControl Name="FileBreadcrumb" ItemsSource="{Binding FileBreadcrumb}" IsVisible="{Binding ShowFileBreadcrumb}"
+                              VerticalAlignment="Center" AutomationProperties.Name="Open file">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <TextBlock Classes="glyph small breadcrumb-separator" Text="{x:Static icons:NavIcons.ChevronRight}" />
+                                <TextBlock Text="{Binding}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl Name="Stepper" ItemsSource="{Binding FlowRail.Steps}" IsVisible="{Binding ShowStepper}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Horizontal" />
@@ -93,7 +113,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Border Classes="flow-loop" Margin="10,0,0,0" VerticalAlignment="Center"
-                        IsVisible="{Binding FlowRail.ShowLoop}"
+                        IsVisible="{Binding ShowLoopBadge}"
                         ToolTip.Tip="The flow looped back: test found something to fix, so this is another round.">
                     <TextBlock Text="{Binding FlowRail.LoopText}" />
                 </Border>

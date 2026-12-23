@@ -181,6 +181,14 @@ public partial class TutorialViewModel : ObservableRecipient
     {
         Tutorial = _promptResultStore.Tutorial;
 
+        // The selection goes first. Cleared from inside Files' Reset notification (the handler in
+        // the constructor), it reached the bound ListBox before the ListBox had seen the reset, and the
+        // ListBox looked up the old item's index: a binding error (specs/code-mode T26).
+        if (SelectedFileListItem is { } selected && !_promptResultStore.Files.Contains(selected))
+        {
+            SelectedFileListItem = null;
+        }
+
         Files.Clear();
 
         foreach (var file in _promptResultStore.Files)

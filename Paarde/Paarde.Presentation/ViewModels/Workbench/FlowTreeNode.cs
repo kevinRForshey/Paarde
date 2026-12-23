@@ -45,7 +45,8 @@ public sealed record FlowTreeItem(
     string? ToolTip = null,
     ICommand? Activate = null,
     bool IsEnabled = true,
-    IReadOnlyList<FlowTreeItem>? Children = null);
+    IReadOnlyList<FlowTreeItem>? Children = null,
+    string? TaskId = null);
 
 public sealed partial class FlowTreeNode : ObservableObject
 {
@@ -85,6 +86,13 @@ public sealed partial class FlowTreeNode : ObservableObject
     [ObservableProperty]
     private ICommand? activateCommand;
 
+    // specs/code-mode T21 (R9.1): an open task's ID, offered Edit code by hand; null otherwise.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTaskId))]
+    private string? taskId;
+
+    public bool HasTaskId => TaskId is not null;
+
     public bool HasDetail => !string.IsNullOrEmpty(Detail);
 
     // "Spec, current step, Design · 2/3": what a screen reader says for the row.
@@ -104,5 +112,6 @@ public sealed partial class FlowTreeNode : ObservableObject
         ToolTip = item.ToolTip ?? item.Title;
         IsEnabled = item.IsEnabled;
         ActivateCommand = item.Activate;
+        TaskId = item.TaskId;
     }
 }

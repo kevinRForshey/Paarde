@@ -1,4 +1,5 @@
 using Paarde.Core.Flow;
+using Paarde.Core.Models;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.Tests.Fakes;
 using Paarde.Presentation.ViewModels.Flow;
@@ -41,6 +42,24 @@ public class HowItWorksViewModelTests
         await reloaded.LoadAsync();
         Assert.False(reloaded.IsVisible);
     }
+
+    // specs/code-mode T23 (R7.1): one line about Code mode that names the switch, and a link to it.
+    [Fact]
+    public void TryCodeMode_SwitchesToCodeMode()
+    {
+        var mode = new WorkModeService(_settings);
+        var sut = new HowItWorksViewModel(_settings, mode);
+
+        Assert.Contains("Spec | Code switch", HowItWorksViewModel.CodeModeLine, StringComparison.Ordinal);
+        Assert.True(sut.CanTryCodeMode);
+        sut.TryCodeModeCommand.Execute(null);
+
+        Assert.True(mode.IsCode);
+    }
+
+    [Fact]
+    public void TryCodeMode_IsHidden_WithoutTheModeService() =>
+        Assert.False(new HowItWorksViewModel(_settings).CanTryCodeMode);
 
     [Fact]
     public void Lines_AreTheFiveStepsWithTheThreePhasesUnderSpec()

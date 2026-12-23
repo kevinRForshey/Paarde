@@ -1,7 +1,8 @@
 # 5. The guided flow is the only shell; interface modes are removed
 
 **Status:** Accepted, 2026-12-08 (`specs/sdd-workflow/` R8). Supersedes ROADMAP Epic 26
-(interface modes).
+(interface modes). Amended by [ADR 9](0009-two-work-modes.md): Code mode is a second
+arrangement of this one shell, chosen per project from the toolbar.
 
 ## Context
 

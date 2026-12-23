@@ -12,6 +12,7 @@ using Paarde.Avalonia.Controls;
 using Paarde.Avalonia.Helpers;
 using Paarde.Core.Models;
 using Paarde.Presentation.Contracts.Services;
+using Paarde.Presentation.Models;
 using Paarde.Presentation.Helpers;
 using Paarde.Presentation.Services;
 using Paarde.Presentation.ViewModels;
@@ -180,6 +181,15 @@ public partial class ExplorerFileTabControl : UserControl
             }
         };
         textArea.GotFocus += (_, _) => TakeActiveEditor();
+
+        // specs/code-mode T12 (R5.2): the selection goes to the Code session's prompt as a chip.
+        textArea.SelectionChanged += (_, _) =>
+        {
+            if (_activeEditorContext.IsOwnedBy(this))
+            {
+                _activeEditorContext.SetSelection(CurrentSelection());
+            }
+        };
         textArea.LostFocus += (_, _) =>
         {
             if (_activeEditorContext.IsOwnedBy(this))
@@ -221,6 +231,19 @@ public partial class ExplorerFileTabControl : UserControl
         _activeEditorContext.Claim(this, JumpCaretTo);
         _activeEditorContext.SetCaretPosition(Editor.CaretPosition);
         _activeEditorContext.SetActiveDocument((DataContext as OpenFileTabViewModel)?.FilePath, Editor.DocumentSymbols);
+        _activeEditorContext.SetSelection(CurrentSelection());
+    }
+
+    private EditorSelection? CurrentSelection()
+    {
+        if (Editor.Document is not { } document || Editor.SelectionLength == 0)
+        {
+            return null;
+        }
+
+        var start = document.GetLineByOffset(Editor.SelectionStart).LineNumber;
+        var end = document.GetLineByOffset(Editor.SelectionStart + Editor.SelectionLength).LineNumber;
+        return new EditorSelection(start, end, Editor.SelectedText);
     }
 
     private void ReleaseActiveEditor() => _activeEditorContext.Release(this);

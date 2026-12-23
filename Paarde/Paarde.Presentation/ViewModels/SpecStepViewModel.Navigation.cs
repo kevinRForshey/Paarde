@@ -3,12 +3,17 @@ using Paarde.Core.Specs;
 using Paarde.Presentation.Contracts.Services;
 using Paarde.Presentation.ViewModels.Flow;
 
+using Paarde.Presentation.ViewModels.Workbench;
+
 namespace Paarde.Presentation.ViewModels;
 
 // Arriving on the Spec step: reread the specs, then select a phase another step asked for. Also
 // the agent gate, which turns drafting on and off.
 public sealed partial class SpecStepViewModel
 {
+    // specs/code-mode T21 (R9.1): the task checklist's Edit code by hand button binds here.
+    public ManualTaskBarViewModel? ManualTask { get; }
+
     private bool _refreshing;
     private SpecPhase? _requestedPhase;
 
@@ -72,6 +77,23 @@ public sealed partial class SpecStepViewModel
 
     // specs/ease-of-use R4.2: a blocked Build sent the user here to a phase. Navigating starts a
     // refresh that can replace the workspace, so the pick waits for it when one is running.
+    // specs/code-mode T18 (R8.2, R8.5): "Turn chat into a spec" fills the describe card; the user
+    // starts the draft (R8.3).
+    private void OnNewSpecRequested(NewSpecRequest request)
+    {
+        request.Drafting = IsDrafting;
+        var hasText = ShowDescribe && (!string.IsNullOrWhiteSpace(FeatureDescription) || !string.IsNullOrWhiteSpace(SpecName));
+        if (IsDrafting || (hasText && !request.Replace))
+        {
+            return;
+        }
+
+        NewSpec();
+        SpecName = request.Name;
+        FeatureDescription = request.Description;
+        request.Started = true;
+    }
+
     private void ShowPhase(SpecPhase? phase)
     {
         if (phase is null)

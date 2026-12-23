@@ -23,5 +23,11 @@ public sealed record SpecChecklistRow(string Title, bool HasCheckbox, bool IsDon
 
     public bool IsTask => HasCheckbox && !IsHeading;
 
+    // specs/code-mode T21 (R9.1): the leaf task's ID, for Edit code by hand; null for headings and
+    // parent tasks.
+    public string? TaskId { get; init; }
+
+    public bool CanEditByHand => IsTask && !IsDone && TaskId is not null;
+
     public string Glyph => !HasCheckbox ? string.Empty : IsDone ? "☑" : "☐";
 }

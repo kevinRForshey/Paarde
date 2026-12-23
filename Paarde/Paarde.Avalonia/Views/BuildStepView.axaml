@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Paarde.Presentation.ViewModels"
+             xmlns:wb="using:Paarde.Presentation.ViewModels.Workbench"
              xmlns:views="using:Paarde.Avalonia.Views"
              xmlns:review="using:Paarde.Presentation.ViewModels.Review"
              xmlns:rv="using:Paarde.Avalonia.Views.Review"
@@ -28,7 +29,7 @@
                 <ItemsControl ItemsSource="{Binding Tasks}" IsVisible="{Binding HasTasks}" MaxHeight="260">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="specs:BuildTask">
-                            <Grid ColumnDefinitions="56,*,Auto" Margin="0,3">
+                            <Grid ColumnDefinitions="56,*,Auto,Auto" Margin="0,3">
                                 <TextBlock Classes="taskid" Text="{Binding Id}" />
                                 <TextBlock Grid.Column="1" Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <ItemsControl Grid.Column="2" ItemsSource="{Binding Covers}" IsVisible="{Binding HasCovers}" Margin="8,0,0,0"
@@ -46,6 +47,14 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                <!-- specs/code-mode R9.1 -->
+                                <Button Grid.Column="3" Margin="6,0,0,0" Name="EditByHandButton" Classes="subtle" Padding="4,2" VerticalAlignment="Center"
+                    IsVisible="{Binding Id, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    Command="{Binding $parent[UserControl].((vm:BuildStepViewModel)DataContext).ManualTask.EditByHandCommand}"
+                    CommandParameter="{Binding Id}"
+                    ToolTip.Tip="{x:Static wb:ManualTaskBarViewModel.EditByHandTooltip}" AutomationProperties.Name="{x:Static wb:ManualTaskBarViewModel.EditByHandLabel}">
+                <ui:SymbolIcon Symbol="Edit" FontSize="13" />
+            </Button>
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

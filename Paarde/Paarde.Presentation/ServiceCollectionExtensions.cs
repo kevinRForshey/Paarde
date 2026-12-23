@@ -64,24 +64,19 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IApplyBackupStore, ApplyBackupStore>();
         services.AddSingleton<IApplyHistoryStore, ApplyHistoryStore>();
         services.AddSingleton<ITraceStore, TraceStore>();
+        services.AddSingleton<IWorkingTreeSnapshot, WorkingTreeSnapshot>();
+        services.AddSingleton<ManualTaskService>();
         services.AddSingleton<IApplyHistoryLog, ApplyHistoryLog>();
 
         // Persists each run to %AppData%/<ApplicationDataFolder>/Sessions/*.json - reads
         // the same LocalSettingsOptions.ApplicationDataFolder LocalSettingsService uses (rather
         // than hardcoding a second copy of that folder name) so a user-configured data folder
         // covers sessions too.
-        services.AddSingleton<IRunSessionStore>(sp =>
-        {
-            var options = sp.GetRequiredService<IOptions<LocalSettingsOptions>>().Value;
-            var applicationDataFolder = ApplicationDataPaths.Resolve(options.ApplicationDataFolder);
-            var sessionsFolder = Path.Combine(applicationDataFolder, "Sessions");
-
-            return new RunSessionStore(
-                sp.GetRequiredService<IFileService>(),
-                sp.GetRequiredService<IPromptResultStore>(),
-                sp.GetRequiredService<IApplyHistoryLog>(),
-                sessionsFolder);
-        });
+        services.AddSingleton<IRunSessionStore>(sp => new RunSessionStore(
+            sp.GetRequiredService<IFileService>(),
+            sp.GetRequiredService<IPromptResultStore>(),
+            sp.GetRequiredService<IApplyHistoryLog>(),
+            SessionsFolder(sp)));
 
         services.AddTransient<IGitStatusService, GitStatusService>();
         services.AddTransient<IBuildTestRunner, ProcessCommandRunner>();
@@ -191,9 +186,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AssistantPanelViewModel>();
         services.AddSingleton<TutorialViewModel>();
         services.AddTransient<HistoryViewModel>();
-        services.AddSingleton<ExplorerTreeViewModel>();
+        // specs/code-mode T5 (R5.10): the tree's badges and the open files' gutters follow the active
+        // mode's results, and the open files listen to both sessions' reviews.
+        services.AddSingleton<IActivePromptResults, ActivePromptResults>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ExplorerTreeViewModel>(sp,
+            (IPromptResultStore)sp.GetRequiredService<IActivePromptResults>()));
         // specs/tool-window-shell T21: the open files, shown as centre tabs.
-        services.AddSingleton<OpenFilesViewModel>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<OpenFilesViewModel>(sp,
+            (IPromptResultStore)sp.GetRequiredService<IActivePromptResults>(),
+            (IEnumerable<TutorialViewModel>)[sp.GetRequiredService<AgentSessions>().Code.Review]));
         services.AddTransient<ExplorerViewModel>();
         services.AddSingleton<PromptViewModel>();
 
@@ -210,7 +211,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IIdMentionIndex, IdMentionIndex>();
         services.AddSingleton<IFlowSpecSource>(sp => sp.GetRequiredService<SpecTodoViewModel>());
         services.AddSingleton<IFlowUndoService, FlowUndoService>();
-        services.AddSingleton<ISpecStepNavigator, SpecStepNavigator>();
+        services.AddSingleton<ISpecStepNavigator>(sp => new SpecStepNavigator(sp.GetRequiredService<IFlowCoordinator>(), () => sp.GetService<IWorkbenchDocuments>()));
 
         // specs/ease-of-use R1: the Ready to go card's probes, and the agent gate built on them.
         services.AddSingleton<IReadinessProbe>(sp => new AgentProbe(sp.GetRequiredService<IBuildTestRunner>()));
@@ -221,6 +222,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAgentGate>(sp => sp.GetRequiredService<ReadinessViewModel>());
         services.AddSingleton<IPromptLauncher>(sp => sp.GetRequiredService<PromptViewModel>());
         services.AddSingleton<IFlowPageAdapterFactory, FlowPageAdapterFactory>();
+
+        // specs/code-mode T3: Spec | Code, remembered per project folder. FlowCoordinator loads it
+        // whenever the project folder changes.
+        services.AddSingleton<IWorkModeService, WorkModeService>();
         services.AddSingleton<FlowCoordinator>();
         services.AddSingleton<IFlowCoordinator>(sp => sp.GetRequiredService<FlowCoordinator>());
         services.AddSingleton<FlowRailViewModel>();
@@ -240,6 +245,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<CodeReviewViewModel>();
         services.AddSingleton<BuildStepViewModel>();
 
+        // specs/code-mode T4: one agent session per work mode. The Spec session is the singletons
+        // above; the Code session has its own result store (R5.8, R5.9).
+        services.AddSingleton<AgentSessionFactory>();
+        services.AddSingleton<AgentSessions>();
+
         // specs/tool-window-shell: the workbench shell's model. IWorkbenchDocuments is mapped
         // by a front end that hosts tools pages as tabs (Avalonia); without it the Tools menu
         // navigates the frame as before (WinUI until that spec's T23).
@@ -250,6 +260,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ToolWindowBadges>();
         services.AddSingleton<NavigationHistoryViewModel>();
         services.AddSingleton<MainToolbarViewModel>();
+        services.AddSingleton<ManualTaskBarViewModel>();
+        services.AddSingleton<CodeStartViewModel>();
+        services.AddSingleton<ShellShortcutRouter>();
         services.AddSingleton<IFlowTreeSource, SpecTreeSource>();
         services.AddSingleton<IFlowTreeSource, BuildTreeSource>();
         services.AddSingleton<IFlowTreeSource, TestTreeSource>();
@@ -257,5 +270,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FlowTreeViewModel>();
 
         return services;
+    }
+
+    // Where every RunSessionStore writes: %AppData%/<ApplicationDataFolder>/Sessions, read from the
+    // same LocalSettingsOptions.ApplicationDataFolder LocalSettingsService uses, so a user-configured
+    // data folder covers sessions too. Shared by the Spec and Code sessions' stores (code-mode T4).
+    internal static string SessionsFolder(IServiceProvider sp)
+    {
+        var options = sp.GetRequiredService<IOptions<LocalSettingsOptions>>().Value;
+        return Path.Combine(ApplicationDataPaths.Resolve(options.ApplicationDataFolder), "Sessions");
     }
 }

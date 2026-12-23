@@ -89,6 +89,26 @@ public sealed class TraceStoreTests : IDisposable
         Assert.Single(Entries());
     }
 
+    // specs/code-mode T14 (R5.9): a Code-mode apply after a traced Build apply writes nothing, even
+    // though the Spec result still targets T1, and Undo takes back the Code apply, not T1's.
+    [Fact]
+    public void CodeApply_IsUntraced_AndUndoPopsItFirst()
+    {
+        Target("T1");
+        _trace.RecordApply([new TracedFile("a.cs", "", "1\n")]);
+        var code = new UntracedTraceStore(_trace);
+
+        code.RecordApply([new TracedFile("b.cs", "", "1\n")]);
+        Assert.False(code.IsTracing);
+        Assert.Equal("a.cs", Assert.Single(Entries()).Path);
+
+        code.RemoveLastApply();
+        Assert.Single(Entries());
+
+        _trace.RemoveLastApply();
+        Assert.Empty(Entries());
+    }
+
     [Fact]
     public void RevertAllRemovesThisSessionsAppliesButKeepsEarlierOnes()
     {
@@ -126,5 +146,19 @@ public sealed class TraceStoreTests : IDisposable
     private sealed class FixedTime : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+    }
+
+    // specs/code-mode T19 (R9.6.3): a hand edit's files go in as manual entries and aren't on the
+    // Undo stack.
+    [Fact]
+    public void RecordManual_WritesManualEntries_ThatUndoLeavesAlone()
+    {
+        _trace.RecordManual(_spec, "T6", [new ChangedFile("src/A.cs", 3, 1)]);
+        _trace.RemoveLastApply();
+
+        var entry = Assert.Single(TraceFile.Read(_spec));
+        Assert.Equal(("T6", "src/A.cs", 3, 1), (entry.TaskId, entry.Path, entry.Added, entry.Removed));
+        Assert.StartsWith("manual-", entry.ApplyId);
+        Assert.Equal([_spec], _changed);
     }
 }

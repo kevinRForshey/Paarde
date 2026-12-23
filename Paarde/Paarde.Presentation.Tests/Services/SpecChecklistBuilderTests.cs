@@ -26,6 +26,20 @@ public class SpecChecklistBuilderTests
         Assert.Equal("T2 List items", rows[1].Title);
     }
 
+    // specs/code-mode T21 (R9.1): leaf tasks carry their ID for Edit code by hand; only open ones offer it.
+    [Fact]
+    public void Build_GivesLeafTasksTheirIds_AndOnlyOpenOnesCanBeEditedByHand()
+    {
+        var rows = SpecChecklistBuilder.Build(SpecParser.Parse(Tasks));
+
+        Assert.Equal("T1", rows[0].TaskId);
+        Assert.True(rows[0].CanEditByHand);
+        Assert.Null(rows[1].TaskId); // T2 has a subtask
+        Assert.Equal("T2.1", rows[2].TaskId);
+        Assert.Equal("T3", rows[3].TaskId);
+        Assert.False(rows[3].CanEditByHand); // done
+    }
+
     [Fact]
     public void Build_WithoutReport_KeepsTheTitleAsWritten()
     {

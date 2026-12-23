@@ -38,6 +38,7 @@ public partial class ShellView : UserControl
         CentreHost.StepView.DataContext = ViewModel;
         CentreHost.DataContext = ViewModel.Documents;
         Toolbar.DataContext = ViewModel.Toolbar;
+        TaskBar.DataContext = App.GetService<ManualTaskBarViewModel>();
         DataContext = ViewModel;
         CentreHost.Shell = ViewModel;
         ViewModel.NavigationService.Frame = CentreHost.StepView.Frame;
@@ -60,6 +61,7 @@ public partial class ShellView : UserControl
         ViewModel.SymbolQuickPickViewModel.PropertyChanged += OnSymbolQuickPickViewModelPropertyChanged;
 
         AttachedToVisualTree += OnAttachedToVisualTree;
+        ViewModel.CodeStart.FocusPromptRequested += OnFocusPromptRequested;
 
         // T21: Ctrl+Tab switches centre tabs. Tunnel, because the editor, trees and tab strip all
         // take Tab themselves; releasing Ctrl commits.
@@ -120,11 +122,16 @@ public partial class ShellView : UserControl
         CentreGrid.RowDefinitions[BottomRow].Height = new GridLength(layout.IsBottomOpen ? layout.BottomHeight : 0);
     }
 
+    // specs/code-mode T7: a mode switch waits until the drag ends, so the sizes land in the
+    // profile they were dragged in.
+    private void OnSplitterDragStarted(object? sender, global::Avalonia.Input.VectorEventArgs e) => ViewModel.Layout.BeginResize();
+
     // The layout clamps what the splitter set (R3.2) and saves it; ApplyLayoutSizes then shows
     // the clamped size.
     private void OnSplitterDragCompleted(object? sender, global::Avalonia.Input.VectorEventArgs e)
     {
         var layout = ViewModel.Layout;
+        using var _ = new ResizeEnd(layout);
         if (sender == LeftSplitter)
         {
             layout.LeftWidth = WorkbenchGrid.ColumnDefinitions[LeftColumn].ActualWidth;
@@ -140,6 +147,23 @@ public partial class ShellView : UserControl
 
         ApplyLayoutSizes();
     }
+
+    private sealed class ResizeEnd(WorkbenchLayoutViewModel layout) : IDisposable
+    {
+        public void Dispose() => layout.EndResize();
+    }
+
+    // specs/code-mode T9: Ask the agent puts the keyboard in the Agent window's prompt box, once
+    // the window has been laid out.
+    private void OnFocusPromptRequested(object? sender, EventArgs e) =>
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            var box = new Control[] { RightFrame, LeftFrame, Bottom }
+                .SelectMany(global::Avalonia.VisualTree.VisualExtensions.GetVisualDescendants)
+                .OfType<TextBox>()
+                .FirstOrDefault(t => t.Name == "PromptTextBox" && t.IsEffectivelyVisible);
+            box?.Focus(NavigationMethod.Tab);
+        }, global::Avalonia.Threading.DispatcherPriority.Loaded);
 
     private void OnToolWindowEscapePressed(object? sender, RoutedEventArgs e) => CentreHost.FocusSelectedTab();
 
@@ -168,6 +192,12 @@ public partial class ShellView : UserControl
 
     private ICommand? CommandFor(string commandId)
     {
+        // specs/code-mode T10: the mode toggle, and the step and Flow gestures that leave Code mode.
+        if (ViewModel.Shortcuts.CommandFor(commandId) is { } routed)
+        {
+            return routed;
+        }
+
         switch (commandId)
         {
             case ShellShortcuts.QuickOpen:
@@ -187,15 +217,6 @@ public partial class ShellView : UserControl
             // specs/ease-of-use R8.1: only when the page marks its primary keyboard-safe.
             case ShellShortcuts.RunPrimary:
                 return ViewModel.FlowFooter.RunPrimaryFromKeyboardCommand;
-        }
-
-        // Alt+1…5 go through the step's own command, so a blocked step stays blocked as for a click.
-        for (var number = 1; number <= ViewModel.FlowRail.Steps.Count; number++)
-        {
-            if (commandId == ShellShortcuts.Step(number))
-            {
-                return ViewModel.FlowRail.Steps[number - 1].GoCommand;
-            }
         }
 
         return ViewModel.Layout.Windows.FirstOrDefault(w => ShellShortcuts.ToolWindow(w.Id) == commandId)?.ToggleCommand;
